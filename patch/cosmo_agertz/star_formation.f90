@@ -93,7 +93,7 @@ subroutine star_formation(ilevel)
 #endif
    
      inquire(file=fileloc,exist=file_exist)
-     if((.not.file_exist).or.(abs(t-trestart).lt.dtnew(ilevel))) then
+     if((.not.file_exist).or.(nrestart.eq.ifout-1)) then
         open(ilun, file=fileloc, form='formatted')
         write(ilun,'(A24)',advance='no') '# event id  ilevel  mp  '
         do idim=1,ndim

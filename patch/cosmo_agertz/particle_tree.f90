@@ -144,9 +144,13 @@ subroutine init_tree
      call merge_tree_fine(ilevel)
   end do
 
+#if NDIM==3
+  if(sink)then
   call kill_entire_cloud(1)
 
   call create_cloud_from_sink
+  endif
+#endif
 
   ! Sort particles down to levelmin
   do ilevel=1,levelmin-1
@@ -683,7 +687,7 @@ subroutine virtual_tree_fine(ilevel)
      if(ncache>0)then
         ! Allocate reception buffer
         allocate(reception(icpu,ilevel)%fp(1:ncache,1:3))
-        allocate(reception(icpu,ilevel)%up(1:ncache,1:particle_data_width)) !Oscar: up com
+        allocate(reception(icpu,ilevel)%up(1:ncache,1:particle_data_width))
      end if
   end do
 
@@ -727,7 +731,7 @@ subroutine virtual_tree_fine(ilevel)
      if(ncache>0)then
         ! Allocate reception buffer
         allocate(emission(icpu,ilevel)%fp(1:ncache,1:3))
-        allocate(emission(icpu,ilevel)%up(1:ncache,1:particle_data_width))  !Oscar:OK
+        allocate(emission(icpu,ilevel)%up(1:ncache,1:particle_data_width))
      end if
   end do
 
@@ -747,7 +751,7 @@ subroutine virtual_tree_fine(ilevel)
              & MPI_INTEGER8,icpu-1,&
              & tagf,MPI_COMM_WORLD,reqrecv(countrecv),info)
 #endif
-        buf_count=ncache*particle_data_width    !Oscar: this should be ok
+        buf_count=ncache*particle_data_width
         countrecv=countrecv+1
         call MPI_IRECV(emission(icpu,ilevel)%up,buf_count, &
              & MPI_DOUBLE_PRECISION,icpu-1,&
@@ -884,7 +888,7 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
         reception(icpu,ilevel)%up(ind_com(i),current_property)=tp(ind_part(i))
      end do
      if(metal)then
-        do i=1,np 
+        do i=1,np
            reception(icpu,ilevel)%up(ind_com(i),current_property+1)=zp(ind_part(i))
         end do
         do i=1,np

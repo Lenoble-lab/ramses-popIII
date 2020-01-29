@@ -137,34 +137,34 @@ subroutine backup_part(filename)
            end if
         end do
         write(ilun)xdp
-     !Write initial mass
-     ipart=0
-     do i=1,npartmax
-        if(levelp(i)>0)then
-           ipart=ipart+1
-           xdp(ipart)=mpb(i)
-        end if
-     end do
-     write(ilun)xdp
-     !Write kick
-     ipart=0
-     do i=1,npartmax
-        if(levelp(i)>0)then
-           ipart=ipart+1
-           xdp(ipart)=kick(i)
-        end if
-     end do
-     write(ilun)xdp
-     ! write second metals variable
-     ipart=0
-     do i=1,npartmax
-        if(levelp(i)>0)then
-           ipart=ipart+1
-           xdp(ipart)=zp2(i)
-        end if
-     end do
-     write(ilun)xdp
-  end if
+        !Write initial mass
+        ipart=0
+        do i=1,npartmax
+           if(levelp(i)>0)then
+              ipart=ipart+1
+              xdp(ipart)=mpb(i)
+           end if
+        end do
+        write(ilun)xdp
+        !Write kick
+        ipart=0
+        do i=1,npartmax
+           if(levelp(i)>0)then
+              ipart=ipart+1
+              xdp(ipart)=kick(i)
+           end if
+        end do
+        write(ilun)xdp
+        ! write second metals variable
+        ipart=0
+        do i=1,npartmax
+           if(levelp(i)>0)then
+              ipart=ipart+1
+              xdp(ipart)=zp2(i)
+           end if
+        end do
+        write(ilun)xdp
+     end if ! if metal
      deallocate(xdp)
   end if
   close(ilun)

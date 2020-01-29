@@ -67,7 +67,7 @@ subroutine dump_all
         filename=TRIM(filedir)//'makefile.txt'
         call output_makefile(filename)
         filename=TRIM(filedir)//'patches.txt'
-        call output_patch(filename)
+        !call output_patch(filename) ! JOKI DEBUG
         if(hydro)then
            filename=TRIM(filedir)//'hydro_file_descriptor.txt'
            call file_descriptor_hydro(filename)
@@ -194,7 +194,7 @@ subroutine dump_all
      call output_timer(.true., filename)
 #ifndef WITHOUTMPI
      if(synchro_when_io) call MPI_BARRIER(MPI_COMM_WORLD,info)
-#endif     
+#endif
      if(myid==1.and.print_when_io) write(*,*)'End output timer'
      
   end if

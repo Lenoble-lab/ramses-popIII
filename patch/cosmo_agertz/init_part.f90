@@ -226,8 +226,8 @@ subroutine init_part
            endif
            ilevel = ilevel+1
         enddo
-        if(myid==1) write(*,*) 'nlevelmax_part=',nlevelmax_part
      endif
+     if(myid==1) write(*,*) 'nlevelmax_part=',nlevelmax_part
 
      if(debug)write(*,*)'part.tmp read for processor ',myid
      npart=npart2     
@@ -783,7 +783,9 @@ subroutine init_part
            call MPI_BCAST(ii,nvector  ,MPI_INTEGER         ,0,MPI_COMM_WORLD,info)
            call MPI_BCAST(eof,1       ,MPI_LOGICAL         ,0,MPI_COMM_WORLD,info)
            call MPI_BCAST(jpart,1     ,MPI_INTEGER         ,0,MPI_COMM_WORLD,info)
-           call cmp_cpumap(xx,cc,jpart)
+           xx_dp(:,:)=xx(:,:)
+           call cmp_cpumap(xx_dp,cc,jpart)
+           xx(:,:)=xx_dp(:,:)
 #endif
 
            do i=1,jpart

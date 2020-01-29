@@ -75,7 +75,7 @@ subroutine star_formation(ilevel)
 
   if(verbose)write(*,*)' Entering star_formation'
 
-  if(sf_birth_properties) then
+  if(sf_log_properties) then
      call title(ifout-1,nchar)
      if(IOGROUPSIZEREP>0) then
         filedirini='output_'//TRIM(nchar)//'/'
@@ -260,9 +260,9 @@ subroutine star_formation(ilevel)
               ! if cell is a leaf cell
               if (ok(i)) then 
                  ! Subgrid turbulence decay
-                 if((sf_tdiss.gt.0d0).and.(uold(ind_cell(i),ivirial).gt.0d0)) then
-                    tdec = sf_tdiss*dx_loc/uold(ind_cell(i),ivirial)
-                    uold(ind_cell(i),ivirial) = uold(ind_cell(i),ivirial)*exp(-dtold(ilevel)/tdec)
+                 if((sf_tdiss.gt.0d0).and.(uold(ind_cell(i),ivirial1).gt.0d0)) then
+                    tdec = sf_tdiss*dx_loc/uold(ind_cell(i),ivirial1)
+                    uold(ind_cell(i),ivirial1) = uold(ind_cell(i),ivirial1)*exp(-dtold(ilevel)/tdec)
                  endif
                  d         = uold(ind_cell(i),1)
                  ! Compute temperature in K/mu
@@ -379,10 +379,10 @@ subroutine star_formation(ilevel)
                  curlv     = (curlv1**2+curlv2**2+curlv3**2)/dx_loc**2
                  ! Advect unresolved turbulence if a decay time is defined
                  if(sf_tdiss.gt.0d0) then
-                    uold(ind_cell(i),ivirial) = uold(ind_cell(i),ivirial)+sqrt(sigma2)
-                    sigma2 = uold(ind_cell(i),ivirial)
+                    uold(ind_cell(i),ivirial1) = uold(ind_cell(i),ivirial1)+sqrt(sigma2)
+                    sigma2 = uold(ind_cell(i),ivirial1)
                  else
-                    uold(ind_cell(i),ivirial) = sqrt(sigma2)
+                    uold(ind_cell(i),ivirial1) = sqrt(sigma2)
                  endif
                  ! Density criterion
                  if(d<=d0) ok(i)=.false. 
@@ -659,9 +659,9 @@ subroutine star_formation(ilevel)
            z=(xg(ind_grid_new(i),3)+xc(ind,3)-skip_loc(3))*scale
            tg=uold(ind_cell_new(i),5)*(gamma-1)*scale_T2
            if(metal)zg=uold(ind_cell_new(i),imetal)
-           if(sf_birth_properties) then
+           if(sf_log_properties) then
               if(sf_virial)then
-                 write(ilun,'(2I10,12E24.16)') index_star,ilevel,birth_epoch,n*mstar,x,y,z,u,v,w,d,tg,zg,uold(ind_cell_new(i),ivirial)
+                 write(ilun,'(2I10,12E24.16)') index_star,ilevel,birth_epoch,n*mstar,x,y,z,u,v,w,d,tg,zg,uold(ind_cell_new(i),ivirial1)
               else
                  write(ilun,'(2I10,11E24.16)') index_star,ilevel,birth_epoch,n*mstar,x,y,z,u,v,w,d,tg,zg
               endif
@@ -782,7 +782,7 @@ subroutine star_formation(ilevel)
   end do
 
 #endif
-  if(sf_birth_properties) close(ilun)
+  if(sf_log_properties) close(ilun)
 
 end subroutine star_formation 
 !################################################################

@@ -216,7 +216,7 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   twind=1.0d7 !'fast winds'
 
   ! Massive star lifetime from Myr to code units
-  t0=10.*1d6*(365.*24.*3600.)/scale_t
+  t0=t_sne*1d6*(365.*24.*3600.)/scale_t
 
 !  SNenergy=1.d51 !erg/SN
   ! Type II supernova specific energy from cgs to code units
@@ -1081,10 +1081,10 @@ subroutine kinetic_feedback
   ! Lifetime of Giant Molecular Clouds from Myr to code units
   ! Massive star lifetime from Myr to code units
   if(use_proper_time)then
-     t0=10.*1d6*(365.*24.*3600.)/(scale_t/aexp**2)
+     t0=t_sne*1d6*(365.*24.*3600.)/(scale_t/aexp**2)
      current_time=texp
   else
-     t0=10.*1d6*(365.*24.*3600.)/scale_t
+     t0=t_sne*1d6*(365.*24.*3600.)/scale_t
      current_time=t
   endif
 
