@@ -134,8 +134,6 @@ module amr_parameters
   logical::output_now=.false.    ! write output next step
   real(dp)::walltime_hrs=-1      ! Wallclock time for submitted job
   real(dp)::minutes_dump=1       ! Dump an output minutes before walltime ends
-  real(dp)::maxruntime = -1.0d0
-  real(dp)::minutes_save = 1.d0
   integer::output_mode=0      ! Output mode (for hires runs)
 
   ! Lightcone parameters

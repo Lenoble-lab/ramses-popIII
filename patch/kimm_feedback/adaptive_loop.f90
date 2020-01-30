@@ -198,14 +198,14 @@ subroutine adaptive_loop
 
            write(*,*)'Total running time:', NINT((tt2-tshar)*100.0)*0.01,'s'
         endif
-        if(maxruntime.gt.0.d0) then
-           maxsec = maxruntime*60.d0*60.d0 !Convert maxruntime from hours to seconds
-           outsec = minutes_save*60.d0     !Convert minutes before run time end to seconds
+        if(walltime_hrs.gt.0.d0) then
+           maxsec = walltime_hrs*60.d0*60.d0 !Convert maxruntime from hours to seconds
+           outsec = minutes_dump*60.d0     !Convert minutes before run time end to seconds
            if(maxsec-outsec.lt.tt2-tshar) then
               output_now=.true.
               if(myid==1) write(*,*) 'Printing snapshot before runtime end!!!'
-              !now set maxruntime to a negative number so that we dont keep printing outputs
-              maxruntime = -1.0d0
+              !now set walltime to a negative number so that we dont keep printing outputs
+              walltime_hrs = -1.0d0
            endif
         endif
      endif
