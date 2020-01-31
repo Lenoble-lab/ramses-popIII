@@ -4,12 +4,12 @@
 !############################################################
 subroutine rt_boundana(x,u,dx,ibound,ncell)
   use amr_parameters, ONLY: dp,rtdp,ndim,nvector
-  use rt_parameters, ONLY: nrtvar, rt_boundary_var, nrtvartrace
+  use rt_parameters, ONLY: rt_boundary_var, nrtvartrace
   implicit none
   integer ::ibound                              ! Index of boundary region
   integer ::ncell                               !   Number of active cells
   real(dp)::dx                                  !                Cell size
-  real(rtdp),dimension(1:nvector,1:nrtvartrace)::u !  Conservat. variables
+  real(rtdp),dimension(1:nvector,1:nrtvartrace)::u !     Conservative vars
   real(dp),dimension(1:nvector,1:ndim)::x       !     Cell center position
   !================================================================
   ! This routine generates boundary conditions for RAMSES.
@@ -27,7 +27,7 @@ subroutine rt_boundana(x,u,dx,ibound,ncell)
         u(i,ivar)=rt_boundary_var(ibound,ivar)
      end do
   end do
-  
+
   ! Add here, if you wish, some user-defined boudary conditions
   ! ........
 

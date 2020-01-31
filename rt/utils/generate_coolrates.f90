@@ -11,12 +11,12 @@ PROGRAM generate_coolrates
   real(dp),dimension(nXi) :: a_X  ! Ionization array
   real(dp)::T0, T1, X0, X1, dlogT, dX
   real(dp),dimension(nT) :: a_Aa, a_Ab, a_B, a_dAadT, a_dAbdT, a_dBdT
-  real(dp),dimension(nT,nXi) :: a_L, a_dLdT, a_dLdX 
+  real(dp),dimension(nT,nXi) :: a_L, a_dLdT, a_dLdX
   integer::i, j, ilun_aa, ilun_ab, ilun_b, ilun_daadt, ilun_dabdt,      &
-           ilun_dbdt,ncols 
+           ilun_dbdt,ncols
 !------------------------------------------------------------------------
 
-  T0=100 ; T1=1.d8
+  T0=100 ; T1=1d8
   dlogT = (log10(T1)-log10(T0))/(nT-1)
   do i = 0, nT-1
      a_T(i+1) = 10**(log10(T0) + dlogT * i)
@@ -35,7 +35,7 @@ PROGRAM generate_coolrates
      a_dAbdT(i) = comp_dAlphaB_dT(a_T(i))
      a_dBdT(i)  = comp_dBeta_dT(a_T(i))
      do j = 1,nXi
-        a_L(i,j)  = comp_coolrate(a_T(i), a_X(j), 1.d0, 1.d0, a_dLdT(i,j), a_dLdX(i,j))
+        a_L(i,j)  = comp_coolrate(a_T(i), a_X(j), 1d0, 1d0, a_dLdT(i,j), a_dLdX(i,j))
      end do
   end do
   ilun_aa=21; ilun_ab=22; ilun_b=23; ilun_daadt=24; ilun_dabdt=24; ilun_dbdt=25
