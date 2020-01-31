@@ -1,15 +1,16 @@
 subroutine init_hydro
   use amr_commons
   use hydro_commons
-#ifdef RT      
+#ifdef RT
   use rt_parameters,only: convert_birth_times
 #endif
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info,info2,dummy_io
 #endif
-  integer::ncell,ncache,iskip,igrid,i,ilevel,ind,ivar,irad
-  integer::nvar2,ilevel2,numbl2,ilun,ibound,istart,info
+  integer::ncell,ncache,iskip,igrid,i,ilevel,ind,ivar
+  integer::nvar2,ilevel2,numbl2,ilun,ibound,istart
   integer::ncpu2,ndim2,nlevelmax2,nboundary2
   integer ,dimension(:),allocatable::ind_grid
   real(udp),dimension(:),allocatable::xx
@@ -17,10 +18,12 @@ subroutine init_hydro
   character(LEN=80)::fileloc
   character(LEN=5)::nchar,ncharcpu
   integer,parameter::tag=1108
-  integer::dummy_io,info2
+#if NENER>0
+  integer::irad
+#endif
 
   if(verbose)write(*,*)'Entering init_hydro'
-  
+
   !------------------------------------------------------
   ! Allocate conservative, cell-centered variables arrays
   !------------------------------------------------------
@@ -28,6 +31,11 @@ subroutine init_hydro
   allocate(uold(1:ncell,1:nvar))
   allocate(unew(1:ncell,1:nvar))
   uold=0.0d0; unew=0.0d0
+  if(momentum_feedback>0)then
+     allocate(pstarold(1:ncell))
+     allocate(pstarnew(1:ncell))
+     pstarold=0.0d0; pstarnew=0.0d0
+  endif
   if(pressure_fix)then
      allocate(divu(1:ncell))
      allocate(enew(1:ncell))
@@ -38,7 +46,7 @@ subroutine init_hydro
   ! For a restart, read hydro file
   !--------------------------------
   if(nrestart>0)then
-     ilun=ncpu+myid+10
+     ilun=ncpu+myid+103
      call title(nrestart,nchar)
 
      if(IOGROUPSIZEREP>0)then
@@ -53,7 +61,7 @@ subroutine init_hydro
      call title(myid,nchar)
      fileloc=TRIM(fileloc)//TRIM(nchar)
 
-     ! Wait for the token                                                                                                                                                                    
+     ! Wait for the token
 #ifndef WITHOUTMPI
      if(IOGROUPSIZE>0) then
         if (mod(myid-1,IOGROUPSIZE)/=0) then
@@ -71,12 +79,20 @@ subroutine init_hydro
      read(ilun)nlevelmax2
      read(ilun)nboundary2
      read(ilun)gamma2
-     if(.not.(neq_chem.or.rt) .and. nvar2.ne.nvar)then
-        write(*,*)'File hydro.tmp is not compatible'
-        write(*,*)'Found   =',nvar2
-        write(*,*)'Expected=',nvar
-        call clean_stop
-     end if
+     if(myid==1)then
+        write(*,*)'Restart - Non-thermal pressure / Passive scalar mapping'
+        write(*,'(A50)')"__________________________________________________"
+        do i=1,nvar2-(ndim+2)
+            if(remap_pscalar(i).gt.0) then
+               write(*,'(A,I3,A,I3)') ' Restart var',i+ndim+2,' loaded in var',remap_pscalar(i)
+            else if(remap_pscalar(i).gt.-1)then
+               write(*,'(A,I3,A)') ' Restart var',i+ndim+2,' read but not loaded'
+            else
+               write(*,'(A,I3,A)') ' Restart var',i+ndim+2,' not read'
+            endif
+        enddo
+        write(*,'(A50)')"__________________________________________________"
+     endif
 #ifdef RT
      if((neq_chem.or.rt).and.nvar2.lt.nvar)then ! OK to add ionization fraction vars
         ! Convert birth times for RT postprocessing:
@@ -87,7 +103,7 @@ subroutine init_hydro
         if(myid==1) write(*,*)'..so only reading first ',nvar2, &
                   'variables and setting the rest to zero'
      end if
-     if((neq_chem.or.rt).and.nvar2.gt.nvar)then ! Not OK to drop variables 
+     if((neq_chem.or.rt).and.nvar2.gt.nvar)then ! Not OK to drop variables
         if(myid==1) write(*,*)'File hydro.tmp is not compatible'
         if(myid==1) write(*,*)'Found   =',nvar2
         if(myid==1) write(*,*)'Expected=',nvar
@@ -140,9 +156,13 @@ subroutine init_hydro
 #if NENER>0
                  ! Read non-thermal pressures --> non-thermal energies
                  do ivar=ndim+3,ndim+2+nener
-                    read(ilun)xx
+                    if(remap_pscalar(ivar-ndim-2).gt.-1) read(ilun)xx
                     do i=1,ncache
-                       uold(ind_grid(i)+iskip,ivar)=xx(i)/(gamma_rad(ivar-ndim-2)-1d0)
+                       if(remap_pscalar(ivar-ndim-2).gt.0) then
+                          uold(ind_grid(i)+iskip,remap_pscalar(ivar-ndim-2))=xx(i)/(gamma_rad(ivar-ndim-2)-1d0)
+                       else if(remap_pscalar(ivar-ndim-2).lt.0) then
+                          uold(ind_grid(i)+iskip,abs(remap_pscalar(ivar-ndim-2)))=0d0
+                       endif
                     end do
                  end do
 #endif
@@ -164,16 +184,23 @@ subroutine init_hydro
                     end do
 #endif
                  else
-                    xx(i)=0.
+                    xx(i)=0
                  end if
                     uold(ind_grid(i)+iskip,ndim+2)=xx(i)
                  end do
 #if NVAR>NDIM+2+NENER
                  ! Read passive scalars
-                 do ivar=ndim+3+nener,min(nvar,nvar2)
-                    read(ilun)xx
+                 do ivar=ndim+3+nener,max(nvar2,nvar)
+                    if(remap_pscalar(ivar-ndim-2).gt.-1) read(ilun)xx
+                    if(ivar.gt.nvar)then
+                       continue
+                    endif
                     do i=1,ncache
-                       uold(ind_grid(i)+iskip,ivar)=xx(i)*max(uold(ind_grid(i)+iskip,1),smallr)
+                       if(remap_pscalar(ivar-ndim-2).gt.0)then
+                          uold(ind_grid(i)+iskip,remap_pscalar(ivar-ndim-2))=xx(i)*max(uold(ind_grid(i)+iskip,1),smallr)
+                       else if(remap_pscalar(ivar-ndim-2).lt.0) then
+                          uold(ind_grid(i)+iskip,abs(remap_pscalar(ivar-ndim-2)))=0d0
+                       endif
                     end do
                  end do
 #endif
@@ -184,7 +211,7 @@ subroutine init_hydro
      end do
      close(ilun)
 
-     ! Send the token                                                                                                                                                                        
+     ! Send the token
 #ifndef WITHOUTMPI
      if(IOGROUPSIZE>0) then
         if(mod(myid,IOGROUPSIZE)/=0 .and.(myid.lt.ncpu))then
