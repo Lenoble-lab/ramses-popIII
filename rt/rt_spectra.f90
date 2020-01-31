@@ -499,11 +499,11 @@ SUBROUTINE init_SED_table()
      SED_table(2:,:,ip,:) = reb_tbl
      deallocate(reb_tbl)
 
-     if(ip.eq. 1)then
+     if(ip .eq. 1) then
         SED_lgZ0 = log10(SED_Zeds(1))                  ! Interpolation intervals
         SED_lgA0 = log10(rebAges(1))
         allocate(SED_ages(SED_nA))
-        SED_ages(1)=0d0 ; SED_ages(2:)=rebAges ;     ! Must have zero initial age
+        SED_ages(1)=0d0 ; SED_ages(2:)=rebAges ;    ! Must have zero initial age
      end if
 
      ! Integrate the cumulative luminosities:
