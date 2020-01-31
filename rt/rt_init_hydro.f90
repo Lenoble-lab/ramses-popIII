@@ -8,12 +8,13 @@ subroutine rt_init_hydro
   use hydro_commons
   use rt_hydro_commons
   use rt_parameters
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::dummy_io,info,info2
 #endif
   integer::ncell,ncache,iskip,igrid,i,ilevel,ind,ivar
-  integer::nvar2,ilevel2,numbl2,ilun,ibound,istart,info
+  integer::ilevel2,numbl2,ilun,ibound,istart
   integer::ncpu2,ndim2,nlevelmax2,nboundary2,idim
   integer ,dimension(:),allocatable::ind_grid
   real(rtdp),dimension(:),allocatable::xx
@@ -23,7 +24,6 @@ subroutine rt_init_hydro
   integer::nRTvar2=0
   logical::ok
   integer,parameter::tag=1130
-  integer::dummy_io,info2
   integer::hindex,hstart,hfin
 
   if(verbose)write(*,*)'Entering init_rt'
@@ -33,7 +33,7 @@ subroutine rt_init_hydro
   ncell=ncoarse+twotondim*ngridmax
   allocate(rtuold(1:ncell,1:nrtvartrace))
   allocate(rtunew(1:ncell,1:nrtvartrace))
-  rtuold=0.0 ; rtunew=0.0
+  rtuold=smallNp ; rtunew=smallNp
 #ifdef NTRACEGROUPS
   if (ntraceGroups.gt.0) then
      !here we assume that all photon tracers have an equal distribution to begin with
@@ -63,7 +63,7 @@ subroutine rt_init_hydro
   !--------------------------------
   ! For a restart, read rt file
   !--------------------------------
-  ilun=ncpu+myid+10
+  ilun=ncpu+myid+103
   call title(nrestart,nchar)
 
   if(IOGROUPSIZEREP>0)then
@@ -76,13 +76,13 @@ subroutine rt_init_hydro
   call title(myid,nchar)
   fileloc=TRIM(fileloc)//TRIM(nchar)
   inquire(file=fileloc, exist=ok)
-  if(.not.ok.and.static) then
+  if(.not.ok) then
      if(myid==1) write(*,*) &
           'Could not read RT output, but continuing in case of postprocessing.'
      return ! May be post-processing of normal RAMSES
   endif
 
-     
+
   ! Wait for the token
 #ifndef WITHOUTMPI
   if(IOGROUPSIZE>0) then
@@ -140,7 +140,6 @@ subroutine rt_init_hydro
                  ! Read photon density in flux units
                  read(ilun)xx
                  do i=1,ncache
-
                     rtuold(ind_grid(i)+iskip,iGroups(ivar))              &
                                                       = xx(i)/rt_c(ilevel)
                  end do
@@ -166,14 +165,13 @@ subroutine rt_init_hydro
                     enddo
                  endif
 
-
               end do
            end do
            deallocate(ind_grid,xx)
         end if
      end do
   end do
-  close(ilun)  
+  close(ilun)
 
   ! Send the token
 #ifndef WITHOUTMPI
