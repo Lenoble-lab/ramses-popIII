@@ -390,7 +390,7 @@ SUBROUTINE add_UV_background(ilevel,dt)
 ! ilevel => amr level at which to inject the radiation
 ! dt     => timestep for injection (since injected values are per time)
 !------------------------------------------------------------------------
-  use UV_module, ONLY: UV_fluxes_cgs, nUVgroups, iUVgroups
+  use UV_module, ONLY: UV_Nphot_cgs, nUVgroups, iUVgroups
   use amr_commons
   use rt_parameters
   use hydro_commons
@@ -430,8 +430,7 @@ SUBROUTINE add_UV_background(ilevel,dt)
            do j=1,nUVgroups
               ig = iGroups(iUVgroups(j))
               rtunew(ic,ig) = max(rtunew(ic,ig)                     &
-                                 ,UV_fluxes_cgs(j)/rt_c_cgs(ilevel) &
-                                  /scale_np * efactor)
+                                 ,UV_Nphot_cgs(j)/scale_np * efactor)
            end do
         end do
      end do

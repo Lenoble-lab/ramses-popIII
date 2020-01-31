@@ -188,8 +188,9 @@ subroutine compute_clump_properties_round2(xx)
   use clfind_commons
   use pm_commons, ONLY:cont_speed
   use pm_parameters
+  use constants, ONLY:eV2erg
 #ifdef RT
-  use rt_parameters, only: nGroups,ev_to_erg,iGroups,group_egy,c_cgs
+  use rt_parameters, only: nGroups,iGroups,group_egy,c_cgs
   use rt_hydro_commons, only:rtuold
   use rt_cooling_module, only:kappaAbs,kappaSc
 #endif
@@ -237,9 +238,9 @@ subroutine compute_clump_properties_round2(xx)
 
 #ifdef RT
   call rt_units(scale_Np, scale_Fp)
-  ev_to_uu=ev_to_erg/(scale_d * scale_l**3 * scale_v**2)
+  ev_to_uu=eV2erg/(scale_d * scale_l**3 * scale_v**2)
   do ig=1,nGroups
-     Np2Ep_flux(ig)=(scale_Fp * group_egy(ig) * ev_to_erg)/(scale_d * scale_v**3) 
+     Np2Ep_flux(ig)=(scale_Fp * group_egy(ig) * eV2erg)/(scale_d * scale_v**3) 
   end do
   scale_kappa=(scale_d*scale_l)**(-1.d0)
   c_code=c_cgs/scale_v
