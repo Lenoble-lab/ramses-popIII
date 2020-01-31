@@ -1469,7 +1469,7 @@ MODULE UV_module
 
   implicit none
 
-  PUBLIC nUVgroups, iUVvars_cool, UV_Nphot_cgs, init_UV_background       &
+  PUBLIC nUVgroups, iUVvars_cool, UV_fluxes_cgs, init_UV_background      &
        , inp_UV_rates_table, inp_UV_groups_table, UV_minz, UV_maxz       &
        , update_UVsrc, iUVgroups
 
@@ -1485,7 +1485,6 @@ MODULE UV_module
   real(kind=8),allocatable,dimension(:,:,:)::UV_rates_table
   ! rt_n_UVsrc vectors of redshift dependent fluxes for UV background
   real(kind=8),allocatable::UV_fluxes_cgs(:)    !                [#/cm2/s]
-  real(kind=8),allocatable::UV_Nphot_cgs(:)     !    Photon density [cm-3]
   integer::nUVgroups=0                          !    # of UV photon groups 
   ! UV group indexes among nGroup groups, 
   ! UV Np indexes among solve_cooling vars:
@@ -1639,7 +1638,6 @@ SUBROUTINE init_UV_background()
      end do
      if(nUVgroups .gt. 0) then
         allocate(UV_fluxes_cgs(nUVgroups))             ; UV_fluxes_cgs=0.
-        allocate(UV_Nphot_cgs(nUVgroups))              ; UV_Nphot_cgs=0.
      endif
 
      ! Initialize photon groups table-------------------------------------
@@ -1774,7 +1772,6 @@ SUBROUTINE update_UVsrc
 
   call inp_UV_groups_table(redshift, UVprops, .true.)
   UV_fluxes_cgs(:)      = UVprops(:,1)
-  UV_Nphot_cgs          = UV_fluxes_cgs/rt_c_cgs
   group_egy(iUVgroups)  = UVprops(:,2)
   do i=1,nIonsUsed
      group_csn(iUVgroups,i)  = UVprops(:,1+2*i)
