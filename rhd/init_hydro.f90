@@ -1,10 +1,8 @@
 subroutine init_hydro
   use amr_commons
   use hydro_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer::ncell,ncache,iskip,igrid,i,ilevel,ind,ivar
   integer::nvar2,ilevel2,numbl2,ilun,ibound,istart,info
   integer::ncpu2,ndim2,nlevelmax2,nboundary2
@@ -16,7 +14,7 @@ subroutine init_hydro
   real(dp)::lor,tau,h
 
   if(verbose)write(*,*)'Entering init_hydro'
-  
+
   !------------------------------------------------------
   ! Allocate conservative, cell-centered variables arrays
   !------------------------------------------------------
@@ -120,7 +118,7 @@ subroutine init_hydro
                     uold(ind_grid(i)+iskip,4)=rr(i)*h*lor**2*vz(i)
                     uold(ind_grid(i)+iskip,5)=rr(i)*h*lor**2-pp(i)
 
-                    do ivar=6,nvar 
+                    do ivar=6,nvar
                        uold(ind_grid(i)+iskip,ivar)= uold(ind_grid(i)+iskip,ivar)*uold(ind_grid(i)+iskip,1)*lor
                     enddo
                  end do
