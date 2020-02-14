@@ -62,6 +62,12 @@ subroutine hydro_flag(ilevel)
        & err_grad_C==-1.0.and.&
        & err_grad_B2==-1.0.and.&
 #endif
+#if NENER>0
+       & sum(err_grad_prad(1:NENER)).gt.-nener .and.&
+#endif
+#if NVAR>8+NENER
+       &sum(err_grad_var(1:NVAR-8-NENER)).gt.-(nvar-8-nener) .and.&
+#endif
        & jeans_refine(ilevel)==-1.0 )return
 
 #ifdef RT
@@ -71,6 +77,12 @@ subroutine hydro_flag(ilevel)
        & err_grad_p==-1.0.and.          &
        & err_grad_u==-1.0.and.          &
        & jeans_refine(ilevel)==-1.0.and.&
+#if NENER>0
+       & sum(err_grad_prad(1:NENER)).gt.-nener .and.&
+#endif
+#if NVAR>8+NENER
+       &sum(err_grad_var(1:NVAR-8-NENER)).gt.-(nvar-8-nener) .and.&
+#endif
        & rt_err_grad_xHII==-1.0 .and.   &
        & rt_err_grad_xHI==-1.0          &
   & ) &
@@ -233,7 +245,11 @@ subroutine jeans_length_refine(ind_cell,ok,ncell,ilevel)
 #endif
 #if NENER>0
      do irad=1,nener
+#ifdef SOLVERmhd
+        etherm=etherm-uold(indi,8+irad)
+#else
         etherm=etherm-uold(indi,ndim+2+irad)
+#endif
      end do
 #endif
      ! the temperature

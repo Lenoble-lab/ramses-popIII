@@ -7,6 +7,13 @@ module hydro_commons
   real(dp)::mass_tot=0,mass_tot_0=0
   real(dp)::ana_xmi,ana_xma,ana_ymi,ana_yma,ana_zmi,ana_zma
   integer::nbins
+#ifdef SOLVERmhd
+  integer,allocatable,dimension(:)::liste_ind
+  integer::nb_ind
+  real(dp):: dt_imp                              ! Implicit timestep 
+  integer :: niter=0                             ! Total number of iteration                 
+  real(dp):: epsilon_diff=1d-6                   ! CG iteration break criteria                
+#endif
 end module hydro_commons
 
 module const
