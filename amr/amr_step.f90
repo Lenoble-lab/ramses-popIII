@@ -15,7 +15,7 @@ recursive subroutine amr_step(ilevel,icount)
   include 'mpif.h'
   integer::mpi_err
 #endif
-  integer::ilevel,icount,ilev
+  integer::ilevel,icount
   !-------------------------------------------------------------------!
   ! This routine is the adaptive-mesh/adaptive-time-step main driver. !
   ! Each routine is called using a specific order, don't change it,   !
@@ -508,7 +508,7 @@ recursive subroutine amr_step(ilevel,icount)
         itemp=1;call conduction_cg(ilevel,icount,itemp)
         if(conduction_ion)then
                                call timer('Ion        conduction','start')
-           itemp=2;call conduction_cg(ilevel,icount,itemp)
+           itemp=2;call conduction_cg(ilevel,itemp)
         endif
      end if
      ! Two temperatures coupling (physical and virtual boundaries are updated within coupling_fine)
