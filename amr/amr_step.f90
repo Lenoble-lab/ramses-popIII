@@ -513,11 +513,11 @@ recursive subroutine amr_step(ilevel,icount)
      end if
      ! Two temperatures coupling (physical and virtual boundaries are updated within coupling_fine)
      if(twotemp.and.coupling_out_of_conduction)call coupling_fine(ilevel)
-#ifdef NCR
+#if NCR>0
      ! Cosmic ray diffusion step
      if(cr_diffusion)then
                                call timer('Cosmic rays diffusion','start')
-          call crdiffusion_cg(ilevel,icount)
+          call crdiffusion_cg(ilevel)
      end if
 #endif
      

@@ -13,7 +13,7 @@ subroutine crdiff_fine(ilevel,compute)
   ! hydro solver. On entry, hydro variables are gathered from array uold.
   ! On exit, unew has been updated. 
   !--------------------------------------------------------------------------
-  integer::i,ivar,igrid,ncache,ngrid,ind,iskip,icpu,compute,igroup
+  integer::i,igrid,ncache,ngrid,compute,igroup
   integer,dimension(1:nvector),save::ind_grid
 
   if(numbtot(1,ilevel)==0)return
@@ -65,7 +65,6 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2,1:nvar+3),save::uloc
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::facdx
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2,1:nvar,1:ndim),save::flux
-  real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2,1:2,1:ndim),save::tmp
 
   !real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2,1:ndim),save::xloc=0.0d0
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2),save::residu_loc=0.0d0
@@ -73,19 +72,16 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
   integer,dimension(1:nvector),save::igrid_nbor,ind_cell,ind_buffer,ind_exist,ind_nexist
   real(dp),dimension(1:nvector),save:: residu
 
-  integer::neul=5
-  integer::ind_buffer1,ind_buffer2,ind_buffer3
-  integer::ind_father1,ind_father2,ind_father3
-  integer::i,j,ivar,idim,irad,ind_son,ind_father,iskip,nbuffer,ibuffer
-  integer::i0,j0,k0,i1,j1,k1,i2,j2,k2,i3,j3,k3,nx_loc,nb_noneigh,nexist
+  integer::i,j,ivar,idim,ind_son,ind_father,iskip,nbuffer
+  integer::i0,j0,k0,i1,j1,k1,i2,j2,k2,i3,j3,k3,nx_loc,nexist
   integer::i1min,i1max,j1min,j1max,k1min,k1max
   integer::i2min,i2max,j2min,j2max,k2min,k2max
   integer::i3min,i3max,j3min,j3max,k3min,k3max
   real(dp)::dx,scale,oneontwotondim,length,twodx,twodx2,bnorm2,DCRmax_code
 
-  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_omega,scale_tau,scale_kappa
-  real(dp)::vx,vy,vz,dens,bnorm,bx,by,bz,vnorm,va,Ma,Dpara,kperp,kpar,deCRL,deCRR,deCRC,deCR
-  real(dp)::deCRx,deCRy,deCRz,bdeCR,bdeCRx_l,bdeCRx_r,bdeCRy_l,bdeCRy_r
+  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_kappa
+  real(dp)::vx,vy,vz,dens,bnorm,bx,by,bz,vnorm,va,Ma,Dpara,kperp,kpar,deCR
+  real(dp)::deCRx,deCRy,deCRz,bdeCR
   integer::ind_cr1,l
 
 !!$  scale_tau=1d0/(scale_t/scale_l**3) ! Time in code units
@@ -376,15 +372,11 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
   !-----------------------------------------------
   ! Compute energy flux due to thermal conduction
   !-----------------------------------------------
-  call crdiff_split(uloc,flux,dx,dx,dx,dt_imp,ncache,compute,facdx,igroup)
+  call crdiff_split(uloc,flux,dx,dt_imp,ncache,compute,facdx,igroup)
 
   !-----------------------------------------------------
   ! update at level ilevel
   !-----------------------------------------------------
-  i0=0; j0=0; k0=0
-  if(idim==1)i0=1
-  if(idim==2)j0=1
-  if(idim==3)k0=1
   do k2=k2min,k2max
      do j2=j2min,j2max
         do i2=i2min,i2max

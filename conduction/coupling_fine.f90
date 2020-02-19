@@ -10,7 +10,7 @@ subroutine coupling_fine(ilevel)
   !-------------------------------------------------------------------
   ! Compute coupling for fine levels
   !-------------------------------------------------------------------
-  integer::ncache,i,igrid,ngrid,info
+  integer::ncache,i,igrid,ngrid
   integer,dimension(1:nvector),save::ind_grid
 
   if(numbtot(1,ilevel)==0)return
@@ -47,20 +47,23 @@ subroutine couplfine1(ind_grid,ngrid,ilevel)
   integer,dimension(1:nvector)::ind_grid
   !-------------------------------------------------------------------
   !-------------------------------------------------------------------
-  integer::i,ind,iskip,idim,nleaf,nx_loc,ix,iy,iz,ivar,irad
+  integer::i,ind,iskip,idim,nleaf
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   integer,dimension(1:nvector),save::ind_cell,ind_leaf
-  real(kind=8)::Tau_ei_vol,scale_tau,Cv1_electron,Cv1_ion,Cv_electron,Cv_ion
-  real(kind=8)::Te,Ti,ekkscalar,emagscalar,errscalar,tsub,dtsub,n_ion,n_electron
+  real(kind=8)::Tau_ei_vol,Cv1_electron,Cv1_ion,Cv_electron,Cv_ion
+  real(kind=8)::Te,Ti,ekkscalar,emagscalar,errscalar,n_ion,n_electron
   real(kind=8)::Tau_ei_reduced,Tau_ie_reduced,Tau_ei,Tau_ie,dt_loc,halfdt,onehalfdt
   real(kind=8)::oneoverte05,oneoverte15,aa,bb1,bb2
   real(kind=8)::f1,f2,df1d1,df2d1,df1d2,df2d2,oneoverden
-  real(kind=8)::dTi,dTe,Ti2,Te2,error,Tempmin,Tempmax,Tii,Tee,deltaTe,deltaTi
+  real(kind=8)::dTi,dTe,Ti2,Te2,error,deltaTe,deltaTi
   real(kind=8)::dtsum,dTirel,dTerel,dTrelmax,diffT,dt_loc2,Te0,Ti0
   integer::ninc
   integer::niterimp
   logical::oknonzero
-
+#if NENER>0
+  integer::irad
+#endif
+  
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 

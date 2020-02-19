@@ -16,7 +16,7 @@ subroutine conduction_fine(ilevel,compute,itemp)
   ! hydro solver. On entry, hydro variables are gathered from array uold.
   ! On exit, unew has been updated. 
   !--------------------------------------------------------------------------
-  integer::i,ivar,igrid,ncache,ngrid,ind,iskip,icpu,compute
+  integer::i,igrid,ncache,ngrid,compute
   integer,dimension(1:nvector),save::ind_grid
 
   if(numbtot(1,ilevel)==0)return
@@ -74,25 +74,25 @@ subroutine condfine1(ind_grid,ncache,ilevel,compute,itemp)
   logical,dimension(1:nvector)::okleaf
   real(dp),dimension(1:nvector):: residu
 
-  integer::neul=5
-  integer::ind_buffer1,ind_buffer2,ind_buffer3
-  integer::ind_father1,ind_father2,ind_father3
-  integer::i,j,ivar,idim,irad,ind_son,ind_father,iskip,nbuffer,ibuffer
-  integer::i0,j0,k0,i1,j1,k1,i2,j2,k2,i3,j3,k3,nx_loc,nb_noneigh,nexist
+  integer::i,j,ivar,idim,ind_son,ind_father,iskip,nbuffer
+  integer::i0,j0,k0,i1,j1,k1,i2,j2,k2,i3,j3,k3,nx_loc,nexist
   integer::i1min,i1max,j1min,j1max,k1min,k1max
   integer::i2min,i2max,j2min,j2max,k2min,k2max
   integer::i3min,i3max,j3min,j3max,k3min,k3max
   real(dp)::dx,scale
   real(dp)::kpara_ana,facdxamr
 
-  real(dp)::Cvi,Te,Ti,Tau_ei_vol,n_ion,n_electron,Tau_equi_reduced
+  real(dp)::Tau_ei_vol
   real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_tau,scale_kappa
   real(dp)::CviIntoCve,Cv1,Cv1_electron,Cv1_ion,ekin,emag,erad
   integer ::ind_eint,ind_Tenew,ind_Teold,ind_Cve
 
   real(dp)::d,u,v,w,bb
   real(dp)::oneoverd,oneoverCv1,oneoverCv1e,oneoverCv1i
-
+#if NENER>0
+  integer::irad
+#endif
+  
 #ifndef WITHOUTMPI
   include 'mpif.h'
   real(dp)::tc1,tc2,tc3,tc4,tcneig1,tcneig2,tcfath1,tcfath2
@@ -317,7 +317,7 @@ subroutine condfine1(ind_grid,ncache,ilevel,compute,itemp)
                     emag=emag*0.125d0
                     erad=0.0d0
                     ! Neighbor more refined, compute temperature from total energy
-#if NENER>0
+#if NENER>1
                     do irad=2,nener
                        erad=erad+uold(ind_cell(i),8+irad)
                     end do
@@ -361,7 +361,7 @@ subroutine condfine1(ind_grid,ncache,ilevel,compute,itemp)
 #endif               
               uloc(ind_nexist(i),i3,j3,k3,3)=(u2(i,ind_son,5)-ekin-emag-erad)*oneoverd*oneoverCv1
            else
-#if NENER>0
+#if NENER>1
               do irad=2,nener
                  erad=erad+u2(i,ind_son,8+irad)
               end do

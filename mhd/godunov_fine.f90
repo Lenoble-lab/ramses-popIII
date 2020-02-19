@@ -157,7 +157,7 @@ subroutine update_cosmomag(ilevel,exp_scale)
   !--------------------------------------------------------------------------
   ! This routine updates magnetic field to scale with cosmic expansion
   !--------------------------------------------------------------------------
-  integer::i,ind,iskip,ind_cell,icpu,ncache
+  integer::i,ind,iskip,ind_cell,icpu
   real(dp)::exp_scale
 
   do ind=1,twotondim
@@ -327,7 +327,7 @@ subroutine add_pdv_source_terms(ilevel)
   ! This routine adds the pdV source term to the internal
   ! energy equation and to the non-thermal energy equations.
   !---------------------------------------------------------
-  integer::i,ind,iskip,nx_loc,ind_cell1
+  integer::i,ind,iskip,nx_loc
   integer::ncache,igrid,ngrid,idim,id1,ig1,ih1,id2,ig2,ih2
   integer,dimension(1:3,1:2,1:8)::iii,jjj
   real(dp)::scale,dx,dx_loc,d,u,v,w,eold,A,B,C
@@ -338,15 +338,15 @@ subroutine add_pdv_source_terms(ilevel)
   real(dp),dimension(1:nvector,1:ndim,1:ndim),save::velg,veld
   real(dp),dimension(1:nvector,1:ndim),save::dx_g,dx_d
   real(dp),dimension(1:nvector),save::divu_loc
-  real(dp),dimension(1:nvector,1:ndim,1:ncr),save::Ercg,Ercd,gradEcr
-  real(dp),dimension(1:nvector,1:ncr),save::vstgradEcr
+  integer::ind_cr
+#if NCR>0
+  integer::igroup
   real(dp)::sqrtrho
   real(dp),dimension(1:ndim),save::bc
   real(dp),dimension(1:ncr),save::bsign
+  real(dp),dimension(1:nvector,1:ndim,1:ncr),save::Ercg,Ercd,gradEcr
   real(dp),dimension(1:nvector,1:ndim,1:ncr),save::vst
-  integer::ind_cr
-#if NCR>0
-  integer:igroup
+  real(dp),dimension(1:nvector,1:ncr),save::vstgradEcr
 #endif
 #if NENER>0
   integer::irad

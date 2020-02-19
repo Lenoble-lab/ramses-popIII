@@ -12,7 +12,7 @@
 !  if1,if2     => (const)  first and last index of output array,
 !  jf1,jf2     => (const)  edge centered,
 !  kf1,kf2     => (const)  for active cells only.
-!  dx,dy,dz    => (const)  (dx,dy,dz)
+!  dx          => (const)  (dx,dy,dz)
 !  dt          => (const)  time step
 !  ngrid       => (const)  number of sub-grids
 !  ndim        => (const)  number of dimensions
@@ -24,18 +24,14 @@
 !
 !  This routine was written by Yohan Dubois & Benoit Commerçon
 ! ----------------------------------------------------------------
-subroutine crdiff_split(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,igroup)
+subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
   use amr_parameters
-  use const             
+  use const          
   use hydro_parameters
-  use pm_commons, ONLY: localseed,iseed
-  use amr_commons, ONLY:ncpu,myid
-  use cooling_module,ONLY:kB,mH,clight
-!  use radiation_parameters
   implicit none 
 
   integer ::ngrid,compute,igroup
-  real(dp)::dx,dy,dz,dt
+  real(dp)::dx,dt
 
   ! Input states
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2,1:nvar+3)::uin
@@ -50,17 +46,11 @@ subroutine crdiff_split(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,igroup)
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::Ecr,Dpara,kperp
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::ffdx
 
-  real(dp)::Temp_K,bx,by,bz,dTdx,dTdy,dTdz,fx
-
   ! Local scalar variables
-  integer::i,j,k,l,ivar
+  integer::i,j,k,l
   integer::ilo,ihi,jlo,jhi,klo,khi
-
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(dp)::mu,scale_TK,scale_kspitzer,kappa_coef,Cvm,Cv
-  real(dp)::eps,Tp_loc,rho,scale_kappa,kpar
-
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::jsat
+  real(dp)::scale_kappa,kpar
 
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
@@ -98,7 +88,7 @@ subroutine crdiff_split(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,igroup)
   enddo
 
  ! Compute the heat flux in X direction
-  call cmpXcrflx(Ecr,bf,Xflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+  call cmpXcrflx(Ecr,bf,Xflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   do k=klo,khi
   do j=jlo,jhi
   do i=if1,if2
@@ -110,7 +100,7 @@ subroutine crdiff_split(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,igroup)
   enddo
 #if NDIM>1
   ! Compute the heat flux in Y direction
-  call cmpYcrflx(Ecr,bf,Yflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+  call cmpYcrflx(Ecr,bf,Yflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   do k=klo,khi
   do j=jf1,jf2
   do i=ilo,ihi
@@ -123,7 +113,7 @@ subroutine crdiff_split(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,igroup)
 #endif
 #if NDIM>2
   ! Compute the heat flux in Z direction
-  call cmpZcrflx(Ecr,bf,Zflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+  call cmpZcrflx(Ecr,bf,Zflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   do k=kf1,kf2
   do j=jlo,jhi
   do i=ilo,ihi
@@ -139,14 +129,14 @@ end subroutine crdiff_split
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpXcrflx(Temp,bf,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+subroutine cmpXcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
   integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -168,10 +158,9 @@ subroutine cmpXcrflx(Temp,bf,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kp
   real(dp)::kpar,kpar2,oneminuskperp,kparax1,kparax2,kparax3,kparax4
   real(dp)::kperpx1,kperpx2,kperpx3,kperpx4
   real(dp)::oneminuskperpx1,oneminuskperpx2,oneminuskperpx3,oneminuskperpx4
-  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_kappa
 
   ! Local scalar variables
-  integer::i,j,k,l,ivar
+  integer::i,j,k,l
   integer::jlo,jhi,klo,khi
 
   jlo=MIN(1,ju1+2); jhi=MAX(1,ju2-2)
@@ -476,14 +465,14 @@ end subroutine cmpXcrflx
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpYcrflx(Temp,bf,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+subroutine cmpYcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
   integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -504,15 +493,10 @@ subroutine cmpYcrflx(Temp,bf,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kp
   real(dp)::kpar,kpar2,oneminuskperp,kparay1,kparay2,kparay3,kparay4
   real(dp)::kperpy1,kperpy2,kperpy3,kperpy4
   real(dp)::oneminuskperpy1,oneminuskperpy2,oneminuskperpy3,oneminuskperpy4
-  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_kappa
 
   ! Local scalar variables
-  integer::i,j,k,l,ivar
-  integer::ilo,ihi,jlo,jhi,klo,khi
-
-  ! Conversion factor from user units to cgs units
-  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-  scale_kappa = scale_l**2/scale_t
+  integer::i,j,k,l
+  integer::ilo,ihi,klo,khi
 
   oneovertwodx =0.50d0/dx
   oneoverfourdx=0.25d0/dx
@@ -817,14 +801,14 @@ end subroutine cmpYcrflx
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpZcrflx(Temp,bf,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+subroutine cmpZcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
   integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -845,15 +829,10 @@ subroutine cmpZcrflx(Temp,bf,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,kpar,Dpara,kp
   real(dp)::kpar,kpar2,oneminuskperp,kparaz1,kparaz2,kparaz3,kparaz4
   real(dp)::kperpz1,kperpz2,kperpz3,kperpz4
   real(dp)::oneminuskperpz1,oneminuskperpz2,oneminuskperpz3,oneminuskperpz4
-  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_kappa
 
   ! Local scalar variables
-  integer::i,j,k,l,ivar
-  integer::ilo,ihi,jlo,jhi,klo,khi
-
-  ! Conversion factor from user units to cgs units
-  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-  scale_kappa = scale_l**2/scale_t
+  integer::i,j,k,l
+  integer::ilo,ihi,jlo,jhi
 
   oneovertwodx =0.50d0/dx
   oneoverfourdx=0.25d0/dx

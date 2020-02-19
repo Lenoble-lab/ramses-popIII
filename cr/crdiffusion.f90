@@ -1,7 +1,7 @@
-subroutine crdiffusion_cg (ilevel,Nsub)
+subroutine crdiffusion_cg (ilevel)
   use amr_commons
   use hydro_commons
-  use cooling_module,ONLY:kB,mH,clight
+  use constants,ONLY:kB,mH 
   !  use radiation_parameters
   implicit none
 #ifndef WITHOUTMPI
@@ -18,24 +18,19 @@ subroutine crdiffusion_cg (ilevel,Nsub)
   !  b1(n)    : stored in unew(i,8+nrad+ntp+ncr)(i.e. thermal energy at time n)
   ! x1(i-1)   : stored in unew(i,7)
   !===========================================================================
-  integer,intent(IN)::ilevel,Nsub
+  integer,intent(IN)::ilevel
   complex*16 :: final_sum
-  real(dp)::error,error_ini,epsilon,error_nr,error_nrm1,error_nrm2,error_nrm3
-  real(dp)::error_nr_loc,error_nr_all,error_cg_loc,error_cg_all
-  real(dp)::alpha_cg,beta_cg,Cv,told,tnew,wdt,rho,dt_exp
+  real(dp)::error,error_ini,error_cg_loc,error_cg_all
+  real(dp)::alpha_cg,beta_cg,dt_exp
   real(dp)::r2_old,r2,pAp,rhs_norm1
-  real(dp)::density,kpara_ana,kperp_ana,norm_Eth,temp
-  integer :: i,info,ind,iter,iskip,itermax,icpu,igroup,igrp
-  integer :: this,iter_nr,nx_loc,nsub_imp,isub
+  integer ::i,info,ind,iter,iskip,itermax
+  integer ::this,nx_loc,nsub_imp,isub
   real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
-  real(dp)::rhs,lhs,scale_kappa
-  real(dp)::dx,dx_loc,surf_loc,vol_loc,scale
+  real(dp)::scale_kappa,dx,dx_loc,surf_loc,vol_loc,scale
   real(dp)::min_ener,min_ener_all,max_ener,max_ener_all
   real(dp)::dener
   logical::exist_leaf_cell=.true.
-
-  real(dp)::omega,scale_omega,Ti_new,Ti_old,T_new
-  real(dp)::n_electron,n_ion
+  real(dp)::scale_omega
   integer ::ind_cr,ivar
   if(verbose)write(*,111)
   if(numbtot(1,ilevel)==0)return
@@ -143,7 +138,7 @@ subroutine crdiffusion_cg (ilevel,Nsub)
      ! Compute r1 = b1 - A1x1 and store it into unew(i,1)
      ! Also set p1 = r1 and store it into unew(i,2)
      !===================================================
-     call cmp_matrixA_crdiffusion (ilevel,Nsub, 1,ind_cr)
+     call cmp_matrixA_crdiffusion (ilevel,1,ind_cr)
 
      !        call make_virtual_reverse_dp(unew(1,1),ilevel)
      call make_virtual_fine_dp(unew(1,1),ilevel)
@@ -161,7 +156,7 @@ subroutine crdiffusion_cg (ilevel,Nsub)
      !===================================================
      !ben
      call make_boundary_crdiffusion(ilevel,ind_cr)
-     call cmp_matrixA_crdiffusion (ilevel,Nsub, 3,ind_cr)
+     call cmp_matrixA_crdiffusion (ilevel,3,ind_cr)
 
      !        call make_virtual_reverse_dp(unew(1,4),ilevel)
      call make_virtual_fine_dp(unew(1,4),ilevel)
@@ -220,7 +215,7 @@ if(dener>1)then
         !==============================================
         ! Compute q1 = Ap1 and store it into unew(i,3)
         !==============================================
-        call cmp_matrixA_crdiffusion (ilevel,Nsub, 2,ind_cr)
+        call cmp_matrixA_crdiffusion (ilevel,2,ind_cr)
 
         !        call make_virtual_reverse_dp(unew(1,3),ilevel)
         call make_virtual_fine_dp(unew(1,3),ilevel)
@@ -306,7 +301,6 @@ end do
 
 111 format('   Entering conduction_cg')
 112 format('   ==> Step=',i5,' Error=',5(1pe10.3,1x))!,e23.15)
-115 format('   ==> Level=',i5,' Step=',i5,' Error=',2(1pe10.3,1x))
 
 deallocate(liste_ind)
 
@@ -326,8 +320,8 @@ subroutine dot_product(fact1,fact2,pdtvect,local_sum) !                pdtvect =
  integer::this
 
  pdtvect=0.0d0
- local_sum = cmplx(0.0d0,0.0d0)
- global_sum = cmplx(0.0d0,0.0d0)
+ local_sum = cmplx(0.0,0.0)
+ global_sum = cmplx(0.0,0.0)
 
  do i=1,nb_ind
     this = liste_ind(i)
@@ -367,7 +361,7 @@ end subroutine crdiffusion_cg
 !###########################################################
 !###########################################################
 !###########################################################
-subroutine cmp_matrixA_crdiffusion (ilevel,Nsub,compute,igroup)
+subroutine cmp_matrixA_crdiffusion (ilevel,compute,igroup)
   !------------------------------------------------------------------
   ! This routine computes the matrix A to vect_in and create vect_out
   ! compute = 1 : residu           	return B - Ax
@@ -375,17 +369,12 @@ subroutine cmp_matrixA_crdiffusion (ilevel,Nsub,compute,igroup)
   ! compute = 3 : Preconditionner         return diag(A)
   ! compute = 4 : Compute flux in rad_flux
   !------------------------------------------------------------------
-
 use amr_commons
 use hydro_commons
 implicit none
-
-integer,intent(IN)::compute,ilevel,Nsub,igroup
-
-integer ,dimension(1:nvector,0:2*ndim),save::  igridn
-integer ,dimension(1:nvector),save ::          ind_cell , ind_grid
-
-integer :: i,idim,ind,igrid,ngrid,ncache,iskip
+integer,intent(in)::compute,ilevel,igroup
+integer ,dimension(1:nvector),save :: ind_grid
+integer :: i,igrid,ngrid,ncache
 
 if(numbtot(1,ilevel)==0)return
 if(verbose)write(*,111)ilevel,compute
@@ -410,31 +399,28 @@ end subroutine cmp_matrixA_crdiffusion
 subroutine make_boundary_crdiffusion(ilevel,ind_cr)
 use amr_commons
 use hydro_commons
-use cooling_module,ONLY:kB,mH,clight
+use constants,ONLY:kB,mH
 !  use radiation_parameters
 implicit none
 ! -------------------------------------------------------------------
 ! This routine set up boundary conditions for fine levels.
 ! -------------------------------------------------------------------
-integer,intent(IN)::ilevel,ind_cr
+integer,intent(in)::ilevel,ind_cr
 integer::ibound,boundary_dir,idim,inbor
-integer::i,ncache,ivar,igrid,ngrid,ind,iperp1,iperp2,iplane,icell
-integer::iskip,iskip_ref,nx_loc,ix,iy,iz,igrp,gdim
+integer::i,ncache,ivar,igrid,ngrid,ind,iperp1,iperp2
+integer::iskip,iskip_ref,nx_loc,ix,iy,iz,gdim
 integer,dimension(1:8)::ind_ref,alt
 integer,dimension(1:2,1:4)::ind0
 integer,dimension(1:nvector),save::ind_grid,ind_grid_ref
 integer,dimension(1:nvector),save::ind_cell,ind_cell_ref
 
-real(dp)::dx,dx_loc,scale,switch
-real(dp)::rosseland_ana
+real(dp)::dx,dx_loc,scale
 real(dp),dimension(1:3)::skip_loc,gs
 real(dp),dimension(1:twotondim,1:3)::xc
 real(dp),dimension(1:nvector,1:ndim),save::xx
 real(dp),dimension(1:nvector,1:nvar+3),save::uu
-real(dp)::dd,t2,usquare,emag,erad_loc,eps,ekin,Cv,rho
 real(dp)::scale_kappa
 real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
-real(dp)::a_R,radiation_Source,kpara_ana
 
 if(.not. simple_boundary)return
 
@@ -619,8 +605,6 @@ end do
 ! End loop over boundaries
 
 
-111 format('   Entering make_boundary_conduction for level ',I2)
-
 end subroutine make_boundary_crdiffusion
 !################################################################
 !################################################################
@@ -629,17 +613,13 @@ end subroutine make_boundary_crdiffusion
 subroutine cmp_energy_cr(Etype,vol_loc)
 use amr_commons
 use hydro_commons
-use cooling_module,ONLY:kB,mH,clight
+use constants,ONLY:kB,mH
 !  use radiation_parameters
 implicit none
 integer,intent(in) :: Etype ! Etype=1 : beginning ; Etype=2 : end
-integer ::i,idim,this,mvar,igroup
-real(dp)::usquare,Cv,eps,rho,ecr,TCR,coef,vol_loc
+integer ::i,this,igroup,ind_cr
+real(dp)::rho,ecr,TCR,coef,vol_loc
 real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-
-! EOS
-real(dp) :: dd,ee
-integer ::ind_cr
 
 ! Conversion factor from user units to cgs units
 call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)

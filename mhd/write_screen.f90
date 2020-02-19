@@ -274,10 +274,10 @@ subroutine write_screen
   call MPI_BARRIER(MPI_COMM_WORLD,info)
 #endif
 
-#endif
-
 113 format(i3,1x,1pe12.5,1x,9(1pe10.3,1x))
 114 format(' Output ',i5,' cells')
 116 format(100(A))
+
+#endif
 
 end subroutine write_screen

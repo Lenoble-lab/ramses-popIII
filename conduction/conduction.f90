@@ -643,7 +643,7 @@ subroutine make_boundary_conduction(ilevel,itemp)
   real(dp)::kpara_ana,Cv1,Cv1_electron,Cv1_ion
   integer ::ind_eint,ind_Tenew,ind_Teold,ind_Cve
 #if NENER>0
-  integer:::igroup
+  integer::igroup
 #endif
 
   ind_eint = nvar+2
@@ -896,9 +896,11 @@ subroutine make_boundary_conduction(ilevel,itemp)
                  erad_loc = 0.0d0
 #if NENER>0
                  if(twotemp)then
+#if NENER>2
                     do igroup=2,nener
                        erad_loc = erad_loc + uu(i,8+igroup)
                     enddo
+#endif
                  else
                     do igroup=1,nener
                        erad_loc = erad_loc + uu(i,8+igroup)
@@ -964,7 +966,7 @@ subroutine cmp_energy_conduction(Etype,itemp)
   real(dp)::Cv_electron,Cv_ion,Cv_loc
   real(dp)::Cv1_electron,Cv1_ion,Cv1
 #if NENER>0
-  integer:::igroup
+  integer::igroup
 #endif
   ! EOS
   integer ::ind_eint,ind_Tenew,ind_Teold,ind_Cve
@@ -1024,9 +1026,11 @@ subroutine cmp_energy_conduction(Etype,itemp)
      erad_loc = 0.0d0
 #if NENER>0
      if(twotemp)then
+#if NENER>1
         do igroup=2,nener
            erad_loc = erad_loc + uold(this,8+igroup)
         enddo
+#endif
      else
         do igroup=1,nener
            erad_loc = erad_loc + uold(this,8+igroup)
