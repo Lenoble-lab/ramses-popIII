@@ -2,10 +2,8 @@ subroutine backup_radiation(filename)
   use amr_commons
   use hydro_commons
   use radiation_commons, ONLY: Erad
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'  
-#endif
   character(LEN=80)::filename
 
   integer::i,ivar,ncache,ind,ilevel,igrid,iskip,ilun,istart,ibound,nvar_rad
@@ -91,10 +89,8 @@ end subroutine backup_radiation
 subroutine store_radiation(filename)
   use data_common
   use radiation_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'  
-#endif
 
   character(LEN=80)::filename
   integer::ilun
@@ -122,7 +118,7 @@ subroutine store_radiation(filename)
   write(ilun)cpu_e
   write(ilun)cpu_f
   close(ilun)
- 
+
   ! Send the token
 #ifndef WITHOUTMPI
   if(IOGROUPSIZE>0) then
@@ -139,10 +135,8 @@ end subroutine store_radiation
 subroutine restore_radiation
   use data_common
   use radiation_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'  
-#endif
 
   integer::ilun
   character(LEN=5)::nchar,ncharcpu
@@ -154,7 +148,7 @@ subroutine restore_radiation
   ilun=ncpu+myid+10
   call title(nrestart,nchar)
 
-  if(IOGROUPSIZEREP>0)then 
+  if(IOGROUPSIZEREP>0)then
      call title(((myid-1)/IOGROUPSIZEREP)+1,ncharcpu)
      fileloc='output_'//TRIM(nchar)//'/group_'//TRIM(ncharcpu)//'/radgpu_'//TRIM(nchar)//'.out'
   else
@@ -190,7 +184,7 @@ subroutine restore_radiation
   read(ilun)cpu_e
   read(ilun)cpu_f
   close(ilun)
-  
+
     ! Send the token
 #ifndef WITHOUTMPI
   if(IOGROUPSIZE>0) then

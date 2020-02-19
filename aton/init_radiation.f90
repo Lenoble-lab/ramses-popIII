@@ -3,10 +3,8 @@ subroutine init_radiation
   use hydro_commons
   use cooling_module, ONLY: force_j0_one
   use radiation_commons, ONLY: Erad,Srad
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer::ncell,ncache,iskip,igrid,i,ilevel,ind,ivar
   integer::nvar2,ilevel2,numbl2,ilun,ibound,istart,info
   integer::ncpu2,ndim2,nlevelmax2,nboundary2
@@ -20,7 +18,7 @@ subroutine init_radiation
   integer::dummy_io,info2
 
   if(verbose)write(*,*)'Entering init_hydro'
-  
+
   !------------------------------------------
   ! Allocate radiation arrays on the AMR grid
   !------------------------------------------
@@ -29,7 +27,7 @@ subroutine init_radiation
   allocate(Srad(1:ncell))
   Erad=0.0  ! Photon density = 0 initially.
   Srad=0.0  ! No initial sources.
-  
+
   ! Force constant UV bkg
   force_j0_one=.true.
 
@@ -39,7 +37,7 @@ subroutine init_radiation
   if(nrestart>0)then
      ilun=ncpu+myid+10
      call title(nrestart,nchar)
-     if(IOGROUPSIZEREP>0) then 
+     if(IOGROUPSIZEREP>0) then
         call title(((myid-1)/IOGROUPSIZEREP)+1,ncharcpu)
         fileloc='output_'//TRIM(nchar)//'/group_'//TRIM(ncharcpu)//'/rad_'//TRIM(nchar)//'.out'
      else
