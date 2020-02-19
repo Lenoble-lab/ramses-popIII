@@ -14,7 +14,7 @@ subroutine backup_amr_send
   use io_parameters
   use pm_commons
   use timer
-  use mpi
+  use mpi_mod
   implicit none
 
   integer::idx,ierr
@@ -192,7 +192,7 @@ subroutine backup_amr_recv
   use hydro_commons
   use io_commons
   use pm_commons
-  use mpi
+  use mpi_mod
   implicit none
 
   integer::count,i,idx,ierr,src
@@ -231,7 +231,7 @@ subroutine backup_amr_recv
                    MPI_COMM_IOGROUP,MPI_STATUS_IGNORE,ierr)
 
      ! Generate filename
-     ilun=myid_world+10
+     ilun=myid_world+103
      call title(count_bak,nchar)
      call title(iogroup2comp(src),cpuchar)
      call title(myid_io,iochar)
@@ -400,7 +400,7 @@ subroutine output_info_send
   use hydro_commons
   use io_parameters
   use pm_commons
-  use mpi
+  use mpi_mod
   implicit none
 
   integer,parameter::tag=TAG_OUT_INF
@@ -432,7 +432,7 @@ subroutine output_info_send
   msg(9)  = scale_d
   msg(10) = scale_t
   msg(11) = h0
-  msg(12) = nstep_coarse+0.1 !Not very clean but useful (one less message)
+  msg(12) = nstep_coarse+0.1d0 !Not very clean but useful (one less message)
   msg(13) = ndomain
 
   call MPI_SEND(msg,size(msg),MPI_DOUBLE_PRECISION,0,tag,MPI_COMM_IOGROUP,ierr)
@@ -451,7 +451,7 @@ subroutine output_info_recv
   use hydro_commons
   use io_commons
   use pm_commons
-  use mpi
+  use mpi_mod
   implicit none
 
   integer::ilun,icpu,ierr,idom
@@ -466,7 +466,7 @@ subroutine output_info_recv
   ndomain = msg(13)
 
   ! Generate filename
-  ilun=100
+  ilun=105
   call title(count_bak,nchar)
   call title(myid_io,iochar)
   filename='ionode_'//TRIM(iochar)//'/process_00001/'

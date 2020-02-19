@@ -6,7 +6,7 @@
 subroutine io_loop
   use amr_commons
   use io_commons
-  use mpi
+  use mpi_mod
   implicit none
 
   integer::i,ierr,ilun=ILUN_IO,size,type_oper
@@ -22,10 +22,10 @@ subroutine io_loop
   real(kind=8)::t1,t2,t3,t4
   integer,dimension(MPI_STATUS_SIZE)::stat
 
-  KB=1024.d0
-  MB=KB*1024.d0
-  GB=MB*1024.d0
-  TB=GB*1024.d0
+  KB=1024d0
+  MB=KB*1024d0
+  GB=MB*1024d0
+  TB=GB*1024d0
 
   error=.false.
 
@@ -264,7 +264,7 @@ subroutine io_loop
      open(unit=ilun,file=filename,status='old',form='formatted',position='append',action='write',iostat=ierr)
      if(ierr/=0)then
         print *,'Error: re-open file failed in io_loop'
-     end if     
+     end if
   end do
 
 end subroutine io_loop
@@ -272,7 +272,7 @@ end subroutine io_loop
 subroutine local_output
   use amr_commons
   use io_commons
-  use mpi
+  use mpi_mod
   implicit none
 
   integer ierr
