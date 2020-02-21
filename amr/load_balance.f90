@@ -5,16 +5,18 @@
 subroutine load_balance
   use amr_commons
   use pm_commons
-  use hydro_commons, ONLY: nvar, uold
-#ifdef RT
-  use rt_hydro_commons, ONLY: nrtvar, rtuold, nrtvartrace
-#endif
+  use hydro_commons, ONLY: nvar
+#ifndef WITHOUTMPI
+  use hydro_commons, ONLY: uold, pstarold
   use poisson_commons, ONLY: phi, f
+#ifdef RT
+  use rt_hydro_commons, ONLY: nrtvar, rtuold
+#endif
+#endif
   use bisection
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h' 
-#endif
   !------------------------------------------------
   ! This routine performs parallel load balancing.
   !------------------------------------------------
@@ -22,12 +24,13 @@ subroutine load_balance
   integer::idim,ivar,icpu,jcpu,kcpu
   integer::nxny,ix,iy,iz,iskip
   integer,dimension(nlevelmax,3)::comm_buffin,comm_buffout
+#endif
 
   if(ncpu==1)return
 
 #ifndef WITHOUTMPI
   if(myid==1)write(*,*)'Load balancing AMR grid...'
-  
+
   ! Put all particle in main tree trunk
   if(pic.and.(.not.init))then
      call make_tree_fine(levelmin)
@@ -82,6 +85,9 @@ subroutine load_balance
 #else
         end do
 #endif
+        if(momentum_feedback>0)then
+           call make_virtual_fine_dp(pstarold(1),ilevel)
+        endif
         if(simple_boundary)then
            call make_boundary_hydro(ilevel)
         end if
@@ -141,9 +147,9 @@ subroutine load_balance
                     taill(kcpu,ilevel)=0
                  end if
               end if
-              numbl(kcpu,ilevel)=numbl(kcpu,ilevel)-1 
+              numbl(kcpu,ilevel)=numbl(kcpu,ilevel)-1
            end if
-        end do        
+        end do
         ! Connect to new linked list
         do i=1,ncache
            if(icpu==myid)then
@@ -241,7 +247,7 @@ subroutine load_balance
      call flag_fine(i,2)
      call refine_fine(i)
      call build_comm(i+1)
-  end do  
+  end do
   call flag_coarse
   call refine_coarse
   call build_comm(1)
@@ -255,9 +261,9 @@ subroutine load_balance
         if(numbtot(1,ilevel)>0)write(*,999)ilevel,numbtot(1:4,ilevel)
      end do
   end if
-#endif
 
 999 format(' Level ',I2,' has ',I10,' grids (',3(I8,','),')')
+#endif
 
 end subroutine load_balance
 !#########################################################################
@@ -268,18 +274,19 @@ subroutine cmp_new_cpu_map
   use amr_commons
   use pm_commons
   use bisection
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
 #endif
   !---------------------------------------------------
-  ! This routine computes the new cpu map using 
+  ! This routine computes the new cpu map using
   ! the choosen ordering to balance load across cpus.
   !---------------------------------------------------
   integer::igrid,ncell,ncell_loc,ncache,ngrid
   integer::ilevel,i,ind,idim
   integer::nx_loc
-  integer::info,icpu,isub,idom
+  integer::icpu,isub,idom
   integer::nxny,ix,iy,iz,iskip
   integer::ind_long
   integer,dimension(1:nvector),save::ind_grid,ind_cell
@@ -294,21 +301,21 @@ subroutine cmp_new_cpu_map
   integer,dimension(1:overload)::ncell_sub
   real(kind=8),dimension(1:ndomain)::cost_loc,cost_old,cost_new
   real(qdp),dimension(0:ndomain)::bound_key_loc
-#ifdef QUADHILBERT
-  real(kind=8),dimension(0:ndomain)::bigdbl,bigtmp
-#endif
   integer,dimension(1:nvector),save::dom
   real(qdp),dimension(1:nvector),save::order_min,order_max
   integer,dimension(1:MAXLEVEL),save::niter_cost
 
   real(dp),dimension(1:1,1:ndim),save :: xx_tmp
   integer,dimension(1:1),save :: c_tmp
+#ifdef QUADHILBERT
+  real(kind=8),dimension(0:ndomain)::bigdbl,bigtmp
+#endif
 
   ! Local constants
   nxny=nx*ny
   nx_loc=icoarse_max-icoarse_min+1
   scale=boxlen/dble(nx_loc)
-  
+
   ! Compute time step related cost
   if(cost_weighting)then
      niter_cost(levelmin)=1
@@ -327,14 +334,14 @@ subroutine cmp_new_cpu_map
   !----------------------------------------
   ! Compute cell ordering and cost
   ! for leaf cells with cpu map = myid.
-  ! Store cost in flag1 and MAXIMUM  
+  ! Store cost in flag1 and MAXIMUM
   ! ordering key in hilbert_key of kind=16
   !----------------------------------------
   ncell=0
   npart_sub=0
   ncell_sub=0
   ncell_loc=1
-  dx=1.0*scale
+  dx=1.0d0*scale
   do iz=0,nz-1
   do iy=0,ny-1
   do ix=0,nx-1
@@ -425,7 +432,7 @@ subroutine cmp_new_cpu_map
                        flag1(ncell)=flag1(ncell)+numbp(ind_grid(i))
                     endif
                     wflag = flag1(ncell)*niter_cost(ilevel)
-                    if (wflag > 2147483647) then 
+                    if (wflag > 2147483647) then
                        write(*,*) ' wrong type for flag1 --> change to integer kind=8: ',wflag
                        stop
                     endif
@@ -481,7 +488,7 @@ subroutine cmp_new_cpu_map
         idom=0
         do while(incost_new(idom)<incost_old(myid-1+(isub-1)*ncpu))
            idom=idom+1
-           if (idom > ndomain) exit 
+           if (idom > ndomain) exit
         end do
         ! Compute Hilbert key at boundaries
         i=idom
@@ -503,7 +510,7 @@ subroutine cmp_new_cpu_map
   bigdbl= real(bound_key_loc,kind=8)
   bigtmp= 0.0d0
   call MPI_ALLREDUCE(bigdbl,bigtmp,ndomain+1,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
-  ! if call to mpi_sum with mpi_type=mpi_real16 is supported by mpi_allreduce we can do: 
+  ! if call to mpi_sum with mpi_type=mpi_real16 is supported by mpi_allreduce we can do:
   !call MPI_ALLREDUCE(bound_key_loc,bound_key2,ndomain+1,MPI_REAL16,MPI_SUM,MPI_COMM_WORLD,info)
   bound_key2         = real(bigtmp,kind=qdp)
 #else
@@ -514,7 +521,7 @@ subroutine cmp_new_cpu_map
   bound_key2(ndomain)=order_all_max
 
   else     ! doing bisection
-     ! update the bisection                                                                             
+     ! update the bisection
      call build_bisection(update=.true.)
   end if   ! end if not bisection
 
@@ -534,7 +541,7 @@ subroutine cmp_new_cpu_map
 #if NDIM>2
      xx(1,3)=(dble(iz)+0.5d0-dble(kcoarse_min))*scale
 #endif
-     cpu_map2(ind)=ncpu ! default value                                                               
+     cpu_map2(ind)=ncpu ! default value
 
      if(ordering/='bisection') then
         call cmp_ordering(xx,order_max,ncell_loc)
@@ -568,7 +575,7 @@ subroutine cmp_new_cpu_map
 #if NDIM>2
         xc(ind,3)=(dble(iz)-0.5d0)*dx-dble(kcoarse_min)
 #endif
-     end do     
+     end do
      ncache=active(ilevel)%ngrid
      ! Loop over grids by vector sweeps
      do igrid=1,ncache,nvector
@@ -576,7 +583,7 @@ subroutine cmp_new_cpu_map
         ngrid=MIN(nvector,ncache-igrid+1)
         do i=1,ngrid
            ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
-        end do           
+        end do
         ! Loop over cells
         do ind=1,twotondim
            iskip=ncoarse+(ind-1)*ngridmax
@@ -588,7 +595,7 @@ subroutine cmp_new_cpu_map
                  xx(i,idim)=(xg(ind_grid(i),idim)+xc(ind,idim))*scale
               end do
            end do
-           if(ordering/='bisection') then                                                                     
+           if(ordering/='bisection') then
               if(ngrid>0)call cmp_ordering(xx,order_max,ngrid)
               do i=1,ngrid
                  cpu_map2(ind_cell(i))=ncpu ! default value
@@ -601,7 +608,7 @@ subroutine cmp_new_cpu_map
               end do
            else
               do i=1,ngrid
-                 ! compute cpu_map2 using bisection                                                      
+                 ! compute cpu_map2 using bisection
                  xx_tmp(1,:) = xx(i,:)
                  call cmp_bisection_cpumap(xx_tmp,c_tmp,1)
                  cpu_map2(ind_cell(i)) = c_tmp(1)
@@ -618,7 +625,7 @@ subroutine cmp_new_cpu_map
   call make_virtual_coarse_int(cpu_map2(1))
   do ilevel=1,nlevelmax
      call make_virtual_fine_int(cpu_map2(1),ilevel)
-  end do 
+  end do
 
 end subroutine cmp_new_cpu_map
 !#########################################################################
@@ -683,7 +690,7 @@ subroutine cmp_dommap(x,c,nn)
         endif
      end do
   end do
-  
+
 end subroutine cmp_dommap
 !#########################################################################
 !#########################################################################
@@ -692,10 +699,11 @@ end subroutine cmp_dommap
 subroutine cmp_ordering(x,order,nn)
   use amr_parameters
   use amr_commons
+  use mpi_mod
   implicit none
   integer ::nn
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
 #endif
   real(dp),dimension(1:nvector,1:ndim)::x
   real(qdp),dimension(1:nvector)::order
@@ -706,8 +714,14 @@ subroutine cmp_ordering(x,order,nn)
   !-----------------------------------------------------
   integer,dimension(1:nvector),save::ix,iy,iz
   integer::i,ncode,bit_length,nx_loc
-  integer::temp,info
-  real(kind=8)::scale,bscale,xx,yy,zz,xc,yc,zc
+  integer::temp
+  real(kind=8)::scale,bscale
+#if NDIM>1
+  real(kind=8)::xx,yy,xc,yc
+#endif
+#if NDIM>2
+  real(kind=8)::zz,zc
+#endif
 
   nx_loc=icoarse_max-icoarse_min+1
   scale=boxlen/dble(nx_loc)
@@ -722,9 +736,11 @@ subroutine cmp_ordering(x,order,nn)
 #if NDIM>1
   if(ordering=='angular')then
      ! Angular domain decomposition
-     xc=boxlen/2.
-     yc=boxlen/2.
-     zc=boxlen/2.
+     xc=boxlen/2
+     yc=boxlen/2
+#if NDIM>2
+     zc=boxlen/2
+#endif
      do i=1,nn
         xx=x(i,1)-xc+1d-10
         yy=x(i,2)-yc
@@ -732,12 +748,12 @@ subroutine cmp_ordering(x,order,nn)
         zz=x(i,3)
 #endif
         if(xx>0.)then
-           order(i)=atan(yy/xx)+acos(-1.)/2.
+           order(i)=atan(yy/xx)+acos(-1d0)/2d0
         else
-           order(i)=atan(yy/xx)+acos(-1.)*3./2.
+           order(i)=atan(yy/xx)+acos(-1d0)*3d0/2d0
         endif
 #if NDIM>2
-        if(zz.gt.zc)order(i)=order(i)+2.*acos(-1.)
+        if(zz.gt.zc)order(i)=order(i)+2d0*acos(-1d0)
 #endif
      end do
   end if
@@ -748,7 +764,7 @@ subroutine cmp_ordering(x,order,nn)
      bscale=2**(nlevelmax+1)
      ncode=nx_loc*int(bscale)
      bscale=bscale/scale
-     
+
      temp=ncode
      do bit_length=1,32
         ncode=ncode/2
@@ -765,7 +781,7 @@ subroutine cmp_ordering(x,order,nn)
 
      do i=1,nn
         ix(i)=int(x(i,1)*bscale)
-#if NDIM>1           
+#if NDIM>1
         iy(i)=int(x(i,2)*bscale)
 #endif
 #if NDIM>2
@@ -791,26 +807,34 @@ end subroutine cmp_ordering
 subroutine cmp_minmaxorder(x,order_min,order_max,dx,nn)
   use amr_parameters
   use amr_commons
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
 #endif
   integer ::nn
-  integer ::temp,info
+  integer ::temp
   real(dp)::dx
   real(dp),dimension(1:nvector,1:ndim)::x
   real(qdp),dimension(1:nvector)::order_min,order_max
   !-----------------------------------------------------
   ! This routine computes the minimum and maximum index
-  ! key contained in the input cell and for the chosen 
+  ! key contained in the input cell and for the chosen
   ! ordering.
   !-----------------------------------------------------
   integer,dimension(1:nvector),save::ix,iy,iz
   integer::i,ncode,bit_length,nx_loc
 
-  real(dp)::theta1,theta2,theta3,theta4,dxx,dxmin  
-  real(kind=8)::scale,bscaleloc,bscale,xx,yy,zz,xc,yc,zc
-  real(qdp)::dkey,oneqdp=1.0
+  real(dp)::dxx,dxmin
+#if NDIM>1
+  real(dp)::theta1,theta2,theta3,theta4
+  real(kind=8)::xx,yy,xc,yc
+#endif
+#if NDIM>2
+  real(kind=8)::zz,zc
+#endif
+  real(kind=8)::scale,bscaleloc,bscale
+  real(qdp)::dkey,oneqdp=1
 
   nx_loc=icoarse_max-icoarse_min+1
   scale=boxlen/dble(nx_loc)
@@ -829,59 +853,61 @@ subroutine cmp_minmaxorder(x,order_min,order_max,dx,nn)
   if(ordering=='angular')then
      ! Angular domain decomposition
      dxx=0.5d0*dx
-     xc=boxlen/2.
-     yc=boxlen/2.
-     zc=boxlen/2.
+     xc=boxlen/2
+     yc=boxlen/2
+#if NDIM>2
+     zc=boxlen/2
+#endif
      do i=1,nn
         if(dx==boxlen)then
-           order_min(i)=0.
-           order_max(i)=4.*acos(-1.)
+           order_min(i)=0
+           order_max(i)=4d0*acos(-1d0)
         else
            ! x- y-
            yy=x(i,2)-yc-dxx
            xx=x(i,1)-xc-dxx
            if(xx.ge.0.)then
               xx=xx+1d-10
-              theta1=atan(yy/xx)+acos(-1.)/2.
+              theta1=atan(yy/xx)+acos(-1d0)/2
            else
               xx=xx-1d-10
-              theta1=atan(yy/xx)+acos(-1.)*3./2.
+              theta1=atan(yy/xx)+acos(-1d0)*3d0/2d0
            endif
            ! x+ y-
            xx=x(i,1)-xc+dxx
            if(xx.gt.0.)then
               xx=xx+1d-10
-              theta2=atan(yy/xx)+acos(-1.)/2.
+              theta2=atan(yy/xx)+acos(-1d0)/2
            else
               xx=xx-1d-10
-              theta2=atan(yy/xx)+acos(-1.)*3./2.
+              theta2=atan(yy/xx)+acos(-1d0)*3d0/2d0
            endif
-           
+
            ! x+ y+
            yy=x(i,2)-yc+dxx
            if(xx.gt.0.)then
               xx=xx+1d-10
-              theta3=atan(yy/xx)+acos(-1.)/2.
+              theta3=atan(yy/xx)+acos(-1d0)/2d0
            else
               xx=xx-1d-10
-              theta3=atan(yy/xx)+acos(-1.)*3./2.
+              theta3=atan(yy/xx)+acos(-1d0)*3d0/2d0
            endif
            ! x- y+
            xx=x(i,1)-xc-dxx
            if(xx.ge.0.)then
               xx=xx+1d-10
-              theta4=atan(yy/xx)+acos(-1.)/2.
+              theta4=atan(yy/xx)+acos(-1d0)/2d0
            else
               xx=xx-1d-10
-              theta4=atan(yy/xx)+acos(-1.)*3./2.
+              theta4=atan(yy/xx)+acos(-1d0)*3d0/2d0
            endif
            order_min(i)=min(theta1,theta2,theta3,theta4)
            order_max(i)=max(theta1,theta2,theta3,theta4)
 #if NDIM>2
            zz=x(i,3)
            if(zz.gt.zc)then
-              order_min(i)=order_min(i)+2.*acos(-1.)
-              order_max(i)=order_max(i)+2.*acos(-1.)
+              order_min(i)=order_min(i)+2d0*acos(-1d0)
+              order_max(i)=order_max(i)+2d0*acos(-1d0)
            endif
 #endif
         endif
@@ -896,7 +922,7 @@ subroutine cmp_minmaxorder(x,order_min,order_max,dx,nn)
      ncode=nx_loc*int(bscaleloc)
      bscaleloc=bscaleloc/scale
      bscale   =bscale   /scale
-     
+
      temp=ncode
      do bit_length=1,32
         ncode=ncode/2
@@ -913,7 +939,7 @@ subroutine cmp_minmaxorder(x,order_min,order_max,dx,nn)
 
      do i=1,nn
         ix(i)=int(x(i,1)*bscaleloc)
-#if NDIM>1           
+#if NDIM>1
         iy(i)=int(x(i,2)*bscaleloc)
 #endif
 #if NDIM>2
@@ -980,7 +1006,7 @@ subroutine defrag
         end if
      end do
   end do
-  
+
   ngrid2=0
   do igrid=1,igridmax
      flag2(igrid)=0
@@ -1309,6 +1335,40 @@ subroutine defrag
 
   end if
 
+  if(momentum_feedback>0)then
+
+  do ind=1,twotondim
+  iskip2=ncoarse+(ind-1)*ngridmax
+  ngrid2=0
+  do igrid=1,igridmax
+     hilbert_key(igrid)=0.0D0
+  end do
+  do ilevel=1,nlevelmax
+     do ibound=1,nboundary+ncpu
+        if(ibound<=ncpu)then
+           ncache=numbl(ibound,ilevel)
+           istart=headl(ibound,ilevel)
+        else
+           ncache=numbb(ibound-ncpu,ilevel)
+           istart=headb(ibound-ncpu,ilevel)
+        end if
+        if(ncache>0)then
+           igrid=istart
+           do i=1,ncache
+              hilbert_key(ngrid2+i)=real(pstarold(iskip2+igrid),kind=qdp)
+              igrid=next(igrid)
+           end do
+           ngrid2=ngrid2+ncache
+        end if
+     end do
+  end do
+  do igrid=1,igridmax
+     pstarold(iskip2+igrid)=real(hilbert_key(igrid),kind=8)
+  end do
+  end do
+
+  endif
+
 #ifdef RT
   if(rt)then
 
@@ -1458,7 +1518,7 @@ subroutine defrag
   end do
 
   ngrid_current=ngrid2
- 
+
 end subroutine defrag
 !#########################################################################
 !#########################################################################

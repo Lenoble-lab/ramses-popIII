@@ -95,9 +95,8 @@ module amr_parameters
   logical::lightcone=.false.  ! Enable lightcone generation
   logical::clumpfind=.false.  ! Enable clump finder
   logical::aton=.false.       ! Enable ATON coarse grid radiation transfer
-
+  
   ! Mesh parameters
-  integer::geom=1             ! 1: cartesian, 2: cylindrical, 3: spherical
   integer::nx=1,ny=1,nz=1                  ! Number of coarse cells in each dimension
   integer::levelmin=1                      ! Full refinement up to levelmin
   integer::nlevelmax=1                     ! Maximum number of level
@@ -122,8 +121,7 @@ module amr_parameters
   integer::ncontrol=1            ! Write control variables
   integer::nremap=0              ! Load balancing frequency (0: never)
   integer,allocatable,dimension(:)::remap_pscalar
-  integer::fbackup=1000000    ! Backup data to disk
-
+  
   ! Output parameters
   integer::iout=1                ! Increment for output times
   integer::ifout=1               ! Increment for output files
@@ -134,7 +132,6 @@ module amr_parameters
   logical::output_now=.false.    ! write output next step
   real(dp)::walltime_hrs=-1      ! Wallclock time for submitted job
   real(dp)::minutes_dump=1       ! Dump an output minutes before walltime ends
-  integer::output_mode=0      ! Output mode (for hires runs)
 
   ! Lightcone parameters
   real(dp)::thetay_cone=12.5d0
@@ -190,7 +187,6 @@ module amr_parameters
   real(dp)::mass_star_max=120        ! Maximum mass of a star in solar mass
   real(dp)::mass_sne_min=10          ! Minimum mass of a single supernova in solar mass
   integer::momentum_feedback=0       ! Use supernovae momentum feedback if cooling radius not resolved
-  real(dp)::t_star =0.0D0     ! Star formation time scale in Gyr
 
   logical ::self_shielding=.false.
   logical ::pressure_fix=.false.

@@ -27,7 +27,7 @@ subroutine restrict_mask_coarse(ifinelevel,allmasked)
    logical, intent(out) :: allmasked
 
    integer :: ind_c_cell, ind_f_cell, cpu_amr
-   
+
    integer :: iskip_c_amr, iskip_c_mg
    integer :: igrid_c_amr, igrid_c_mg
    integer :: icell_c_amr, icell_c_mg
@@ -97,7 +97,7 @@ subroutine restrict_mask_coarse_reverse(ifinelevel)
    integer, intent(in) :: ifinelevel
 
    integer :: ind_c_cell, ind_f_cell, cpu_amr
-   
+
    integer :: iskip_c_mg
    integer :: igrid_c_amr, igrid_c_mg
    integer :: icell_c_amr, icell_c_mg
@@ -130,9 +130,9 @@ subroutine restrict_mask_coarse_reverse(ifinelevel)
          iskip_c_mg=(ind_c_cell-1)*active_mg(cpu_amr,icoarselevel)%ngrid
          icell_c_mg=iskip_c_mg+igrid_c_mg
          ! Stack cell volume fraction in coarse cell
-         ngpmask=(1d0+active_mg(myid,ifinelevel)%u(icell_f_mg,4))/2d0/dtwotondim
+         ngpmask=(1d0+active_mg(myid,ifinelevel)%u(icell_f_mg,4))/2/dtwotondim
          active_mg(cpu_amr,icoarselevel)%u(icell_c_mg,4)=&
-            active_mg(cpu_amr,icoarselevel)%u(icell_c_mg,4)+ngpmask
+              &   active_mg(cpu_amr,icoarselevel)%u(icell_c_mg,4)+ngpmask
       end do
    end do
 
@@ -155,7 +155,7 @@ subroutine cmp_residual_mg_coarse(ilevel)
    integer  :: ngrid
    integer  :: ind, igrid_mg, idim, inbor
    integer  :: icell_mg, iskip_mg, igrid_nbor_mg, icell_nbor_mg
-   integer  :: igrid_amr, iskip_amr, cpu_nbor_amr 
+   integer  :: igrid_amr, iskip_amr, cpu_nbor_amr
    integer  :: igshift, igrid_nbor_amr
 
    real(dp) :: dtwondim = (twondim)
@@ -199,7 +199,7 @@ subroutine cmp_residual_mg_coarse(ilevel)
                      igrid_nbor_amr = son(nbor(igrid_amr,igshift))
                      cpu_nbor_amr   = cpu_map(nbor(igrid_amr,igshift))
                   end if
-                  igrid_nbor_mg = lookup_mg(igrid_nbor_amr) 
+                  igrid_nbor_mg = lookup_mg(igrid_nbor_amr)
                   ! Add up
                   icell_nbor_mg = igrid_nbor_mg + &
                       (jjj(idim,inbor,ind)-1)*active_mg(cpu_nbor_amr,ilevel)%ngrid
@@ -209,7 +209,7 @@ subroutine cmp_residual_mg_coarse(ilevel)
             end do
          else ! PERFORM SCAN
             if(active_mg(myid,ilevel)%u(icell_mg,4)<=0.0) then
-               active_mg(myid,ilevel)%u(icell_mg,3)=0.0
+               active_mg(myid,ilevel)%u(icell_mg,3)=0
                cycle
             end if
             do idim=1,ndim
@@ -345,7 +345,7 @@ subroutine gauss_seidel_mg_coarse(ilevel,safe,redstep)
    real(dp) :: dx2, nb_sum, weight
    integer  :: ngrid
    integer  :: ind, ind0, igrid_mg, idim, inbor
-   integer  :: igrid_amr, cpu_nbor_amr 
+   integer  :: igrid_amr, cpu_nbor_amr
    integer  :: iskip_mg, igrid_nbor_mg, icell_mg, icell_nbor_mg
    integer  :: igshift, igrid_nbor_amr
    real(dp) :: dtwondim = (twondim)
@@ -516,8 +516,8 @@ subroutine restrict_residual_coarse(ifinelevel)
          end if
 
          ! Loop over child (fine MG) cells
-         val = 0.0d0
-         w = 0d0
+         val = 0
+         w = 0
          do ind_f=1,twotondim
             icell_f_mg = igrid_f_mg + (ind_f-1)*active_mg(cpu_amr,ifinelevel)%ngrid
 
@@ -529,7 +529,7 @@ subroutine restrict_residual_coarse(ifinelevel)
          if(w>0) then
             active_mg(myid,icoarselevel)%u(icell_c_mg,2) = val/w
          else
-            active_mg(myid,icoarselevel)%u(icell_c_mg,2) = 0d0
+            active_mg(myid,icoarselevel)%u(icell_c_mg,2) = 0
          end if
       end do
    end do
@@ -548,7 +548,7 @@ subroutine restrict_residual_coarse_reverse(ifinelevel)
    integer, intent(in) :: ifinelevel
 
    integer :: ind_c_cell, ind_f_cell, cpu_amr
-   
+
    integer :: iskip_c_mg
    integer :: igrid_c_amr, igrid_c_mg
    integer :: icell_c_amr, icell_c_mg
@@ -621,10 +621,10 @@ subroutine interpolate_and_correct_coarse(ifinelevel)
    real(dp), dimension(1:nvector), save                :: corr
 
    ! Local constants
-   a = 1.0D0/4.0D0**ndim
-   b = 3.0D0*a
-   c = 9.0D0*a
-   d = 27.D0*a
+   a = 1d0/4d0**ndim
+   b = 3*a
+   c = 9*a
+   d = 27*a
    icoarselevel=ifinelevel-1
 
    bbb(:)  =(/a ,b ,b ,c ,b ,c ,c ,d/)
@@ -717,7 +717,7 @@ subroutine set_scan_flag_coarse(ilevel)
 
    integer :: ind, ngrid, scan_flag
    integer :: igrid_mg, inbor, idim, igshift
-   integer :: igrid_amr, igrid_nbor_amr, cpu_nbor_amr, icell_nbor_amr
+   integer :: igrid_amr, igrid_nbor_amr, cpu_nbor_amr
 
    integer :: iskip_mg, icell_mg, igrid_nbor_mg, icell_nbor_mg
 

@@ -8,6 +8,7 @@ subroutine star_formation(ilevel)
   use hydro_commons
   use poisson_commons
   use cooling_module, ONLY: XH=>X, rhoc, mH , twopi
+  use constants, only: Myr2sec, Gyr2sec, mH, pi, rhoc, twopi
   use random
   use mpi_mod
   implicit none
@@ -27,7 +28,7 @@ subroutine star_formation(ilevel)
   ! Yann Rasera  10/2002-01/2003
   !----------------------------------------------------------------------
   ! local constants
-  real(dp)::t0,d0,d00,mgas,mcell
+  real(dp)::d0,mgas,mcell
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp),dimension(1:twotondim,1:3)::xc
   ! other variables
@@ -131,19 +132,15 @@ subroutine star_formation(ilevel)
   dx_min=(0.5D0**nlevelmax)*scale
   vol_min=dx_min**ndim
 
-  ! Star formation time scale from Gyr to code units
-  ! SFR apply here for long lived stars only
-  t0=t_star*(1d9*365.*24.*3600.)/scale_t
-  trel=sf_trelax*1d6*(365.*24.*3600.)/scale_t
+  trel=sf_trelax*Myr2sec/scale_t ! relaxation timescale
 
   ! ISM density threshold from H/cc to code units
   nISM = n_star
   if(cosmo)then
-     nCOM = del_star*omega_b*rhoc*(h0/100.)**2/aexp**3*XH/mH
+     nCOM = del_star*omega_b*rhoc*(h0/100)**2/aexp**3*XH/mH
      nISM = MAX(nCOM,nISM)
   endif
   d0   = nISM/scale_nH
-  d00  = n_star/scale_nH
 
   ! Initial star particle mass
   if(m_star < 0d0)then
@@ -358,11 +355,11 @@ subroutine star_formation(ilevel)
            end do
            ! Temperature criterion
            do i=1,ngrid
-              T2=uold(ind_cell(i),5)*scale_T2*(gamma-1.0)
+              T2=uold(ind_cell(i),5)*scale_T2*(gamma-1.0d0)
               nH=max(uold(ind_cell(i),1),smallr)*scale_nH
-              T_poly=T2_star*(nH/nISM)**(g_star-1.0)
+              T_poly=T2_star*(nH/nISM)**(g_star-1.0d0)
               T2=T2-T_poly
-              if(T2>2e4)ok(i)=.false.
+              if(T2>2d4)ok(i)=.false.
            end do
         endif
         ! Geometrical criterion
@@ -372,7 +369,6 @@ subroutine star_formation(ilevel)
               if(d<=var_cut_refine)ok(i)=.false.
            end do
         endif
-
         ! Calculate number of new stars in each cell using Poisson statistics
         do i=1,ngrid
            nstar(i)=0
@@ -381,19 +377,19 @@ subroutine star_formation(ilevel)
               d=uold(ind_cell(i),1)
               mcell=d*vol_loc
               ! Free fall time of an homogeneous sphere
-              tstar= .5427*sqrt(1.0/(factG*max(d,smallr)))
+              tstar= .5427d0*sqrt(1.0d0/(factG*max(d,smallr)))
               ! Gas mass to be converted into stars
               mgas=dtnew(ilevel)*(sfr_ff(i)/tstar)*mcell
               ! Poisson mean
               PoissMean=mgas/mstar
-              if((trel>0.).and.(.not.cosmo)) PoissMean = PoissMean*min((t/trel),1.0)
+              if((trel>0.).and.(.not.cosmo)) PoissMean = PoissMean*min((t/trel), 1.0d0)
               ! Compute Poisson realisation
               call poissdev(localseed,PoissMean,nstar(i))
               ! Compute depleted gas mass
               mgas=nstar(i)*mstar
               ! Security to prevent more than 90% of gas depletion
-              if (mgas > 0.9*mcell) then
-                 nstar_corrected=int(0.9*mcell/mstar)
+              if (mgas > 0.9d0*mcell) then
+                 nstar_corrected=int(0.9d0*mcell/mstar)
                  mstar_lost=mstar_lost+(nstar(i)-nstar_corrected)*mstar
                  nstar(i)=nstar_corrected
               endif
@@ -550,7 +546,7 @@ subroutine star_formation(ilevel)
               do ivar=2,nvar
                  if(ivar.eq.ndim+2)then
                     ! Temperature
-                    uvar=(gamma-1.0)*(uold(ind_cell_new(i),ndim+2))*scale_T2
+                    uvar=(gamma-1.0d0)*(uold(ind_cell_new(i),ndim+2))*scale_T2
                  else
                     uvar=uold(ind_cell_new(i),ivar)
                  endif

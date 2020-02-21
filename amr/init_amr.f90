@@ -1,21 +1,19 @@
 subroutine init_amr
   use amr_commons
   use hydro_commons
-  use pm_commons  
+  use pm_commons
   use poisson_commons
   use bisection
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'  
-#endif
   integer::i,idim,ncell,iskip,ind,ncache,ilevel,ibound,nboundary2
   integer::ncpu2,ndim2,nx2,ny2,nz2,ngridmax2,nlevelmax2
-  integer::noutput2,iout2,ifout2,ilun,info
+  integer::noutput2,iout2,ifout2,ilun
   integer::ix,iy,iz,ix_max,iy_max,iz_max,nxny,nx_loc
-  real(dp)::mass_sph2 
+  real(dp)::mass_sph2
   integer,dimension(:),allocatable::ind_grid,iig,pos,grid
-  real(dp),dimension(1:MAXOUT)::aout2=1.1d0 
-  real(dp),dimension(1:MAXOUT)::tout2=0.0d0 
+  real(dp),dimension(1:MAXOUT)::aout2=1.1d0
+  real(dp),dimension(1:MAXOUT)::tout2=0.0d0
   real(dp),dimension(:),allocatable::xxg
   integer ,dimension(1:nvector)::c
   real(dp),dimension(1:nvector,1:ndim)::x
@@ -26,11 +24,13 @@ subroutine init_amr
   character(LEN=80)::fileloc
   character(LEN=5)::nchar,ncharcpu
   integer,parameter::tag=1100
-  integer::dummy_io,info2
+#ifndef WITHOUTMPI
+  integer::dummy_io,info2,info
+#endif
 #ifdef QUADHILBERT
   real(kind=8),allocatable,dimension(:)::bound_key_restart
 #endif
-  
+
   if(verbose.and.myid==1)write(*,*)'Entering init_amr'
 
   ! Constants
@@ -38,7 +38,7 @@ subroutine init_amr
   ncell=ncoarse+twotondim*ngridmax
   nxny=nx*ny
   ix_max=0; iy_max=0; iz_max=0
-  if(ndim>0)ix_max=1 
+  if(ndim>0)ix_max=1
   if(ndim>1)iy_max=1
   if(ndim>2)iz_max=1
   nx_loc=icoarse_max-icoarse_min+1
@@ -62,7 +62,7 @@ subroutine init_amr
 
   ! Bisection ordering: compute array boundaries and
   ! allocate arrays if needed
-  nbilevelmax=ceiling(log(dble(ncpu))/log(2.0))
+  nbilevelmax=ceiling(log(dble(ncpu))/log(2.0d0))
   nbinodes=2**(nbilevelmax+1)-1
   nbileafnodes=2**nbilevelmax
   bisec_nres=2**(nlevelmax+1)
@@ -103,12 +103,12 @@ subroutine init_amr
 
     ! Compute minimum and maximum ordering key
     dx_loc=scale
-    x(1,1)=0.5*scale
+    x(1,1)=0.5d0*scale
 #if NDIM>1
-    x(1,2)=0.5*scale
+    x(1,2)=0.5d0*scale
 #endif
 #if NDIM>2
-    x(1,3)=0.5*scale
+    x(1,3)=0.5d0*scale
 #endif
     call cmp_minmaxorder(x,order_min,order_max,dx_loc,1)
     order_all_min=order_min(1)
@@ -246,6 +246,7 @@ subroutine init_amr
   ! Read amr file for a restart
   !----------------------------
   if(nrestart>0)then
+
      ! Wait for the token
 #ifndef WITHOUTMPI
      if(IOGROUPSIZE>0) then
@@ -260,10 +261,10 @@ subroutine init_amr
     if(nrestart_quad.eq.nrestart) allocate(bound_key_restart(0:ndomain))
 #endif
 
-     ilun=myid+10
+     ilun=myid+103
      call title(nrestart,nchar)
 
-     if(IOGROUPSIZEREP>0)then 
+     if(IOGROUPSIZEREP>0)then
         call title(((myid-1)/IOGROUPSIZEREP)+1,ncharcpu)
         fileloc='output_'//TRIM(nchar)//'/group_'//TRIM(ncharcpu)//'/amr_'//TRIM(nchar)//'.out'
      else
@@ -315,7 +316,7 @@ subroutine init_amr
         write(*,'("namelist =",4(I4,1x),5x,I4,4x,I4,3x,I8)')&
              & ndim ,nx ,ny ,nz ,nlevelmax ,noutput, ngridmax     ,nboundary
         if(myid==1)write(*,*)'Restart failed'
-        call clean_stop 
+        call clean_stop
      end if
      ! Old output times
      tout(1:noutput2)=tout2(1:noutput2)
@@ -337,6 +338,7 @@ subroutine init_amr
         read(ilun)mass_sph2
      endif
      if(myid==1)write(*,*)'Restarting at t=',t,' nstep_coarse=',nstep_coarse
+     trestart = t
 
      ! Compute movie frame number if applicable
      if(imovout>0) then
@@ -429,7 +431,7 @@ subroutine init_amr
               read(ilun)iig
               do i=1,ncache
                  prev(ind_grid(i))=iig(i)
-              end do              
+              end do
               ! Read grid center
               do idim=1,ndim
                  read(ilun)xxg
@@ -529,7 +531,7 @@ subroutine init_amr
      end do
 
   end if
-  
+
 end subroutine init_amr
 
 

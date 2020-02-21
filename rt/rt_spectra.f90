@@ -571,8 +571,7 @@ SUBROUTINE update_SED_group_props()
   sum_cse_cpu = 0d0
   t_sne_Gyr = t_sne / 1d3
   do i=1,npartmax
-     !if(levelp(i).le.0 .or. .NOT.is_star(typep(i)))                      & ! JOKI DEBUG 
-     if(levelp(i).le.0 .or. idp(i).eq.0 .or. tp(i).eq.0.) & ! DELETE THIS LINE AND UNCOMMENT ABOVE 
+     if(levelp(i).le.0 .or. .NOT.is_star(typep(i)))                      &
         cycle ! not a star
      ! particle exists and is a star
      mass = mp(i)
@@ -720,8 +719,7 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
               ! Save next particle       <--- Very important !!!
               next_part = nextp(ipart)
               ! Select only star particles
-              !if(is_star(typep(ipart))) then !JOKI DEBUG
-              if(idp(ipart) .ne. 0 .and. tp(ipart) .ne. 0.d0) then ! delete and uncomment above
+              if(is_star(typep(ipart))) then
                  npart2 = npart2+1     ! only stars
               endif
               ipart = next_part        ! Go to next particle
@@ -738,8 +736,7 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
               ! Save next particle      <--- Very important !!!
               next_part = nextp(ipart)
               ! Select only star particles
-              !if(is_star(typep(ipart))) then !JOKI DEBUG
-              if(idp(ipart) .ne. 0 .and. tp(ipart) .ne. 0.d0) then ! DELETE AND UNCOMMENT ABOVE
+              if(is_star(typep(ipart))) then
                  if(ig==0)then
                     ig=1
                     ind_grid(ig)=igrid

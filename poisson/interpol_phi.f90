@@ -5,16 +5,16 @@ subroutine interpol_phi(ind_cell,phi_int,ncell,ilevel,icount)
   integer::ncell,ilevel,icount
   integer ,dimension(1:nvector)::ind_cell
   real(dp),dimension(1:nvector,1:twotondim)::phi_int
- 
+
   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
   ! Routine for interpolation at level-boundaries. Interpolation is used for
   ! - boundary conditions for solving poisson equation at fine level
   ! - computing force (gradient_phi) at fine level for cells close to boundary
   ! Interpolation is performed in space (CIC) and - if adaptive timestepping is on -
-  ! time (linear extrapolation of the change in phi during the last coarse step 
+  ! time (linear extrapolation of the change in phi during the last coarse step
   ! onto the first fine step)
   !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-  
+
   integer ,dimension(1:nvector,1:twotondim),save::nbors_father_grids
   integer ,dimension(1:nvector,1:threetondim),save::nbors_father_cells
   integer::i,ind,indice,ind_average,ind_father
@@ -24,10 +24,10 @@ subroutine interpol_phi(ind_cell,phi_int,ncell,ilevel,icount)
   real(dp),dimension(1:8)::bbbb
 
   ! CIC method constants
-  aa = 1.0D0/4.0D0**ndim
-  bb = 3.0D0*aa
-  cc = 9.0D0*aa
-  dd = 27.D0*aa
+  aa = 1d0/4d0**ndim
+  bb = 3*aa
+  cc = 9*aa
+  dd = 27*aa
   bbbb(:)  =(/aa ,bb ,bb ,cc ,bb ,cc ,cc ,dd/)
 
   ! Sampling positions in the 3x3x3 father cell cube
@@ -47,9 +47,9 @@ subroutine interpol_phi(ind_cell,phi_int,ncell,ilevel,icount)
 
   ! Compute fraction of timesteps for interpolation
   if (dtold(ilevel-1)> 0)then
-     tfrac=1.0*dtnew(ilevel)/dtold(ilevel-1)*(icount-1)
+     tfrac=1d0*dtnew(ilevel)/dtold(ilevel-1)*(icount-1)
   else
-     tfrac=0.
+     tfrac=0
   end if
 
   ! Mesh size at level ilevel
@@ -59,19 +59,19 @@ subroutine interpol_phi(ind_cell,phi_int,ncell,ilevel,icount)
   ! Third order phi interpolation
   do ind=1,twotondim
      do i=1,ncell
-        phi_int(i,ind)=0d0
+        phi_int(i,ind)=0
      end do
      do ind_average=1,twotondim
         ind_father=ccc(ind_average,ind)
         coeff=bbbb(ind_average)
         do i=1,ncell
            indice=nbors_father_cells(i,ind_father)
-           if (indice==0) then 
+           if (indice==0) then
               add=coeff*(phi(ind_cell(i))+(phi(ind_cell(i))-phi_old(ind_cell(i)))*tfrac)
               ! add=coeff*(-3d0/8d0*dx**2*boxlen*rho(ind_cell(i))+phi(ind_cell(i)))
            else
               add=coeff*(phi(indice)+(phi(indice)-phi_old(indice))*tfrac)
-              ! add=coeff*(-3d0/8d0*dx**2*boxlen*rho(indice)+phi(indice)) 
+              ! add=coeff*(-3d0/8d0*dx**2*boxlen*rho(indice)+phi(indice))
            endif
            phi_int(i,ind)=phi_int(i,ind)+add
         end do
@@ -113,7 +113,7 @@ subroutine save_phi_old(ilevel)
         ! Loop over cells
         do ind=1,twotondim
            iskip=ncoarse+(ind-1)*ngridmax
-           ! save phi      
+           ! save phi
            do i=1,ncache
               phi_old(ind_grid(i)+iskip)=phi(ind_grid(i)+iskip)
            end do

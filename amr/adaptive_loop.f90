@@ -7,21 +7,22 @@ subroutine adaptive_loop
 #ifdef RT
   use rt_hydro_commons
 #endif
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer(kind=8)::n_step
-  integer::ilevel,idim,ivar,info,tot_pt
-  real(kind=8)::tt1,tt2,muspt,muspt_this_step,maxsec,outsec
+  integer::info,tot_pt
+  real(kind=8)::tt1,tt2,muspt,muspt_this_step,wallsec,dumpsec
   real(kind=4)::real_mem,real_mem_tot
-  real(kind=8),save::tshar=0.0
+  real(kind=8),save::tstart=0
+#endif
+  integer::ilevel,idim,ivar
 
 #ifndef WITHOUTMPI
   tt1=MPI_WTIME()
-  !for calculating total run time
-  if (tshar.eq.0.0) then
-     tshar = MPI_WTIME(info)
+  ! for calculating total run time
+  if (tstart.eq.0.0) then
+     tstart = MPI_WTIME()
   end if
 #endif
 
@@ -39,10 +40,11 @@ subroutine adaptive_loop
   if(nrestart==0)call init_refine    ! Build initial AMR grid
 
 #ifdef grackle
-  if(cosmo)then
-     ! Compute cooling table at current aexp
+  if(use_grackle==0)then
+     if(cooling.and..not.neq_chem) &
+        call set_table(dble(aexp))    ! Initialize cooling look up table
   endif
-#else  
+#else
   if(cooling.and..not.neq_chem) &
        call set_table(dble(aexp))    ! Initialize cooling look up table
 #endif
@@ -51,7 +53,7 @@ subroutine adaptive_loop
   if(nrestart==0)call init_refine_2  ! Build initial AMR grid again
 
 #ifndef WITHOUTMPI
-  muspt=0.
+  muspt=0
   tot_pt=-1
   tt2=MPI_WTIME()
   if(myid==1)write(*,*)'Time elapsed since startup:',tt2-tt1
@@ -66,7 +68,7 @@ subroutine adaptive_loop
 
   nstep_coarse_old=nstep_coarse
 
-  if(myid==1)write(*,*)'Starting time integration' 
+  if(myid==1)write(*,*)'Starting time integration'
 
   do ! Main time loop
                                call timer('coarse levels','start')
@@ -103,6 +105,7 @@ subroutine adaptive_loop
 #else
               end do
 #endif
+              if(momentum_feedback>0)call make_virtual_fine_dp(pstarold(1),ilevel)
               if(simple_boundary)call make_boundary_hydro(ilevel)
            endif
 #ifdef RT
@@ -143,6 +146,7 @@ subroutine adaptive_loop
 #else
               end do
 #endif
+              if(momentum_feedback>0)call make_virtual_fine_dp(pstarold(1),ilevel)
               if(simple_boundary)call make_boundary_hydro(ilevel)
            end if
 #ifdef RT
@@ -163,7 +167,7 @@ subroutine adaptive_loop
               end do
            end if
         end do
-        
+
         ! Build refinement map
         do ilevel=levelmin-1,1,-1
            call flag_fine(ilevel,2)
@@ -180,7 +184,7 @@ subroutine adaptive_loop
         call getmem(real_mem)
         call MPI_ALLREDUCE(real_mem,real_mem_tot,1,MPI_REAL,MPI_MAX,MPI_COMM_WORLD,info)
         if(myid==1)then
-           if (tot_pt==0) muspt=0. ! dont count first timestep
+           if (tot_pt==0) muspt=0 ! dont count first timestep
            n_step = int(numbtot(1,levelmin),kind=8)*twotondim
            do ilevel=levelmin+1,nlevelmax
              n_step = n_step + int(numbtot(1,ilevel),kind=8)*product(nsubcycle(levelmin:ilevel-1))*(twotondim-1)
@@ -192,17 +196,16 @@ subroutine adaptive_loop
           ,' s',muspt_this_step,' mus/pt'  &
           ,muspt / max(tot_pt,1), ' mus/pt (av)'
            call writemem(real_mem_tot)
-
-           write(*,*)'Total running time:', NINT((tt2-tshar)*100.0)*0.01,'s'
+           write(*,*)'Total running time:', NINT((tt2-tstart)*100.0)*0.01,'s'
         endif
-        if(walltime_hrs.gt.0.d0) then
-           maxsec = walltime_hrs*60.d0*60.d0 !Convert walltime from hours to seconds
-           outsec = minutes_dump*60.d0     !Convert minutes before run time end to seconds
-           if(maxsec-outsec.lt.tt2-tshar) then
+        if(walltime_hrs.gt.0d0) then
+           wallsec = walltime_hrs*3600     ! Convert from hours to seconds
+           dumpsec = minutes_dump*60       ! Convert minutes before end to seconds
+           if(wallsec-dumpsec.lt.tt2-tstart) then
               output_now=.true.
-              if(myid==1) write(*,*) 'Printing snapshot before runtime end!!!'
-              !now set walltime to a negative number so that we dont keep printing outputs
-              walltime_hrs = -1.0d0
+              if(myid==1) write(*,*) 'Dumping snapshot before walltime runs out'
+              ! Now set walltime to a negative number so we don't keep printing outputs
+              walltime_hrs = -1d0
            endif
         endif
      endif

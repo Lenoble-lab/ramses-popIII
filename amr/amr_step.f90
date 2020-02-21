@@ -10,20 +10,23 @@ recursive subroutine amr_step(ilevel,icount)
   use coolrates_module, only: update_coolrates_tables
   use rt_cooling_module, only: update_UVrates
 #endif
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
   integer::mpi_err
 #endif
   integer::ilevel,icount
   !-------------------------------------------------------------------!
   ! This routine is the adaptive-mesh/adaptive-time-step main driver. !
   ! Each routine is called using a specific order, don't change it,   !
-  ! unless you check all consequences first                           !
+  ! unless you check all consequences first.                          !
   !-------------------------------------------------------------------!
-  integer::i,idim,ivar,itemp
+  integer::i,idim,ivar
   logical::ok_defrag,output_now_all
   logical,save::first_step=.true.
+#ifdef SOLVERmhd
+  integer::itemp
+#endif
 #ifdef NTRACEGROUPS
   real(dp) :: adiff, adiffnew
   integer  :: minind_temp, jj
@@ -66,6 +69,7 @@ recursive subroutine amr_step(ilevel,icount)
 #else
                  end do
 #endif
+                 if(momentum_feedback>0)call make_virtual_fine_dp(pstarold(1),i)
                  if(simple_boundary)call make_boundary_hydro(i)
               end if
 #ifdef RT
@@ -124,15 +128,16 @@ recursive subroutine amr_step(ilevel,icount)
   !-----------------
   ! Update sink cloud particle properties
   !-----------------
+#if NDIM==3
                                call timer('sinks','start')
   if(sink)call update_cloud(ilevel)
-
+#endif
   !-----------------
   ! Particle leakage
   !-----------------
                                call timer('particles','start')
   if(pic)call make_tree_fine(ilevel)
-  
+
   !------------------------
   ! Output results to files
   !------------------------
@@ -151,24 +156,24 @@ recursive subroutine amr_step(ilevel,icount)
            call defrag
         endif
 
+        ! Run the clumpfinder, (produce output, don't keep arrays alive on output)
+        ! CAREFUL: create_output is used to destinguish between the case where
+        ! the clumpfinder is called from create_sink or directly from amr_step.
+#if NDIM==3
+        if(clumpfind .and. ndim==3) call clump_finder(.true.,.false.)
+#endif
+
         call dump_all
 
-        ! Run the clumpfinder, (produce output, don't keep arrays alive on output)
-        ! CAREFUL: create_output is used to destinguish between the case where 
-        ! the clumpfinder is called from create_sink or directly from amr_step.
-        if(clumpfind .and. ndim==3) call clump_finder(.true.,.false.)
 
         ! Dump lightcone
-        if(lightcone) call output_cone()
+        if(lightcone .and. ndim==3) call output_cone()
 
         if (output_now_all.EQV..true.) then
           output_now=.false.
         endif
 
      endif
-
-     ! Important can't be done in sink routines because it must be done after dump all
-     if(sink)acc_rate=0.
 
   endif
 
@@ -223,12 +228,12 @@ recursive subroutine amr_step(ilevel,icount)
   !---------------
   if(poisson)then
                                call timer('poisson','start')
- 
+
      ! Remove gravity source term with half time step and old force
      if(hydro)then
         call synchro_hydro_fine(ilevel,-0.5*dtnew(ilevel))
      endif
-     
+
      ! Compute gravitational potential
      if(ilevel>levelmin)then
         if(ilevel .ge. cg_levelmin) then
@@ -270,11 +275,12 @@ recursive subroutine amr_step(ilevel,icount)
            call make_virtual_fine_dp(uold(1,ivar),ilevel)
         end do
         if(simple_boundary)call make_boundary_hydro(ilevel)
-        
+
         ! Compute Bondi-Hoyle accretion parameters
+#if NDIM==3
                                call timer('sinks','start')
         if(sink)call collect_acczone_avg(ilevel)
-
+#endif
      end if
   end if
 
@@ -315,28 +321,35 @@ recursive subroutine amr_step(ilevel,icount)
         else
            call amr_step(ilevel+1,1)
         endif
-     else 
+     else
         ! Otherwise, update time and finer level time-step
         dtold(ilevel+1)=dtnew(ilevel)/dble(nsubcycle(ilevel))
         dtnew(ilevel+1)=dtnew(ilevel)/dble(nsubcycle(ilevel))
         call update_time(ilevel)
+#if NDIM==3
         if(sink)call update_sink(ilevel)
+#endif
      end if
   else
      call update_time(ilevel)
+#if NDIM==3
      if(sink)call update_sink(ilevel)
+#endif
   end if
 
   ! Thermal feedback from stars
+#if NDIM==3
                                call timer('feedback','start')
   if(hydro.and.star.and.eta_sn>0)call thermal_feedback(ilevel)
+#endif
 
   ! Density threshold or Bondi accretion onto sink particle
+#if NDIM==3
   if(sink)then
                                call timer('sinks','start')
      call grow_sink(ilevel,.false.)
   end if
-
+#endif
   !-----------
   ! Hydro step
   !-----------
@@ -359,6 +372,9 @@ recursive subroutine amr_step(ilevel,icount)
 #else
      end do
 #endif
+     if(momentum_feedback>0)then
+        call make_virtual_reverse_dp(pstarnew(1),ilevel)
+     endif
      if(pressure_fix)then
         call make_virtual_reverse_dp(enew(1),ilevel)
         call make_virtual_reverse_dp(divu(1),ilevel)
@@ -369,7 +385,7 @@ recursive subroutine amr_step(ilevel,icount)
      call set_uold(ilevel)
 
      ! Add gravity source term with half time step and old force
-     ! in order to complete the time step 
+     ! in order to complete the time step
                                call timer('poisson','start')
      if(poisson)call synchro_hydro_fine(ilevel,+0.5*dtnew(ilevel))
 
@@ -437,7 +453,7 @@ recursive subroutine amr_step(ilevel,icount)
      ! Still need a chemistry call if RT is defined but not
      ! actually doing radiative transfer (i.e. rt==false):
                                call timer('cooling','start')
-     if(neq_chem.or.cooling.or.T2_star>0.0)call cooling_fine(ilevel)
+     if(hydro .and. (neq_chem.or.cooling.or.T2_star>0.0))call cooling_fine(ilevel)
   endif
   ! Regular updates and book-keeping:
   if(ilevel==levelmin) then
@@ -456,7 +472,7 @@ recursive subroutine amr_step(ilevel,icount)
     if(neq_chem.or.cooling.or.T2_star>0.0)call cooling_fine(ilevel)
   endif
 #endif
-  
+
   !---------------
   ! Move particles
   !---------------
@@ -472,9 +488,10 @@ recursive subroutine amr_step(ilevel,icount)
   !----------------------------------
   ! Star formation in leaf cells only
   !----------------------------------
+#if NDIM==3
                                call timer('star formation','start')
   if(hydro.and.star.and.(.not.static_gas))call star_formation(ilevel)
-
+#endif
   !---------------------------------------
   ! Update physical and virtual boundaries
   !---------------------------------------
@@ -491,6 +508,7 @@ recursive subroutine amr_step(ilevel,icount)
 #else
      end do
 #endif
+     if(momentum_feedback>0)call make_virtual_fine_dp(pstarold(1),ilevel)
      if(simple_boundary)call make_boundary_hydro(ilevel)
   endif
 
@@ -568,7 +586,9 @@ recursive subroutine amr_step(ilevel,icount)
      !---------------
      ! Sink production
      !---------------
+#if NDIM==3
      if(ilevel==levelmin)call create_sink
+#endif
   end if
 
   !-------------------------------
@@ -592,21 +612,18 @@ end subroutine amr_step
 subroutine rt_step(ilevel)
   use amr_parameters, only: dp
   use amr_commons,    only: levelmin, t, dtnew, myid
-  use rt_parameters, only: rt_isDiffuseUVsrc
   use rt_hydro_commons
   use UV_module
   use SED_module,     only: star_RT_feedback
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer, intent(in) :: ilevel
 
 !--------------------------------------------------------------------------
 !  Radiative transfer and chemistry step. Either do one step on ilevel,
 !  with radiation field updates in coarser level neighbours, or, if
 !  rt_nsubsteps>1, do many substeps in ilevel only, using Dirichlet
-!  boundary conditions for the level boundaries. 
+!  boundary conditions for the level boundaries.
 !--------------------------------------------------------------------------
 
   real(dp) :: dt_hydro, t_left, dt_rt, t_save
@@ -617,16 +634,16 @@ subroutine rt_step(ilevel)
   ! We shift the time backwards one hydro-dt, to get evolution of stellar
   ! ages within the hydro timestep, in the case of rt subcycling:
   t_save=t ; t=t-t_left
-  
+
   i_substep = 0
   do while (t_left > 0)                      !                RT sub-cycle
      i_substep = i_substep + 1
      call get_rt_courant_coarse(dt_rt,ilevel)
      ! Temporarily change timestep length to rt step:
-     dtnew(ilevel) = MIN(t_left, dt_rt/2.0**(ilevel-levelmin))
+     dtnew(ilevel) = MIN(t_left, dt_rt/2**(ilevel-levelmin))
      t = t + dtnew(ilevel) ! Shift the time forwards one dt_rt
 
-     ! If (myid==1) write(*,900) dt_hydro, dtnew(ilevel), i_substep, ilevel    
+     ! If (myid==1) write(*,900) dt_hydro, dtnew(ilevel), i_substep, ilevel
      if (i_substep > 1) call rt_set_unew(ilevel)
 
                                call timer('stellar radiation','start')
@@ -672,7 +689,7 @@ subroutine rt_step(ilevel)
   end do                                   !          End RT subcycle loop
   dtnew(ilevel) = dt_hydro                 ! Restore hydro timestep length
   t = t_save       ! Restore original time (otherwise tiny roundoff error)
-  
+
   ! Restriction operator to update coarser level split cells
   call rt_upload_fine(ilevel)
 
@@ -680,7 +697,7 @@ subroutine rt_step(ilevel)
 
 900 format (' dt_hydro=', 1pe12.3, ' dt_rt=', 1pe12.3, ' i_sub=', I5, ' level=', I5)
 901 format (' Performed level', I3, ' RT-step with ', I5, ' subcycles')
-  
+
 end subroutine rt_step
 
 #ifdef NTRACEGROUPS

@@ -11,11 +11,9 @@ subroutine output_frame()
   use rt_hydro_commons
 #endif
   use constants, only: pi, c_cgs, L_sun, M_sun, yr2sec
+  use mpi_mod
   implicit none
 #if NDIM > 1
-#ifndef WITHOUTMPI
-  include "mpif.h"
-#endif
 #ifndef WITHOUTMPI
   integer::info
   real(kind=8),dimension(:),allocatable::data_single,data_single_all
@@ -723,35 +721,32 @@ subroutine output_frame()
                                 ! Magnetic energy map case
                                 else if(movie_vars(kk).eq.i_mv_pmag)then
                                    ok_frame=.true.
-                                   uvar = 0.125*(uold(ind_cell(i),6)**2+uold(ind_cell(i),7)**2+uold(ind_cell(i),8)**2 &
-                                        &    + uold(ind_cell(i),NVAR+1)**2+uold(ind_cell(i),NVAR+2)**2+uold(ind_cell(i),NVAR+4)**2)
+                                   uvar=0.125*( (uold(ind_cell(i),6)+uold(ind_cell(i),NVAR+1))**2 &
+                                            & + (uold(ind_cell(i),7)+uold(ind_cell(i),NVAR+2))**2 &
+                                            & + (uold(ind_cell(i),8)+uold(ind_cell(i),NVAR+3))**2 )
 #endif
                                 endif
 #ifdef RT
                                 ! Ionization fraction map
                                 if(movie_vars(kk).eq.i_mv_xhi)then
                                    ok_frame=.true.
-                                   !if(ixhi .ne. 0) then
-                                   !   uvar = uold(ind_cell(i),ichem-1+ixhi)/max(uold(ind_cell(i),1),smallr)
-                                   !else
-                                   !   uvar = 1d0-uold(ind_cell(i),ichem-1+ixhii)/max(uold(ind_cell(i),1),smallr)
-                                   !endif
-                                   uvar = 1d0-uold(ind_cell(i),ichem)/max(uold(ind_cell(i),1),smallr)
+                                   if(ixhi .ne. 0) then
+                                      uvar = uold(ind_cell(i),ichem-1+ixhi)/max(uold(ind_cell(i),1),smallr)
+                                   else
+                                      uvar = 1d0-uold(ind_cell(i),ichem-1+ixhii)/max(uold(ind_cell(i),1),smallr)
+                                   endif
                                 else if(movie_vars(kk).eq.i_mv_xhii)then
                                    ok_frame=.true.
-                                   !uvar = uold(ind_cell(i),ichem-1+ixhii)/max(uold(ind_cell(i),1),smallr)
-                                   uvar = uold(ind_cell(i),ichem)/max(uold(ind_cell(i),1),smallr)
-                                !else if(movie_vars(kk).eq.i_mv_xheii .and. ixheii .ne. 0)then
-                                else if(movie_vars(kk).eq.i_mv_xheii)then
+                                   uvar = uold(ind_cell(i),ichem-1+ixhii)/max(uold(ind_cell(i),1),smallr)
+                                else if(movie_vars(kk).eq.i_mv_xheii .and. ixheii .ne. 0)then
                                    ok_frame=.true.
-                                   uvar = uold(ind_cell(i),ichem-1+2)/max(uold(ind_cell(i),1),smallr)
-                                !else if(movie_vars(kk).eq.i_mv_xheiii .and. ixheiii .ne. 0)then
-                                else if(movie_vars(kk).eq.i_mv_xheiii)then
+                                   uvar = uold(ind_cell(i),ichem-1+ixheii)/max(uold(ind_cell(i),1),smallr)
+                                else if(movie_vars(kk).eq.i_mv_xheiii .and. ixheiii .ne. 0)then
                                    ok_frame=.true.
-                                   uvar = uold(ind_cell(i),ichem-1+3)/max(uold(ind_cell(i),1),smallr)
-                                !else if(movie_vars(kk).eq.i_mv_xh2 .and. ixhi .ne. 0)then
-                                !   ok_frame=.true.
-                                !   uvar = 1.-(uold(ind_cell(i),ichem-1+ixhi)+uold(ind_cell(i),ichem-1+ixhii))/max(uold(ind_cell(i),1),smallr)
+                                   uvar = uold(ind_cell(i),ichem-1+ixheiii)/max(uold(ind_cell(i),1),smallr)
+                                else if(movie_vars(kk).eq.i_mv_xh2 .and. ixhi .ne. 0)then
+                                   ok_frame=.true.
+                                   uvar = 1.-(uold(ind_cell(i),ichem-1+ixhi)+uold(ind_cell(i),ichem-1+ixhii))/max(uold(ind_cell(i),1),smallr)
                                 endif
 
                                 ! Photon map
@@ -850,17 +845,17 @@ subroutine output_frame()
      jj = min(int((ypf-yleft_frame)/dy_frame)+1,nh_frame)
 
      do kk=1,n_movie_vars
-        if(movie_vars(kk) .eq. i_mv_dm .and. tp(j).eq.0d0)then
+        if(movie_vars(kk) .eq. i_mv_dm .and. is_DM(typep(j)))then
            ! DM particles
            if(mass_cut_refine>0.0.and.zoom_only_frame(proj_ind)) then
               if(mp(j)<mass_cut_refine) data_frame(ii,jj,kk)=data_frame(ii,jj,kk)+mp(j)
            else
               data_frame(ii,jj,kk)=data_frame(ii,jj,kk)+mp(j)
            endif
-        else if(star .and. movie_vars(kk) .eq. i_mv_stars .and. (tp(j).ne.0d0))then
+        else if(star .and. movie_vars(kk) .eq. i_mv_stars .and. is_star(typep(j)))then
            ! Star particles
            data_frame(ii,jj,kk)=data_frame(ii,jj,kk)+mp(j)
-        else if(star .and. movie_vars(kk) .eq. i_mv_lum .and. (tp(j).ne.0d0))then
+        else if(star .and. movie_vars(kk) .eq. i_mv_lum .and. is_star(typep(j)))then
            ! Star particles luminosity in code units (luminosity over speed of light squared)
            ! The polynome is fitted on Starburst99 instantaneous bolometric magnitude
            ! for  Z = 0.04, alpha = 2.35, M_up = 100 Msol
