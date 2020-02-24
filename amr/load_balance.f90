@@ -10,7 +10,7 @@ subroutine load_balance
   use hydro_commons, ONLY: uold, pstarold
   use poisson_commons, ONLY: phi, f
 #ifdef RT
-  use rt_hydro_commons, ONLY: nrtvar, rtuold
+  use rt_hydro_commons, ONLY: nrtvartrace, rtuold
 #endif
 #endif
   use bisection

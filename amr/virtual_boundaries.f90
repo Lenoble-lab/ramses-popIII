@@ -520,8 +520,6 @@ subroutine make_virtual_fine_rtdp(xx,ilevel)
   call MPI_WAITALL(countsend,reqsend,statuses,info)
 #endif
 
-111 format('   Entering make_virtual_fine for level ',I2)
-
 end subroutine make_virtual_fine_rtdp
 #endif
 
@@ -790,9 +788,9 @@ subroutine make_virtual_reverse_rtdp(xx,ilevel)
   ! at level ilevel in a reverse way for double precision arrays.
   ! -------------------------------------------------------------------
 #ifndef WITHOUTMPI
-  integer::icpu,i,j,ncache,ind,iskip,step,icell,ibuf
+  integer::icpu,i,j,ncache,iskip,step,icell,ibuf
   integer::countsend,countrecv
-  integer::info,buf_count,tag=101
+  integer::info,tag=101
   integer,dimension(ncpu)::reqsend,reqrecv
   integer,dimension(MPI_STATUS_SIZE,ncpu)::statuses
   integer::switchlevel=3

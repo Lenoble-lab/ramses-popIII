@@ -8,12 +8,15 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   ! Local variables
   !--------------------------------------------------
-  integer::i,idim,ifixed,nboundary_true=0,ivar
+  integer::i,idim,ifixed,nboundary_true=0
   integer ,dimension(1:MAXBOUND)::bound_type
   real(dp)::ek_bound
   logical :: dummy
 #ifdef SOLVERmhd
   real(dp)::em_bound
+#endif
+#if NENER>0 || NVAR>8+NENER
+  integer::ivar
 #endif
 
   !--------------------------------------------------
@@ -78,7 +81,7 @@ subroutine read_hydro_params(nml_ok)
        & ,A_bound,B_bound,C_bound &
 #else
 #if NVAR>NDIM+2+NENER
-       & ,var_bound, &
+       & ,var_bound &
 #endif
 #endif
        & ,d_bound,u_bound,v_bound,w_bound,p_bound,no_inflow
