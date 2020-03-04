@@ -447,6 +447,10 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      unew(indp(j),4)=unew(indp(j),4)+mloss(j)*vp(ind_part(j),3)
      unew(indp(j),5)=unew(indp(j),5)+mloss(j)*ekinetic(j)+ &
           & ethermal(j)*(1d0+RAD_BOOST)
+#if NENER>0
+     ! Cosmic rays injection!!
+     unew(indp(j),inener)=unew(indp(j),inener)+ethermal(j)*(1d0+RAD_BOOST)*fecr
+#endif                  
   end do
 
   ! Add metals

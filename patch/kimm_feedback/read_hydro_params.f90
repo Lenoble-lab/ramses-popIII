@@ -2,6 +2,7 @@
 ! - added parameters for Kimm feedback and star formation
 subroutine read_hydro_params(nml_ok)
   use amr_commons
+  use constants, ONLY: kB,mH
   use hydro_commons
   use mpi_mod
   implicit none
@@ -9,12 +10,15 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   ! Local variables
   !--------------------------------------------------
-  integer::i,idim,ifixed,ivar,nboundary_true=0
+  integer::i,idim,ifixed,nboundary_true=0
   integer ,dimension(1:MAXBOUND)::bound_type
   real(dp)::ek_bound
   logical :: dummy
 #ifdef SOLVERmhd
   real(dp)::em_bound
+#endif
+#if NENER>0 || NVAR>8+NENER
+  integer::ivar
 #endif
 
   !--------------------------------------------------
@@ -48,7 +52,7 @@ subroutine read_hydro_params(nml_ok)
        & ,gamma_rad &
 #endif
 #ifdef SOLVERmhd
-       & ,riemann2d,slope_mag_type,eta_mag,smallcr,Tfloor,dt_max_user &
+       & ,riemann2d,smallcr, slope_mag_type,eta_mag &
 #endif
        & ,pressure_fix,beta_fix,scheme,riemann
 
@@ -60,7 +64,8 @@ subroutine read_hydro_params(nml_ok)
 #ifdef SOLVERmhd
        & ,err_grad_A,err_grad_B,err_grad_C,err_grad_B2 &
        & ,floor_A,floor_B,floor_C,floor_B2,interpol_mag_type &
-       & ,interpol_var_cond,interpol_type_cond,interpol_mag_type_cond &      
+       & ,floor_prad,floor_var &
+       & ,interpol_var_cond,interpol_type_cond,interpol_mag_type_cond &
 #endif
        & ,interpol_var,interpol_type,sink_refine &
        & ,constant_physical_resolution
@@ -70,11 +75,11 @@ subroutine read_hydro_params(nml_ok)
        & ,ibound_min,ibound_max,jbound_min,jbound_max &
        & ,kbound_min,kbound_max &
 #if NENER>0
-       & ,prad_bound &
+       & ,prad_bound, err_grad_prad &
 #endif
 #ifdef SOLVERmhd
 #if NVAR>8+NENER
-       & ,var_bound &
+       & ,var_bound, err_grad_var &
 #endif
        & ,A_bound,B_bound,C_bound &
 #else
@@ -105,7 +110,7 @@ subroutine read_hydro_params(nml_ok)
   namelist/physics_params/ dummy
 
 #ifdef grackle
-  namelist/grackle_params/use_grackle,grackle_with_radiative_cooling,grackle_primordial_chemistry,grackle_metal_cooling &
+   namelist/grackle_params/use_grackle,grackle_with_radiative_cooling,grackle_primordial_chemistry,grackle_metal_cooling &
        & ,grackle_UVbackground,grackle_cmb_temperature_floor,grackle_h2_on_dust,grackle_photoelectric_heating &
        & ,grackle_use_volumetric_heating_rate,grackle_use_specific_heating_rate,grackle_three_body_rate,grackle_cie_cooling &
        & ,grackle_h2_optical_depth_approximation,grackle_ih2co,grackle_ipiht,grackle_NumberOfTemperatureBins,grackle_CaseBRecombination &
@@ -119,22 +124,20 @@ subroutine read_hydro_params(nml_ok)
 #endif
   
   ! Kimm parameters
-  namelist/kimm_params/eta_sn,eta_ssn,yield,rbubble,f_ek,ndebris &
-       & ,T2thres_SF, mechanical_feedback, sn2_real_delay, fstar_min, M_SNII       &
+  namelist/kimm_params/ &
+       & T2thres_SF, mechanical_feedback, sn2_real_delay, fstar_min, M_SNII       &
        & ,log_mfb, log_mfb_mega, use_initial_mass, mechanical_geen                 &
-       & ,star_imf, n_dc, n_gmc, nsn2mass, star_maker, t_delay, SN_dT2_min         &
-       & ,A_SN, expN_SN, E_SNII, SF_kick_kms, write_stellar_densities, sf_lam
-  
+       & ,star_imf, n_dc, n_gmc, nsn2mass, star_maker, SN_dT2_min         &
+       & ,A_SN, expN_SN, E_SNII, SF_kick_kms, sf_lam
+
 #ifdef SOLVERmhd
-  ! Cosmic ray parameters
-  namelist/cr_params/eta_sn,eta_ssn,yield,rbubble,f_ek,ndebris &
-       & ,fcr,B_ave &
-       & ,conduction,conduction_ion,twotemp,isotrope_cond,slopelim_cond,k_perp,f_spitzer,cr_diffusion &
+  namelist/mhd_params/ &
+       & conduction,conduction_ion,twotemp,isotrope_cond,slopelim_cond,k_perp,f_spitzer,cr_diffusion &
        & ,M0,r_length,testcase,fix_temp_diff,Dcr,saturation,coupling,epsilon_diff,coupling_out_of_conduction &
-       & ,semi_implicit,alfven_diff_coeff,flinj,fecr,cooling_cr,TCRmax,TCRmin,streaming_diffusion &
-       & ,streaming_heating, DCRmax, nlength_str, RelVar, fudge_streamboost, E_SNII
+       & ,semi_implicit,alfven_diff_coeff,flinj,Tfloor,RelVar,TCRmax,TCRmin &
+       & ,streaming_diffusion,streaming_heating,DCRmax,nlength_str,cooling_cr,fudge_streamboost
 #endif
-  
+
   ! Read namelist file
   rewind(1)
   read(1,NML=init_params,END=121)
@@ -144,11 +147,11 @@ subroutine read_hydro_params(nml_ok)
 122 rewind(1)
 
   ! Fail if physics params is found
-  read(1, NML=physics_params, end=110)
+  read(1, NML=physics_params, end=101)
   if (myid == 1) &
        write(*, *) 'ERROR: the namelist contains the old `physics_params`. It has been depreciated in favor of the sections feedback_, cooling_, sf_ and units_params.'
   call clean_stop
-110 rewind(1)
+101 rewind(1)
   if(nlevelmax>levelmin)read(1,NML=refine_params)
   rewind(1)
   if(hydro)read(1,NML=hydro_params)
@@ -173,6 +176,11 @@ subroutine read_hydro_params(nml_ok)
   rewind(1)
   read(1,NML=units_params,END=108)
 108 continue
+#ifdef SOLVERmhd
+  rewind(1)
+  read(1,NML=mhd_params,END=109)
+109 continue
+#endif
 #ifdef grackle
   rewind(1)
   read(1,NML=grackle_params)
@@ -180,25 +188,13 @@ subroutine read_hydro_params(nml_ok)
 #ifdef ATON
   if(aton)call read_radiation_params(1)
 #endif
-  read(1,NML=kimm_params,END=109)
+  read(1,NML=kimm_params,END=110)
   if(myid==1) write(*,*) 'You must have kimm_params in your namelist' 
-109 continue
-  rewind(1)
-#ifdef SOLVERmhd
-  read(1,NML=cr_params,END=110)
-  if(myid==1) write(*,*) 'You must have cr_params in your namelist' 
 110 continue
   rewind(1)
-#endif
 
 ! MHD sets enums for riemann solvers, hydro just does a string compare
 #ifdef SOLVERmhd
-  if(testcase) gamma_ei=4.0d0*r_length*M0**2/3.0d0
-  fudge_kspitzer=1.84d-5/coulomb_log * f_spitzer
-  fudge_sat=0.4d0*sqrt(2d0/(acos(-1d0)*9.10938291d-28))*kB**1.5/(mu_electron*mH)
-  if(coupling_out_of_conduction)coupling=.false.
-  if(conduction_ion)conduction=.true.
-
   !------------------------------------------------
   ! set ischeme
   !------------------------------------------------
@@ -259,6 +255,13 @@ subroutine read_hydro_params(nml_ok)
   ! account for staggered mesh representation
   !--------------------------------------------------
   nexpand_bound=2
+
+  if(testcase) gamma_ei=4d0*r_length*M0**2/3d0
+  fudge_kspitzer=1.84d-5/coulomb_log * f_spitzer
+  fudge_sat=0.4d0*sqrt(2d0/(acos(-1d0)*9.10938291d-28))*kB**1.5/(mu_electron*mH)
+  if(coupling_out_of_conduction)coupling=.false.
+  if(conduction_ion)conduction=.true.
+
 #endif
 
   !--------------------------------------------------
@@ -480,6 +483,16 @@ subroutine read_hydro_params(nml_ok)
         ek_bound=ek_bound+0.5d0*boundary_var(i,idim+1)**2/boundary_var(i,1)
      end do
      boundary_var(i,ndim+2)=ek_bound+P_bound(i)/(gamma-1.0d0)
+#ifdef SOLVERmhd
+     boundary_var(i,6)=A_bound(i)
+     boundary_var(i,7)=B_bound(i)
+     boundary_var(i,8)=C_bound(i)
+     boundary_var(i,nvar+1)=A_bound(i)
+     boundary_var(i,nvar+2)=B_bound(i)
+     boundary_var(i,nvar+3)=C_bound(i)
+     ek_bound=0.5d0*d_bound(i)*(u_bound(i)**2+v_bound(i)**2+w_bound(i)**2)
+     em_bound=0.5d0*(A_bound(i)**2+B_bound(i)**2+C_bound(i)**2)
+     boundary_var(i,5)=ek_bound+em_bound+P_bound(i)/(gamma-1.0d0)
 #if NENER>0
      do ivar=1,nener
         boundary_var(i,8+ivar)=prad_bound(i,ivar)/(gamma_rad(ivar)-1.0d0)
@@ -491,16 +504,6 @@ subroutine read_hydro_params(nml_ok)
         boundary_var(i,ivar)=var_bound(i,ivar-8-nener)*boundary_var(i,1)
      enddo
 #endif
-#ifdef SOLVERmhd
-     boundary_var(i,6)=A_bound(i)
-     boundary_var(i,7)=B_bound(i)
-     boundary_var(i,8)=C_bound(i)
-     boundary_var(i,nvar+1)=A_bound(i)
-     boundary_var(i,nvar+2)=B_bound(i)
-     boundary_var(i,nvar+3)=C_bound(i)
-     ek_bound=0.5d0*d_bound(i)*(u_bound(i)**2+v_bound(i)**2+w_bound(i)**2)
-     em_bound=0.5d0*(A_bound(i)**2+B_bound(i)**2+C_bound(i)**2)
-     boundary_var(i,5)=ek_bound+em_bound+P_bound(i)/(gamma-1.0d0)
 #endif
   end do
 
@@ -577,4 +580,5 @@ subroutine read_hydro_params(nml_ok)
     interpol_mag_type_cond = interpol_type_cond
   endif
 #endif
+
 end subroutine read_hydro_params

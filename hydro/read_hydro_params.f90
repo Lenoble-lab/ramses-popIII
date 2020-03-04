@@ -65,7 +65,8 @@ subroutine read_hydro_params(nml_ok)
        & ,floor_prad,floor_var &
        & ,interpol_var_cond,interpol_type_cond,interpol_mag_type_cond &
 #endif
-       & ,interpol_var,interpol_type,sink_refine
+       & ,interpol_var,interpol_type,sink_refine &
+       & ,constant_physical_resolution
 
   ! Boundary parameters
   namelist/boundary_params/nboundary,bound_type &
