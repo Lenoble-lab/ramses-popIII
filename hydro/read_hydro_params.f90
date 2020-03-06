@@ -14,9 +14,9 @@ subroutine read_hydro_params(nml_ok)
   logical :: dummy
 #ifdef SOLVERmhd
   real(dp)::em_bound
-#endif
 #if NENER>0 || NVAR>8+NENER
   integer::ivar
+#endif
 #endif
 
   !--------------------------------------------------
@@ -89,8 +89,11 @@ subroutine read_hydro_params(nml_ok)
 
   ! Feedback parameters
   namelist/feedback_params/eta_sn,eta_ssn,yield,rbubble,f_ek,ndebris &
-       & ,f_w,mass_gmc,kappa_IR,delayed_cooling,momentum_feedback &
-       & ,ir_feedback,ir_eff,t_diss,t_sne,mass_star_max,mass_sne_min
+       & ,f_w,mass_gmc,kappa_IR,delayed_cooling,momentum_feedback    &
+       & ,ir_feedback,ir_eff,t_diss,t_sne,mass_star_max,mass_sne_min &
+       & ,mechanical_feedback, sn2_real_delay, M_SNII                 &
+       & ,log_mfb, log_mfb_mega, use_initial_mass, mechanical_geen   &
+       & ,star_imf, A_SN, expN_SN, E_SNII
 
   ! Cooling / basic chemistry parameters
   namelist/cooling_params/cooling,metal,isothermal,haardt_madau,J21 &
@@ -99,7 +102,9 @@ subroutine read_hydro_params(nml_ok)
   ! Star formation parameters
   namelist/sf_params/m_star,n_star,T2_star,g_star,del_star &
        & ,eps_star,jeans_ncells,sf_virial,sf_trelax,sf_tdiss,sf_model&
-       & ,sf_log_properties,sf_imf,sf_compressive
+       & ,sf_log_properties,sf_imf,sf_compressive &
+       & ,T2thres_SF, fstar_min, nsn2mass, star_maker, n_gmc, sf_lam &
+       & ,sf_lmax
 
   ! Units parameters
   namelist/units_params/units_density,units_time,units_length
@@ -304,6 +309,31 @@ subroutine read_hydro_params(nml_ok)
      if(myid==1)write(*,*)'Check ind_rsink'
      nml_ok=.false.
   end if
+
+  !--------------------------------------------------
+  ! Check initial mass [TK]
+  !--------------------------------------------------
+  if(sn2_real_delay)        use_initial_mass=.true. ! for continuous SN2
+  if(sn2_real_delay)        t_sne=50.               ! SNe explode up to 50 Myr. 
+  if(mechanical_feedback)   f_w=-1                  ! prevent thermal or kinetic feedback 
+  !Note: t_sne<<50 would reduce the SN rate per particle if sn2_real_delay=.true. 
+
+  !--------------------------------------------------
+  ! IMF-dependent M_SNII and mass loss [TK]
+  !--------------------------------------------------
+  if(TRIM(star_imf).eq.'salpeter')then !0.08-100
+     M_SNII=18.728254
+     eta_sn=0.12761627
+  else if(TRIM(star_imf).eq.'kroupa')then
+     M_SNII=19.134730
+     eta_sn=0.20913717
+  else if(TRIM(star_imf).eq.'chabrier')then
+     M_SNII=19.134730 !TODO
+     eta_sn=0.313706  !TODO
+  else if(TRIM(star_imf).ne.'')then
+     write(*,*) 'your star_imf seems wrong -->'//TRIM(star_imf)
+     stop
+  endif 
 
   !-------------------------------------------------
   ! This section deals with hydro boundary conditions

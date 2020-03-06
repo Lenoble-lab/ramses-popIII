@@ -85,6 +85,14 @@
         allocate(zp(npartmax))
         zp=0
      end if
+#ifdef NTRACEGROUPS
+     allocate(ptracegroup(npartmax))
+     ptracegroup=0
+#endif
+     if(use_initial_mass)then
+        allocate(mp0(npartmax))
+        mp0=0.0
+     endif
   end if
 
   !--------------------
@@ -187,6 +195,10 @@
            read(ilun)xdp
            zp(1:npart2)=xdp
         end if
+        if(use_initial_mass)then
+           read(ilun)xdp
+           mp0(1:npart2)=xdp
+        endif
         deallocate(xdp)
 #ifdef NTRACEGROUPS
         !Read particle trace group
@@ -967,6 +979,7 @@ contains
                 ! Get back the particle type from the communicated
                 ! shortened integer
                 typep(ipart) = int2part(pp(i))
+                if(use_initial_mass) mp0(ipart) = mm(i)
 #ifndef WITHOUTMPI
              endif
 #endif

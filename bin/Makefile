@@ -42,7 +42,7 @@ NENER = 0+$(NCR)
 NPSCAL = 0
 
 # Taysun Kimm's patch for feedback and SF
-USE_KIMM = 1
+USE_KIMM = 0
 KIMMPATCH = ../patch/kimm_feedback
 ifeq ($(USE_KIMM),1)
   PATCH := $(PATCH):$(KIMMPATCH)

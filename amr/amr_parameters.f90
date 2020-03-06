@@ -171,7 +171,6 @@ module amr_parameters
   real(dp)::z_reion=8.5d0            ! Reionization redshift
   real(dp)::T2_start                 ! Starting gas temperature
   real(dp)::T2max=huge(1._dp)        ! Temperature ceiling for cooling_fine
-  real(dp)::t_delay=1.0d1            ! Feedback time delay in Myr
   real(dp)::t_diss =20               ! Dissipation timescale for feedback
   real(dp)::t_sne =10                ! Supernova blast time
   real(dp)::J21    =0                ! UV flux at threshold in 10^21 units
@@ -352,6 +351,44 @@ module amr_parameters
   logical::print_when_io=.false.   ! If true print when IO
   logical::synchro_when_io=.false. ! If true synchronize when IO
 
+  ! Allow increasing refinement for constant physical resolution
+  logical::constant_physical_resolution=.true.
+  
+  ! Taysun Kimm's Mechanical feedback stuff:
+  ! Efficiency of stellar feedback energy used to heat up/blow out the gas:
+  real(dp)::E_SNII=1d51        ! different from ESN used in feedback.f90 
+  ! Realistic time delay for individual star particle. t_delay is oldest age to consider if set:
+  logical ::sn2_real_delay=.false.
+  logical ::use_initial_mass=.false. ! read/write initial mass of particles
+  ! Activate mechanical feedback
+  logical ::mechanical_feedback=.false.
+  logical ::mechanical_geen=.false.  ! Geen boost
+  logical ::log_mfb=.false.
+  logical ::log_mfb_mega=.false.
+  real(dp)::A_SN=2.5d5
+  real(dp)::A_SN_Geen=5d5
+  real(dp)::expN_SN=-2d0/17d0
+  logical ::mechanical_bpass=.false.  ! use the SN rates based on bpass_v2_300 model
 
+  ! Star formation stuff:
+  character(len=10)::star_maker='density' ! density,hopkins, cen, padoan
+  real(dp)::T2thres_SF=2d4    ! Temperature threshold
+  real(dp)::fstar_min=1d0     ! Mstar,min = nH*dx_min^3*fstar_min
+  real(dp)::M_SNII=10d0       ! Mean progenitor mass of the TypeII SNe
+  real(dp)::sf_lam=-1.        ! Jeans length criterion for Thermo-turbulent SF
+  logical::sf_lmax=.false.    ! Form stars only on maximum allowed level
+  character(len=8 )::star_imf=''          ! salpeter,kroupa,(chabrier)
+  ! Density above which Hopkins and Cen SF routines are evaluated:
+  real(dp)::n_gmc=1D-1
+  ! Star particle mass in units of the number of SN:
+  integer ::nsn2mass=-1
+  ! nlevelmax that is actually used
+  integer ::nlevelmax_current=0
+
+#ifdef SOLVERmhd
+   integer,parameter::nvarMHD=NVAR+3
+#else
+   integer,parameter::nvarMHD=NVAR
+#endif
 
 end module amr_parameters

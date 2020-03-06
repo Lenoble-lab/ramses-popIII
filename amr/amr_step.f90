@@ -223,6 +223,14 @@ recursive subroutine amr_step(ilevel,icount)
      call virtual_tree_fine(ilevel)
   end if
 
+  if(poisson)then ! necessary because we want make_virtual_fine_dp in line 275 
+     ! Mechanical feedback from stars 
+     if(hydro.and.star.and.mechanical_feedback) then
+                               call timer('feedback','start')
+        call mechanical_feedback_fine(ilevel,icount)
+     endif
+  endif
+
   !---------------
   ! Gravity update
   !---------------
@@ -296,6 +304,9 @@ recursive subroutine amr_step(ilevel,icount)
   !----------------------
                                call timer('courant','start')
   call newdt_fine(ilevel)
+#ifdef SOLVERmhd
+  if(dt_max_user>0.0d0.and.ilevel==nlevelmax)dtnew(ilevel)=MIN(dtnew(ilevel),dt_max_user)
+#endif
   if(ilevel>levelmin)then
      dtnew(ilevel)=MIN(dtnew(ilevel-1)/real(nsubcycle(ilevel-1)),dtnew(ilevel))
   end if
@@ -339,8 +350,10 @@ recursive subroutine amr_step(ilevel,icount)
 
   ! Thermal feedback from stars
 #if NDIM==3
+  if(hydro.and.star.and.eta_sn>0.and..not.mechanical_feedback) then
                                call timer('feedback','start')
-  if(hydro.and.star.and.eta_sn>0)call thermal_feedback(ilevel)
+    call thermal_feedback(ilevel)
+  endif
 #endif
 
   ! Density threshold or Bondi accretion onto sink particle

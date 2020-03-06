@@ -675,6 +675,10 @@ subroutine virtual_tree_fine(ilevel)
      else
         particle_data_width=twondim+2
      endif
+     if(use_initial_mass) particle_data_width = particle_data_width + 1
+#ifdef NTRACEGROUPS
+     particle_data_width = particle_data_width + 1
+#endif
   endif
 
 #ifdef OUTPUT_PARTICLE_POTENTIAL
@@ -895,6 +899,12 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
         end do
         current_property = current_property+1
      end if
+     if(use_initial_mass)then
+        do i=1,np
+           reception(icpu,ilevel)%up(ind_com(i),current_property)=mp0(ind_part(i))
+        end do
+        current_property = current_property+1
+     end if
 #ifdef NTRACEGROUPS
      do i=1,np
         reception(icpu,ilevel)%up(ind_com(i),current_property)=ptracegroup(ind_part(i))
@@ -974,6 +984,12 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
      if(metal)then
         do i=1,np
            zp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+        end do
+        current_property = current_property+1
+     end if
+     if(use_initial_mass)then
+        do i=1,np
+           mp0(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
         end do
         current_property = current_property+1
      end if

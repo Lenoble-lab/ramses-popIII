@@ -40,9 +40,10 @@ subroutine star_formation(ilevel)
   integer ::ntot,ntot_all,nstar_corrected,ncell
   logical ::ok_free
   real(dp)::d,x,y,z,u,v,w,e,tg,zg
-  real(dp)::mstar,dstar,tstar,nISM,nCOM,phi_t,phi_x,theta,sigs,scrit,b_turb,zeta
+  real(dp)::mstar,mstar1,dstar,tstar,nISM,nCOM,phi_t,phi_x,theta,sigs,scrit,b_turb,zeta
   real(dp)::T2,nH,T_poly,cs2,cs2_poly,trel,t_dyn,t_ff,tdec,uvar
   real(dp)::ul,ur,fl,fr,trgv,alpha0
+  real(dp)::d_gmc,mstar_nsn,scale_msun
   real(dp)::sigma2,sigma2_comp,sigma2_sole,lapld,flong,ftot,pcomp=0.3d0
   real(dp)::divv,divv2,curlv,curlva,curlvb,curlvc,curlv2
   real(dp)::birth_epoch,factG
@@ -54,7 +55,7 @@ subroutine star_formation(ilevel)
   real(dp),dimension(1:3)::skip_loc
   real(dp)::dx,dx_loc,scale,vol_loc,dx_min,vol_min,d1,d2,d3,d4,d5,d6
   real(dp)::mdebris
-  real(dp),dimension(1:nvector)::sfr_ff
+  real(dp),dimension(1:nvector)::sfr_ff, alpha_fk=0.0
   integer ,dimension(1:ncpu,1:IRandNumSize)::allseed
   integer ,dimension(1:nvector),save::ind_grid,ind_cell,ind_cell2,nstar
   integer ,dimension(1:nvector),save::ind_grid_new,ind_cell_new,ind_part
@@ -65,21 +66,33 @@ subroutine star_formation(ilevel)
   character(LEN=80)::filename,filedir,fileloc,filedirini
   character(LEN=5)::nchar,ncharcpu
   logical::file_exist
+  integer  ::idx3,idx3_new
 #ifdef SOLVERmhd
   real(dp)::bx1,bx2,by1,by2,bz1,bz2,A,B,C,emag,beta,fbeta
 #endif
 #if NENER>0
   integer::irad
 #endif
-
-  ! TODO: when f2008 is obligatory - remove this and replace erfc_pre_f08 below by
-  ! the f2008 intrinsic erfc() function:
-  real(dp) erfc_pre_f08
+#ifdef NCHEM
+  real(dp),dimension(1:nchem) :: chem1=0.0
+  integer  :: iche
+#endif
+#ifdef NTRACEGROUPS
+  integer::dumpid
+#endif
+#ifdef POP3
+  ! for PopIII stars
+  real(dp) :: r3pc
+  logical  :: pop3_ok
+  real(dp),dimension(1:1000),save              :: mass_pop3
+  integer ,dimension(1:1000),save              :: idx3icell
+#endif
 
   if(numbtot(1,ilevel)==0) return
   if(.not. hydro)return
   if(ndim.ne.3)return
   if(static)return
+  if (sf_lmax .and. ilevel.lt.nlevelmax_current) return ! Only form stars at levelmax
 
   if(verbose)write(*,*)' Entering star_formation'
 
@@ -132,6 +145,7 @@ subroutine star_formation(ilevel)
 
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  scale_msun = scale_l**3*scale_d/1.989d33
 
   ! Mesh spacing in that level
   dx=0.5D0**ilevel
@@ -156,9 +170,21 @@ subroutine star_formation(ilevel)
   endif
   d0   = nISM/scale_nH
 
+  !------------------------------------------------------
+  ! Set the star particle mass from the number of SN [TK]
+  !------------------------------------------------------
+  if(nsn2mass>0.and.fstar_min<0)then
+     ! Mesh spacing
+     mstar_nsn  = (nsn2mass*M_SNII)/eta_sn/scale_msun
+     ! ISM density threshold from H/cc to code units    
+     mstar      = n_star/(scale_nH*aexp**3)*vol_min
+     fstar_min  = mstar_nsn/mstar
+     if(myid==1) write(*,*) ">>>TKNOTE: Mstar,min=",mstar_nsn*scale_msun,fstar_min
+  endif
+
   ! Initial star particle mass
   if(m_star < 0d0)then
-     mstar=n_star/(scale_nH*aexp**3)*vol_min
+     mstar=n_star/(scale_nH*aexp**3)*vol_min*fstar_min
   else
      mstar=m_star*mass_sph
   endif
@@ -173,6 +199,7 @@ subroutine star_formation(ilevel)
   else
      birth_epoch=t
   endif
+  d_gmc = MAX(nCOM,n_gmc)/scale_nH
 
   ! Cells center position relative to grid center position
   do ind=1,twotondim
@@ -253,6 +280,7 @@ subroutine star_formation(ilevel)
   !------------------------------------------------
   ntot=0
   ndebris_tot=0
+  idx3=0  ! index for PopIII stars
   ! Loop over grids
   ncache=active(ilevel)%ngrid
   do igrid=1,ncache,nvector
@@ -266,285 +294,11 @@ subroutine star_formation(ilevel)
         do i=1,ngrid
            ind_cell(i)=iskip+ind_grid(i)
         end do
+        sfr_ff(:)=eps_star
         ! Flag leaf cells
         do i=1,ngrid
            ok(i)=son(ind_cell(i))==0
         end do
-        if(sf_virial)then
-           do i=1,ngrid
-              ! if cell is a leaf cell
-              if (ok(i)) then
-                 ! Subgrid turbulence decay
-                 if(sf_tdiss.gt.0d0) then
-                    if(sf_compressive) then
-                       tdec = sf_tdiss*dx_loc/sqrt(uold(ind_cell(i),ivirial1)+uold(ind_cell(i),ivirial2))
-                       if(uold(ind_cell(i),ivirial1).gt.0d0) uold(ind_cell(i),ivirial1) = uold(ind_cell(i),ivirial1)*exp(-dtold(ilevel)/tdec)
-                       if(uold(ind_cell(i),ivirial2).gt.0d0) uold(ind_cell(i),ivirial2) = uold(ind_cell(i),ivirial2)*exp(-dtold(ilevel)/tdec)
-                    else
-                       tdec = sf_tdiss*dx_loc/sqrt(uold(ind_cell(i),ivirial1))
-                       if(uold(ind_cell(i),ivirial1).gt.0d0) uold(ind_cell(i),ivirial1) = uold(ind_cell(i),ivirial1)*exp(-dtold(ilevel)/tdec)
-                    endif
-                 endif
-                 d         = uold(ind_cell(i),1)
-                 ! Compute temperature in K/mu
-                 T2        = (gamma-1.0d0)*uold(ind_cell(i),5)*scale_T2
-                 ! Correct from polytrope
-                 T_poly    = T2_star*(uold(ind_cell(i),1)*scale_nH/nISM)**(g_star-1.0d0)
-                 T2        = T2-T_poly
-                 ! Compute sound speed squared
-                 cs2       = (gamma-1.0d0)*uold(ind_cell(i),5)
-                 ! prevent numerical crash due to negative temperature
-                 cs2       = max(cs2,smallc**2)
-                 ! Correct from polytrope
-                 cs2_poly  = (T2_star/scale_T2)*(uold(ind_cell(i),1)*scale_nH/nISM)**(g_star-1.0d0)
-                 cs2       = cs2-cs2_poly
-                 ! We need to estimate the norm of the gradient of the velocity field in the cell (tensor of 2nd rank)
-                 ! i.e. || A ||^2 = trace( A A^T) where A = grad vec(v) is the tensor.
-                 ! So construct values of velocity field on the 6 faces of the cell using simple linear interpolation
-                 ! from neighbouring cell values and differentiate.
-                 ! Get neighbor cells if they exist, otherwise use straight injection from local cell
-                 ncell = 1 ! we just want the neighbors of that cell
-                 ind_cell2(1) = ind_cell(i)
-                 call getnbor(ind_cell2,ind_nbor,ncell,ilevel)
-                 d1           = uold(ind_nbor(1,1),1) ; d2 = uold(ind_nbor(1,2),1) ; d3 = uold(ind_nbor(1,3),1)
-                 d4           = uold(ind_nbor(1,4),1) ; d5 = uold(ind_nbor(1,5),1) ; d6 = uold(ind_nbor(1,6),1)
-                 sigma2       = 0d0 ; sigma2_comp = 0d0 ; sigma2_sole = 0d0
-                 trgv         = 0d0 ; divv = 0d0 ; curlva = 0d0 ; curlvb = 0d0 ; curlvc = 0d0
-                 flong        = 0d0
-                 !!!!!!!!!!!!!!!!!!
-                 ! Divergence terms
-                 !!!!!!!!!!!!!!!!!!
-                 ul        = (d2*uold(ind_nbor(1,2),2) + d*uold(ind_cell(i),2))/(d2+d)
-                 ur        = (d1*uold(ind_nbor(1,1),2) + d*uold(ind_cell(i),2))/(d1+d)
-                 if(sf_model.le.2) then
-                    fl     = (d2*f(ind_nbor(1,2),1)    + d*f(ind_cell(i),1))/(d2+d)
-                    fr     = (d1*f(ind_nbor(1,1),1)    + d*f(ind_cell(i),1))/(d1+d)
-                    flong  = flong+max((d2+d)/2*ul*fl-(d1+d)/2*ur*fr,0d0)
-                 endif
-                 sigma2_comp = sigma2_comp + (ur-ul)**2
-                 divv      = divv + (ur-ul)
-                 ul        = (d4*uold(ind_nbor(1,4),3) + d*uold(ind_cell(i),3))/(d4+d)
-                 ur        = (d3*uold(ind_nbor(1,3),3) + d*uold(ind_cell(i),3))/(d3+d)
-                 if(sf_model.le.2) then
-                    fl     = (d4*f(ind_nbor(1,4),2)    + d*f(ind_cell(i),2))/(d4+d)
-                    fr     = (d3*f(ind_nbor(1,3),2)    + d*f(ind_cell(i),2))/(d3+d)
-                    flong  = flong+max((d4+d)/2*ul*fl-(d3+d)/2*ur*fr,0d0)
-                 endif
-                 sigma2_comp = sigma2_comp + (ur-ul)**2
-                 divv      = divv + (ur-ul)
-                 ul        = (d6*uold(ind_nbor(1,6),4) + d*uold(ind_cell(i),4))/(d6+d)
-                 ur        = (d5*uold(ind_nbor(1,5),4) + d*uold(ind_cell(i),4))/(d5+d)
-                 if(sf_model.le.2) then
-                    fl     = (d6*f(ind_nbor(1,6),3)    + d*f(ind_cell(i),3))/(d6+d)
-                    fr     = (d5*f(ind_nbor(1,5),3)    + d*f(ind_cell(i),3))/(d5+d)
-                    flong  = flong+max((d6+d)/2*ul*fl-(d5+d)/2*ur*fr,0d0)
-                 endif
-                 sigma2_comp = sigma2_comp + (ur-ul)**2
-                 divv      = divv + (ur-ul)
-                 ftot      = flong
-                 !!!!!!!!!!!!
-                 ! Curl terms
-                 !!!!!!!!!!!!
-                 ul        = (d6*uold(ind_nbor(1,6),3) + d*uold(ind_cell(i),3))/(d6+d)
-                 ur        = (d5*uold(ind_nbor(1,5),3) + d*uold(ind_cell(i),3))/(d5+d)
-                 if(sf_model.le.2) then
-                    fl     = (d6*f(ind_nbor(1,6),2)    + d*f(ind_cell(i),2))/(d6+d)
-                    fr     = (d5*f(ind_nbor(1,5),2)    + d*f(ind_cell(i),2))/(d5+d)
-                    ftot   = ftot+abs((d6+d)/2*ul*fl-(d5+d)/2*ur*fr)
-                 endif
-                 sigma2_sole = sigma2_sole + (ur-ul)**2
-                 curlva    = curlva-(ur-ul)
-                 ul        = (d4*uold(ind_nbor(1,4),4) + d*uold(ind_cell(i),4))/(d4+d)
-                 ur        = (d3*uold(ind_nbor(1,3),4) + d*uold(ind_cell(i),4))/(d3+d)
-                 if(sf_model.le.2) then
-                    fl     = (d4*f(ind_nbor(1,4),3)    + d*f(ind_cell(i),3))/(d4+d)
-                    fr     = (d3*f(ind_nbor(1,3),3)    + d*f(ind_cell(i),3))/(d3+d)
-                    ftot   = ftot+abs((d4+d)/2*ul*fl-(d3+d)/2*ur*fr)
-                 endif
-                 sigma2_sole = sigma2_sole + (ur-ul)**2
-                 curlva    = (curlva + (ur-ul))
-                 ul        = (d6*uold(ind_nbor(1,6),2) + d*uold(ind_cell(i),2))/(d6+d)
-                 ur        = (d5*uold(ind_nbor(1,5),2) + d*uold(ind_cell(i),2))/(d5+d)
-                 if(sf_model.le.2) then
-                    fl     = (d6*f(ind_nbor(1,6),1)    + d*f(ind_cell(i),1))/(d6+d)
-                    fr     = (d5*f(ind_nbor(1,5),1)    + d*f(ind_cell(i),1))/(d5+d)
-                    ftot   = ftot+abs((d6+d)/2*ul*fl-(d5+d)/2*ur*fr)
-                 endif
-                 sigma2_sole = sigma2_sole + (ur-ul)**2
-                 curlvb    = curlvb+(ur-ul)
-                 ul        = (d2*uold(ind_nbor(1,2),4) + d*uold(ind_cell(i),4))/(d2+d)
-                 ur        = (d1*uold(ind_nbor(1,1),4) + d*uold(ind_cell(i),4))/(d1+d)
-                 if(sf_model.le.2) then
-                    fl     = (d2*f(ind_nbor(1,2),3)    + d*f(ind_cell(i),3))/(d2+d)
-                    fr     = (d1*f(ind_nbor(1,1),3)    + d*f(ind_cell(i),3))/(d1+d)
-                    ftot   = ftot+abs((d2+d)/2*ul*fl-(d1+d)/2*ur*fr)
-                 endif
-                 sigma2_sole = sigma2_sole + (ur-ul)**2
-                 curlvb    = (curlvb - (ur-ul))
-                 ul        = (d4*uold(ind_nbor(1,4),2) + d*uold(ind_cell(i),2))/(d4+d)
-                 ur        = (d3*uold(ind_nbor(1,3),2) + d*uold(ind_cell(i),2))/(d3+d)
-                 if(sf_model.le.2) then
-                    fl     = (d4*f(ind_nbor(1,4),1)    + d*f(ind_cell(i),1))/(d4+d)
-                    fr     = (d3*f(ind_nbor(1,3),1)    + d*f(ind_cell(i),1))/(d3+d)
-                    ftot   = ftot+abs((d4+d)/2*ul*fl-(d3+d)/2*ur*fr)
-                 endif
-                 sigma2_sole = sigma2_sole + (ur-ul)**2
-                 curlvc    = curlvc-(ur-ul)
-                 ul        = (d2*uold(ind_nbor(1,2),3) + d*uold(ind_cell(i),3))/(d2+d)
-                 ur        = (d1*uold(ind_nbor(1,1),3) + d*uold(ind_cell(i),3))/(d1+d)
-                 if(sf_model.le.2) then
-                    fl     = (d2*f(ind_nbor(1,2),2)    + d*f(ind_cell(i),2))/(d2+d)
-                    fr     = (d1*f(ind_nbor(1,1),2)    + d*f(ind_cell(i),2))/(d1+d)
-                    ftot   = ftot+abs((d2+d)/2*ul*fl-(d1+d)/2*ur*fr)
-                    pcomp  = flong/ftot
-                 endif
-                 sigma2_sole = sigma2_sole + (ur-ul)**2
-                 curlvc    = (curlvc + (ur-ul))
-                 sigma2    = sigma2_comp+sigma2_sole
-                 ! Trace of gradient velocity tensor
-                 trgv      = sigma2/dx_loc**2
-                 ! Velocity vector divergence
-                 divv      = divv/dx_loc
-                 ! Velocity vector curl
-                 curlv     = (curlva+curlvb+curlvc)/dx_loc
-                 divv2     = divv**2
-                 curlv2    = curlv**2
-                 ! Advect unresolved turbulence if a decay time is defined
-                 if(sf_tdiss.gt.0d0) then
-                    if(sf_compressive)then
-                       uold(ind_cell(i),ivirial1) = max(uold(ind_cell(i),ivirial1),0d0)+sigma2_comp
-                       uold(ind_cell(i),ivirial2) = max(uold(ind_cell(i),ivirial2),0d0)+sigma2_sole
-                       sigma2_comp = uold(ind_cell(i),ivirial1)
-                       sigma2_sole = uold(ind_cell(i),ivirial2)
-                       sigma2      = sigma2_sole+sigma2_comp
-                    else
-                       uold(ind_cell(i),ivirial1) = max(uold(ind_cell(i),ivirial1),0d0)+sigma2
-                       sigma2 = uold(ind_cell(i),ivirial1)
-                    endif
-                 else
-                    if(sf_compressive)then
-                       uold(ind_cell(i),ivirial1) = sigma2_comp
-                       uold(ind_cell(i),ivirial2) = sigma2_sole
-                    else
-                       uold(ind_cell(i),ivirial1) = sigma2
-                    endif
-                 endif
-                 ! Density criterion
-                 if(d<=d0) ok(i)=.false.
-                 if(ok(i)) then
-                    SELECT CASE (sf_model)
-                       ! Classical density threshold
-                       CASE (0)
-                          sfr_ff(i) = eps_star
-                       ! Multi-ff KM model
-                       CASE (1)
-                          ! Virial parameter
-                          alpha0    = (5.0d0*sigma2)/(pi*factG*d*dx_loc**2)
-                          ! Turbulent forcing parameter (Federrath 2008 & 2010)
-                          if(pcomp*ndim-1.0d0 == 0d0) then
-                             zeta   = 0.5d0
-                          else
-                             zeta   = ((pcomp-1.0d0)+sqrt((pcomp**2-pcomp)*(1.0d0-ndim)))/(pcomp*ndim-1.0d0)
-                          endif
-                          b_turb    = 1.0d0+(1.0d0/ndim-1.0d0)*zeta
-#ifdef SOLVERmhd
-                          ! Best fit values to the Multi-ff KM model (MHD)
-                          phi_t     = 0.46d0
-                          phi_x     = 0.17d0
-                          A         = 0.5d0*(uold(ind_cell(i),6)+uold(ind_cell(i),nvar+1))
-                          B         = 0.5d0*(uold(ind_cell(i),7)+uold(ind_cell(i),nvar+2))
-                          C         = 0.5d0*(uold(ind_cell(i),8)+uold(ind_cell(i),nvar+3))
-                          emag      = 0.5d0*(A**2+B**2+C**2)
-                          beta      = uold(ind_cell(i),5)*d/max(emag,smallc**2*smallr)
-                          sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2)*beta/(beta+1.0d0))
-                          scrit     = log(((pi**2)/5)*(phi_x**2)*alpha0*(sigma2/cs2)/(1.0d0+1.0d0/beta))
-#else
-                          ! Best fit values to the Multi-ff KM model (Hydro)
-                          phi_t     = 0.49d0
-                          phi_x     = 0.19d0
-                          sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2))
-                          scrit     = log(((pi**2)/5)*(phi_x**2)*alpha0*(sigma2/cs2))
-#endif
-                          sfr_ff(i) = (eps_star*phi_t/2.0d0)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
-                       ! Multi-ff PN model
-                       CASE (2)
-                          ! Virial parameter
-                          alpha0    = (5.0d0*sigma2)/(pi*factG*d*dx_loc**2)
-                          ! Turbulent forcing parameter (Federrath 2008 & 2010)
-                          if(pcomp*ndim-1.0d0 == 0d0) then
-                             zeta   = 0.5d0
-                          else
-                             zeta   = ((pcomp-1.0d0)+sqrt((pcomp**2-pcomp)*(1.0d0-ndim)))/(pcomp*ndim-1.0d0)
-                          endif
-                          b_turb    = 1.0d0+(1.0d0/ndim-1.0d0)*zeta
-#ifdef SOLVERmhd
-                          ! Best fit values to the Multi-ff PN model (MHD)
-                          phi_t     = 0.47d0
-                          theta     = 1.00d0
-                          A         = (uold(ind_cell(i),6)+uold(ind_cell(i),nvar+1))/2
-                          B         = (uold(ind_cell(i),7)+uold(ind_cell(i),nvar+2))/2
-                          C         = (uold(ind_cell(i),8)+uold(ind_cell(i),nvar+3))/2
-                          emag      = (A**2+B**2+C**2)/2
-                          beta      = uold(ind_cell(i),5)*d/max(emag,smallc**2*smallr)
-                          fbeta     = ((1+0.925d0*beta**(-3.0d0/2.0d0))**(2.0d0/3.0d0))/((1.0d0+1.0d0/beta)**2)
-                          sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2)*beta/(beta+1.0d0))
-                          scrit     = log(0.067d0/(theta**2)*alpha0*(sigma2/cs2)*fbeta)
-#else
-                          ! Best fit values to the Multi-ff PN model (Hydro)
-                          phi_t     = 0.49d0
-                          theta     = 0.97d0
-                          sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2))
-                          scrit     = log(0.067d0/(theta**2)*alpha0*(sigma2/cs2))
-#endif
-                          sfr_ff(i) = (eps_star*phi_t/2)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
-                       ! Virial criterion simple model
-                       CASE (3)
-                          ! Laplacian rho
-                          lapld     =       ((d1+d)/2)-2*d+((d2+d)/2)
-                          lapld     = lapld+((d3+d)/2)-2*d+((d4+d)/2)
-                          lapld     = lapld+((d5+d)/2)-2*d+((d6+d)/2)
-                          lapld     = lapld/(dx_loc/2)**2
-                          alpha0    = (trgv-cs2*lapld/d)/(4*pi*factG*d)
-                          if(alpha0<1.0.and.lapld<0.0) then
-                             sfr_ff(i) = eps_star
-                          else
-                             sfr_ff(i) = 0
-                             ok(i)     = .false.
-                          endif
-                       ! Padoan 2012 "a simple SF law"
-                       CASE (4)
-                          ! Feedback efficiency
-                          t_dyn     = dx_loc/(2*sqrt(sigma2+cs2))
-                          t_ff      = 0.5427d0*sqrt(1/(factG*max(d,smallr)))
-                          sfr_ff(i) = eps_star*exp(-1.6d0*t_ff/t_dyn)
-                       ! Hopkins 2013
-                       CASE (5)
-                          alpha0    = 0.5d0*(divv2+curlv2)/(factG*d)
-                          if(alpha0<1.0) then
-                             sfr_ff(i) = eps_star
-                          else
-                             sfr_ff(i) = 0
-                             ok(i)     = .false.
-                          endif
-                       END SELECT
-                 endif
-              endif
-           end do
-        else
-           ! Density criterion
-           do i=1,ngrid
-              d=uold(ind_cell(i),1)
-              if(d<=d0)ok(i)=.false.
-           end do
-           ! Temperature criterion
-           do i=1,ngrid
-              T2=uold(ind_cell(i),5)*scale_T2*(gamma-1.0d0)
-              nH=max(uold(ind_cell(i),1),smallr)*scale_nH
-              T_poly=T2_star*(nH/nISM)**(g_star-1.0d0)
-              T2=T2-T_poly
-              if(T2>2d4)ok(i)=.false.
-           end do
-        endif
         ! Geometrical criterion
         if(ivar_refine>0)then
            do i=1,ngrid
@@ -552,6 +306,11 @@ subroutine star_formation(ilevel)
               if(d<=var_cut_refine)ok(i)=.false.
            end do
         endif
+        if(sf_virial)then
+           call get_sfeff_virial()     ! ->ok, sfr_ff
+        else
+           call get_sfeff_non_virial() ! ->ok, sfr_ff
+        endif    
         ! Calculate number of new stars in each cell using Poisson statistics
         do i=1,ngrid
            nstar(i)=0
@@ -561,27 +320,89 @@ subroutine star_formation(ilevel)
               mcell=d*vol_loc
               ! Free fall time of an homogeneous sphere
               tstar= .5427d0*sqrt(1.0d0/(factG*max(d,smallr)))
-              if(.not.sf_virial) sfr_ff(i) = eps_star
               ! Gas mass to be converted into stars
               mgas=dtnew(ilevel)*(sfr_ff(i)/tstar)*mcell
-              ! Poisson mean
-              PoissMean=mgas/mstar
+
+#ifdef POP3
+              ! for PopIII star formation
+              if(metal) zg = uold(ind_cell(i),imetal)
+              pop3_ok = pop3.and.(zg.lt.Zcrit_pop3)
+              if(pop3_ok) then
+                 if(pop3_mass>0)then
+                    mstar1 = pop3_mass/scale_msun
+                    PoissMean = mgas/mstar1
+                 else
+                    call pop3_mass_random(mstar1)
+                    mstar1 = mstar1/scale_msun
+                    PoissMean = mgas/(100./scale_msun) ! 100: characteristic scale, for random sampling
+                 endif
+              else
+#endif
+                 mstar1 = mstar
+                 ! Poisson mean
+                 PoissMean = mgas/mstar1
+#ifdef POP3
+              endif
+#endif
               if((trel>0.).and.(.not.cosmo)) PoissMean = PoissMean*min((t/trel), 1.0d0)
               ! Compute Poisson realisation
               call poissdev(localseed,PoissMean,nstar(i))
               ! Compute depleted gas mass
-              mgas=nstar(i)*mstar
+              mgas=nstar(i)*mstar1
+#ifdef POP3
+              ! Allow 1 popIII star formation per event
+              if(pop3_ok.and.(nstar(i).ge.1)) then
+                 if(mcell*scale_msun.ge.1d3.and.mgas<0.9*mcell) then ! for random sampling
+                    nstar(i)=1
+                    idx3 = idx3 + 1
+                    if(idx3.gt.10000)then
+                       write(*,*)' ERROR in star formation: increase PopIII reservoir'
+                       call clean_stop
+                    endif
+                    mass_pop3(idx3) = mstar1
+                    idx3icell(idx3) = ind_cell(i)
+                 else
+                    nstar(i)=0
+                 endif
+              endif 
+#endif
               ! Security to prevent more than 90% of gas depletion
               if (mgas > 0.9d0*mcell) then
-                 nstar_corrected=int(0.9d0*mcell/mstar)
-                 mstar_lost=mstar_lost+(nstar(i)-nstar_corrected)*mstar
+                 nstar_corrected=int(0.9d0*mcell/mstar1)
+                 mstar_lost=mstar_lost+(nstar(i)-nstar_corrected)*mstar1
                  nstar(i)=nstar_corrected
               endif
+#ifdef POP3
+              ! check if there is any active Pop III stars within 3 pc radius
+              r3pc = 3.*3.08d18/(scale_l*boxlen)
+              r3pc = max(r3pc,3*0.5**nlevelmax)
+              if(nstar(i)>0)then ! stupid way of doing this...but..
+                 do kk=1,npartmax
+                    if(idp(kk)<0)then
+                       if(zp(kk).lt.Zcrit_pop3)then
+                          x = (xg(ind_grid(i),1)+xc(ind,1)-skip_loc(1))*scale
+                          y = (xg(ind_grid(i),2)+xc(ind,2)-skip_loc(2))*scale
+                          z = (xg(ind_grid(i),3)+xc(ind,3)-skip_loc(3))*scale
+                          if(  (abs(xp(kk,1)-x).le.r3pc).and.&
+                          &    (abs(xp(kk,2)-y).le.r3pc).and.&
+                          &    (abs(xp(kk,3)-z).le.r3pc)) nstar(i)=0
+                       endif 
+                    endif
+                 end do
+              endif
+#endif
+
               ! Compute new stars local statistics
-              mstar_tot=mstar_tot+nstar(i)*mstar
+              mstar_tot=mstar_tot+nstar(i)*mstar1
               if(nstar(i)>0)then
                  ntot=ntot+1
+                 if(sf_log_properties) then
+399                  format('SF z= ',f9.5,1x,' nH= ',f7.3,' N= ',I5,' eps_ff= ',f9.5,' alpha= ',f9.5)
+                     write(*,399) 1./aexp-1,log10(d*scale_nH),nstar(i),sfr_ff(i),alpha_fk(i)
+                 endif
                  if(f_w>0)ndebris_tot=ndebris_tot+1
+              else
+                 nstar(i)=0
               endif
            endif
         enddo
@@ -654,6 +475,8 @@ subroutine star_formation(ilevel)
   end if
 
   ! Loop over grids
+  idx3_new = 1  ! index for PopIII (ind_cell_new)
+  idx3   = 1  ! index for PopIII (ind_cell)
   ncache=active(ilevel)%ngrid
   do igrid=1,ncache,nvector
      ngrid=MIN(nvector,ncache-igrid+1)
@@ -707,23 +530,48 @@ subroutine star_formation(ilevel)
            y=(xg(ind_grid_new(i),2)+xc(ind,2)-skip_loc(2))*scale
            z=(xg(ind_grid_new(i),3)+xc(ind,3)-skip_loc(3))*scale
            tg=uold(ind_cell_new(i),5)*(gamma-1)*scale_T2
-           if(metal)zg=uold(ind_cell_new(i),imetal)
+           if(metal) then
+              zg=uold(ind_cell_new(i),imetal)
+#ifdef NCHEM
+              do iche=1,nchem
+                 chem1(iche) = uold(ind_cell_new(i),ichem+iche-1)
+              enddo
+#endif
+           endif
+           mstar1 = mstar
+#ifdef POP3
+           if(pop3)then
+              if(ind_cell_new(i).eq.idx3icell(idx3_new))then
+                 mstar1 = mass_pop3(idx3_new)
+                 idx3_new = idx3_new + 1
+              endif
+           endif
+#endif
 
            ! Set star particle variables
-           tp(ind_part(i)) = birth_epoch  ! Birth epoch
-           mp(ind_part(i)) = n*mstar      ! Mass
-           levelp(ind_part(i)) = ilevel   ! Level
-           idp(ind_part(i)) = index_star  ! Star identity
+           tp(ind_part(i)) = birth_epoch     ! Birth epoch
+           mp(ind_part(i)) = n*mstar1        ! Mass
+           if(use_initial_mass) then
+              mp0(ind_part(i)) = mp(ind_part(i)) ! Initial Mass
+           endif
+           levelp(ind_part(i)) = ilevel      ! Level
+           idp(ind_part(i))    = -index_star ! Star identity
            typep(ind_part(i))%family = FAM_STAR
            typep(ind_part(i))%tag = 0
-           xp(ind_part(i),1) = x
-           xp(ind_part(i),2) = y
-           xp(ind_part(i),3) = z
-           vp(ind_part(i),1) = u
-           vp(ind_part(i),2) = v
-           vp(ind_part(i),3) = w
-           if(metal)zp(ind_part(i)) = zg  ! Initial star metallicity
-
+           xp(ind_part(i),1)   = x
+           xp(ind_part(i),2)   = y
+           xp(ind_part(i),3)   = z
+           vp(ind_part(i),1)   = u
+           vp(ind_part(i),2)   = v
+           vp(ind_part(i),3)   = w
+           if (metal) then
+              zp(ind_part(i)) = zg  ! Initial star metallicity
+#ifdef NCHEM
+              do iche=1,nchem
+                 chp(ind_part(i),iche) = chem1(iche)  ! Initial chemical abudance
+              enddo
+#endif
+           endif
 #ifdef RT
 #ifdef NTRACEGROUPS
            dumpid = 0
@@ -737,11 +585,11 @@ subroutine star_formation(ilevel)
            ! Set GMC particle variables
            if(f_w>0)then
               ! Compute GMC mass without more than 50% of gas depletion
-              mdebris=min(f_w*n*mstar,0.5d0*(d*vol_loc-n*mstar))
+              mdebris=min(f_w*n*mstar1,0.5d0*(d*vol_loc-n*mstar1))
               ! Add supernova ejecta
-              mdebris=mdebris+eta_sn*n*mstar
+              mdebris=mdebris+eta_sn*n*mstar1
               ! Remove ejecta from the long lived star mass
-              mp(ind_part(i))=n*mstar-eta_sn*n*mstar
+              mp(ind_part(i))=n*mstar1-eta_sn*n*mstar1
               ! Set GMC particle variables
               tp(ind_debris(i))=birth_epoch  ! Birth epoch
               mp(ind_debris(i))=mdebris      ! Mass
@@ -756,7 +604,7 @@ subroutine star_formation(ilevel)
               vp(ind_debris(i),2)=v
               vp(ind_debris(i),3)=w
               ! GMC metallicity + yield from ejecta
-              if(metal)zp(ind_debris(i))=zg+eta_sn*yield*(1-zg)*n*mstar/mdebris
+              if(metal)zp(ind_debris(i))=zg+eta_sn*yield*(1-zg)*n*mstar1/mdebris
            endif
 
            if(sf_log_properties) then
@@ -791,6 +639,18 @@ subroutine star_formation(ilevel)
            if(flag2(ind_cell(i))>0)then
               n=flag2(ind_cell(i))
               d=uold(ind_cell(i),1)
+              ! for PopIII stars
+              mstar1 = mstar
+#ifdef POP3
+              if(pop3)then
+                 if(ind_cell(i).eq.idx3icell(idx3))then
+                    mstar1 = mass_pop3(idx3)
+                    idx3 = idx3 + 1
+                 endif
+              endif
+#endif
+              dstar = mstar1/vol_loc
+
               uold(ind_cell(i),1)=max(d-n*dstar*(1.0d0+f_w),0.5d0*(d-n*dstar))
            endif
         end do
@@ -853,7 +713,620 @@ subroutine star_formation(ilevel)
 
   if(sf_log_properties) close(ilun)
 
+contains
+  
+!################################################################
+!################################################################
+!################################################################
+!################################################################
+subroutine get_sfeff_virial()  
+  !-----------------------------------------------------------------
+  ! Check if star formation allowed in given cells and, if so,
+  ! calculate and return local star formation efficiency
+  !-----------------------------------------------------------------
+  ! TODO: when f2008 is obligatory - remove this and replace erfc_pre_f08 below by
+  ! the f2008 intrinsic erfc() function:
+  real(dp) erfc_pre_f08
+  !-----------------------------------------------------------------
+  do i=1,ngrid
+     ! if cell is a leaf cell
+     if (ok(i)) then
+        ! Subgrid turbulence decay
+        if(sf_tdiss.gt.0d0) then
+           if(sf_compressive) then
+              tdec = sf_tdiss*dx_loc/sqrt(uold(ind_cell(i),ivirial1)+uold(ind_cell(i),ivirial2))
+              if(uold(ind_cell(i),ivirial1).gt.0d0) uold(ind_cell(i),ivirial1) = uold(ind_cell(i),ivirial1)*exp(-dtold(ilevel)/tdec)
+              if(uold(ind_cell(i),ivirial2).gt.0d0) uold(ind_cell(i),ivirial2) = uold(ind_cell(i),ivirial2)*exp(-dtold(ilevel)/tdec)
+           else
+              tdec = sf_tdiss*dx_loc/sqrt(uold(ind_cell(i),ivirial1))
+              if(uold(ind_cell(i),ivirial1).gt.0d0) uold(ind_cell(i),ivirial1) = uold(ind_cell(i),ivirial1)*exp(-dtold(ilevel)/tdec)
+           endif
+        endif
+        d         = uold(ind_cell(i),1)
+        ! Compute temperature in K/mu
+        T2        = (gamma-1.0d0)*uold(ind_cell(i),5)*scale_T2
+        ! Correct from polytrope
+        T_poly    = T2_star*(uold(ind_cell(i),1)*scale_nH/nISM)**(g_star-1.0d0)
+        T2        = T2-T_poly
+        ! Compute sound speed squared
+        cs2       = (gamma-1.0d0)*uold(ind_cell(i),5)
+#if NENER>0
+        ! Add radiation pressure to sound speed calculation
+        do irad = 0,nener-1
+           cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+        end do
+#endif
+        ! prevent numerical crash due to negative temperature
+        cs2       = max(cs2,smallc**2)
+        ! Correct from polytrope
+        cs2_poly  = (T2_star/scale_T2)*(uold(ind_cell(i),1)*scale_nH/nISM)**(g_star-1.0d0)
+        cs2       = cs2-cs2_poly
+        ! We need to estimate the norm of the gradient of the velocity field in the cell (tensor of 2nd rank)
+        ! i.e. || A ||^2 = trace( A A^T) where A = grad vec(v) is the tensor.
+        ! So construct values of velocity field on the 6 faces of the cell using simple linear interpolation
+        ! from neighbouring cell values and differentiate.
+        ! Get neighbor cells if they exist, otherwise use straight injection from local cell
+        ncell = 1 ! we just want the neighbors of that cell
+        ind_cell2(1) = ind_cell(i)
+        call getnbor(ind_cell2,ind_nbor,ncell,ilevel)
+        d1           = uold(ind_nbor(1,1),1) ; d2 = uold(ind_nbor(1,2),1) ; d3 = uold(ind_nbor(1,3),1)
+        d4           = uold(ind_nbor(1,4),1) ; d5 = uold(ind_nbor(1,5),1) ; d6 = uold(ind_nbor(1,6),1)
+        sigma2       = 0d0 ; sigma2_comp = 0d0 ; sigma2_sole = 0d0
+        trgv         = 0d0 ; divv = 0d0 ; curlva = 0d0 ; curlvb = 0d0 ; curlvc = 0d0
+        flong        = 0d0
+        !!!!!!!!!!!!!!!!!!
+        ! Divergence terms
+        !!!!!!!!!!!!!!!!!!
+        ul        = (d2*uold(ind_nbor(1,2),2) + d*uold(ind_cell(i),2))/(d2+d)
+        ur        = (d1*uold(ind_nbor(1,1),2) + d*uold(ind_cell(i),2))/(d1+d)
+        if(sf_model.le.2) then
+           fl     = (d2*f(ind_nbor(1,2),1)    + d*f(ind_cell(i),1))/(d2+d)
+           fr     = (d1*f(ind_nbor(1,1),1)    + d*f(ind_cell(i),1))/(d1+d)
+           flong  = flong+max((d2+d)/2*ul*fl-(d1+d)/2*ur*fr,0d0)
+        endif
+        sigma2_comp = sigma2_comp + (ur-ul)**2
+        divv      = divv + (ur-ul)
+        ul        = (d4*uold(ind_nbor(1,4),3) + d*uold(ind_cell(i),3))/(d4+d)
+        ur        = (d3*uold(ind_nbor(1,3),3) + d*uold(ind_cell(i),3))/(d3+d)
+        if(sf_model.le.2) then
+           fl     = (d4*f(ind_nbor(1,4),2)    + d*f(ind_cell(i),2))/(d4+d)
+           fr     = (d3*f(ind_nbor(1,3),2)    + d*f(ind_cell(i),2))/(d3+d)
+           flong  = flong+max((d4+d)/2*ul*fl-(d3+d)/2*ur*fr,0d0)
+        endif
+        sigma2_comp = sigma2_comp + (ur-ul)**2
+        divv      = divv + (ur-ul)
+        ul        = (d6*uold(ind_nbor(1,6),4) + d*uold(ind_cell(i),4))/(d6+d)
+        ur        = (d5*uold(ind_nbor(1,5),4) + d*uold(ind_cell(i),4))/(d5+d)
+        if(sf_model.le.2) then
+           fl     = (d6*f(ind_nbor(1,6),3)    + d*f(ind_cell(i),3))/(d6+d)
+           fr     = (d5*f(ind_nbor(1,5),3)    + d*f(ind_cell(i),3))/(d5+d)
+           flong  = flong+max((d6+d)/2*ul*fl-(d5+d)/2*ur*fr,0d0)
+        endif
+        sigma2_comp = sigma2_comp + (ur-ul)**2
+        divv      = divv + (ur-ul)
+        ftot      = flong
+        !!!!!!!!!!!!
+        ! Curl terms
+        !!!!!!!!!!!!
+        ul        = (d6*uold(ind_nbor(1,6),3) + d*uold(ind_cell(i),3))/(d6+d)
+        ur        = (d5*uold(ind_nbor(1,5),3) + d*uold(ind_cell(i),3))/(d5+d)
+        if(sf_model.le.2) then
+           fl     = (d6*f(ind_nbor(1,6),2)    + d*f(ind_cell(i),2))/(d6+d)
+           fr     = (d5*f(ind_nbor(1,5),2)    + d*f(ind_cell(i),2))/(d5+d)
+           ftot   = ftot+abs((d6+d)/2*ul*fl-(d5+d)/2*ur*fr)
+        endif
+        sigma2_sole = sigma2_sole + (ur-ul)**2
+        curlva    = curlva-(ur-ul)
+        ul        = (d4*uold(ind_nbor(1,4),4) + d*uold(ind_cell(i),4))/(d4+d)
+        ur        = (d3*uold(ind_nbor(1,3),4) + d*uold(ind_cell(i),4))/(d3+d)
+        if(sf_model.le.2) then
+           fl     = (d4*f(ind_nbor(1,4),3)    + d*f(ind_cell(i),3))/(d4+d)
+           fr     = (d3*f(ind_nbor(1,3),3)    + d*f(ind_cell(i),3))/(d3+d)
+           ftot   = ftot+abs((d4+d)/2*ul*fl-(d3+d)/2*ur*fr)
+        endif
+        sigma2_sole = sigma2_sole + (ur-ul)**2
+        curlva    = (curlva + (ur-ul))
+        ul        = (d6*uold(ind_nbor(1,6),2) + d*uold(ind_cell(i),2))/(d6+d)
+        ur        = (d5*uold(ind_nbor(1,5),2) + d*uold(ind_cell(i),2))/(d5+d)
+        if(sf_model.le.2) then
+           fl     = (d6*f(ind_nbor(1,6),1)    + d*f(ind_cell(i),1))/(d6+d)
+           fr     = (d5*f(ind_nbor(1,5),1)    + d*f(ind_cell(i),1))/(d5+d)
+           ftot   = ftot+abs((d6+d)/2*ul*fl-(d5+d)/2*ur*fr)
+        endif
+        sigma2_sole = sigma2_sole + (ur-ul)**2
+        curlvb    = curlvb+(ur-ul)
+        ul        = (d2*uold(ind_nbor(1,2),4) + d*uold(ind_cell(i),4))/(d2+d)
+        ur        = (d1*uold(ind_nbor(1,1),4) + d*uold(ind_cell(i),4))/(d1+d)
+        if(sf_model.le.2) then
+           fl     = (d2*f(ind_nbor(1,2),3)    + d*f(ind_cell(i),3))/(d2+d)
+           fr     = (d1*f(ind_nbor(1,1),3)    + d*f(ind_cell(i),3))/(d1+d)
+           ftot   = ftot+abs((d2+d)/2*ul*fl-(d1+d)/2*ur*fr)
+        endif
+        sigma2_sole = sigma2_sole + (ur-ul)**2
+        curlvb    = (curlvb - (ur-ul))
+        ul        = (d4*uold(ind_nbor(1,4),2) + d*uold(ind_cell(i),2))/(d4+d)
+        ur        = (d3*uold(ind_nbor(1,3),2) + d*uold(ind_cell(i),2))/(d3+d)
+        if(sf_model.le.2) then
+           fl     = (d4*f(ind_nbor(1,4),1)    + d*f(ind_cell(i),1))/(d4+d)
+           fr     = (d3*f(ind_nbor(1,3),1)    + d*f(ind_cell(i),1))/(d3+d)
+           ftot   = ftot+abs((d4+d)/2*ul*fl-(d3+d)/2*ur*fr)
+        endif
+        sigma2_sole = sigma2_sole + (ur-ul)**2
+        curlvc    = curlvc-(ur-ul)
+        ul        = (d2*uold(ind_nbor(1,2),3) + d*uold(ind_cell(i),3))/(d2+d)
+        ur        = (d1*uold(ind_nbor(1,1),3) + d*uold(ind_cell(i),3))/(d1+d)
+        if(sf_model.le.2) then
+           fl     = (d2*f(ind_nbor(1,2),2)    + d*f(ind_cell(i),2))/(d2+d)
+           fr     = (d1*f(ind_nbor(1,1),2)    + d*f(ind_cell(i),2))/(d1+d)
+           ftot   = ftot+abs((d2+d)/2*ul*fl-(d1+d)/2*ur*fr)
+           pcomp  = flong/ftot
+        endif
+        sigma2_sole = sigma2_sole + (ur-ul)**2
+        curlvc    = (curlvc + (ur-ul))
+        sigma2    = sigma2_comp+sigma2_sole
+        ! Trace of gradient velocity tensor
+        trgv      = sigma2/dx_loc**2
+        ! Velocity vector divergence
+        divv      = divv/dx_loc
+        ! Velocity vector curl
+        curlv     = (curlva+curlvb+curlvc)/dx_loc
+        divv2     = divv**2
+        curlv2    = curlv**2
+        ! Advect unresolved turbulence if a decay time is defined
+        if(sf_tdiss.gt.0d0) then
+           if(sf_compressive)then
+              uold(ind_cell(i),ivirial1) = max(uold(ind_cell(i),ivirial1),0d0)+sigma2_comp
+              uold(ind_cell(i),ivirial2) = max(uold(ind_cell(i),ivirial2),0d0)+sigma2_sole
+              sigma2_comp = uold(ind_cell(i),ivirial1)
+              sigma2_sole = uold(ind_cell(i),ivirial2)
+              sigma2      = sigma2_sole+sigma2_comp
+           else
+              uold(ind_cell(i),ivirial1) = max(uold(ind_cell(i),ivirial1),0d0)+sigma2
+              sigma2 = uold(ind_cell(i),ivirial1)
+           endif
+        else
+           if(sf_compressive)then
+              uold(ind_cell(i),ivirial1) = sigma2_comp
+              uold(ind_cell(i),ivirial2) = sigma2_sole
+           else
+              uold(ind_cell(i),ivirial1) = sigma2
+           endif
+        endif
+        ! Density criterion
+        if(d<=d0) ok(i)=.false.
+        if(ok(i)) then
+           SELECT CASE (sf_model)
+              ! Classical density threshold
+           CASE (0)
+              sfr_ff(i) = eps_star
+              ! Multi-ff KM model
+           CASE (1)
+              ! Virial parameter
+              alpha0    = (5.0d0*sigma2)/(pi*factG*d*dx_loc**2)
+              ! Turbulent forcing parameter (Federrath 2008 & 2010)
+              if(pcomp*ndim-1.0d0 == 0d0) then
+                 zeta   = 0.5d0
+              else
+                 zeta   = ((pcomp-1.0d0)+sqrt((pcomp**2-pcomp)*(1.0d0-ndim)))/(pcomp*ndim-1.0d0)
+              endif
+              b_turb    = 1.0d0+(1.0d0/ndim-1.0d0)*zeta
+#ifdef SOLVERmhd
+              ! Best fit values to the Multi-ff KM model (MHD)
+              phi_t     = 0.46d0
+              phi_x     = 0.17d0
+              A         = 0.5d0*(uold(ind_cell(i),6)+uold(ind_cell(i),nvar+1))
+              B         = 0.5d0*(uold(ind_cell(i),7)+uold(ind_cell(i),nvar+2))
+              C         = 0.5d0*(uold(ind_cell(i),8)+uold(ind_cell(i),nvar+3))
+              emag      = 0.5d0*(A**2+B**2+C**2)
+              beta      = uold(ind_cell(i),5)*d/max(emag,smallc**2*smallr)
+              sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2)*beta/(beta+1.0d0))
+              scrit     = log(((pi**2)/5)*(phi_x**2)*alpha0*(sigma2/cs2)/(1.0d0+1.0d0/beta))
+#else
+              ! Best fit values to the Multi-ff KM model (Hydro)
+              phi_t     = 0.49d0
+              phi_x     = 0.19d0
+              sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2))
+              scrit     = log(((pi**2)/5)*(phi_x**2)*alpha0*(sigma2/cs2))
+#endif
+              sfr_ff(i) = (eps_star*phi_t/2.0d0)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
+              ! Multi-ff PN model
+           CASE (2)
+              ! Virial parameter
+              alpha0    = (5.0d0*sigma2)/(pi*factG*d*dx_loc**2)
+              ! Turbulent forcing parameter (Federrath 2008 & 2010)
+              if(pcomp*ndim-1.0d0 == 0d0) then
+                 zeta   = 0.5d0
+              else
+                 zeta   = ((pcomp-1.0d0)+sqrt((pcomp**2-pcomp)*(1.0d0-ndim)))/(pcomp*ndim-1.0d0)
+              endif
+              b_turb    = 1.0d0+(1.0d0/ndim-1.0d0)*zeta
+#ifdef SOLVERmhd
+              ! Best fit values to the Multi-ff PN model (MHD)
+              phi_t     = 0.47d0
+              theta     = 1.00d0
+              A         = (uold(ind_cell(i),6)+uold(ind_cell(i),nvar+1))/2
+              B         = (uold(ind_cell(i),7)+uold(ind_cell(i),nvar+2))/2
+              C         = (uold(ind_cell(i),8)+uold(ind_cell(i),nvar+3))/2
+              emag      = (A**2+B**2+C**2)/2
+              beta      = uold(ind_cell(i),5)*d/max(emag,smallc**2*smallr)
+              fbeta     = ((1+0.925d0*beta**(-3.0d0/2.0d0))**(2.0d0/3.0d0))/((1.0d0+1.0d0/beta)**2)
+              sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2)*beta/(beta+1.0d0))
+              scrit     = log(0.067d0/(theta**2)*alpha0*(sigma2/cs2)*fbeta)
+#else
+              ! Best fit values to the Multi-ff PN model (Hydro)
+              phi_t     = 0.49d0
+              theta     = 0.97d0
+              sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2))
+              scrit     = log(0.067d0/(theta**2)*alpha0*(sigma2/cs2))
+#endif
+              sfr_ff(i) = (eps_star*phi_t/2)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
+              ! Virial criterion simple model
+           CASE (3)
+              ! Laplacian rho
+              lapld     =       ((d1+d)/2)-2*d+((d2+d)/2)
+              lapld     = lapld+((d3+d)/2)-2*d+((d4+d)/2)
+              lapld     = lapld+((d5+d)/2)-2*d+((d6+d)/2)
+              lapld     = lapld/(dx_loc/2)**2
+              alpha0    = (trgv-cs2*lapld/d)/(4*pi*factG*d)
+              if(alpha0<1.0.and.lapld<0.0) then
+                 sfr_ff(i) = eps_star
+              else
+                 sfr_ff(i) = 0
+                 ok(i)     = .false.
+              endif
+              ! Padoan 2012 "a simple SF law"
+           CASE (4)
+              ! Feedback efficiency
+              t_dyn     = dx_loc/(2*sqrt(sigma2+cs2))
+              t_ff      = 0.5427d0*sqrt(1/(factG*max(d,smallr)))
+              sfr_ff(i) = eps_star*exp(-1.6d0*t_ff/t_dyn)
+              ! Hopkins 2013
+           CASE (5)
+              alpha0    = 0.5d0*(divv2+curlv2)/(factG*d)
+              if(alpha0<1.0) then
+                 sfr_ff(i) = eps_star
+              else
+                 sfr_ff(i) = 0
+                 ok(i)     = .false.
+              endif
+           END SELECT
+        endif
+     endif
+  end do
+  
+end subroutine get_sfeff_virial
+
+!################################################################
+!################################################################
+!################################################################
+!################################################################
+subroutine get_sfeff_non_virial()
+  !-----------------------------------------------------------------
+  ! Check if star formation allowed in given cells and, if so,
+  ! calculate and return local star formation efficiency
+  !-----------------------------------------------------------------
+  real(dp),dimension(0:twondim) ::darr,uarr,varr,warr
+  real(dp)::d_gmc,lamjt
+  real(dp)::px_div,py_div,pz_div,Jx,Jy,Jz,rho_local
+  real(dp) :: uavg,vavg,wavg,dtot
+  integer::idir
+  real(dp)::e_cts
+  logical::isConvergent
+  ! TODO: when f2008 is obligatory - remove this and replace erfc_pre_f08 below by
+  ! the f2008 intrinsic erfc() function:
+  real(dp) erfc_pre_f08
+  !-----------------------------------------------------------------
+  if (TRIM(star_maker)=='density') then
+     do i=1,ngrid
+        d=uold(ind_cell(i),1)
+        ! Density criterion
+        if(d<=d0)ok(i)=.false.
+        ! Temperature criterion
+        if(ok(i))then
+           T2=uold(ind_cell(i),5)*scale_T2*(gamma-1.0d0)
+           nH=max(uold(ind_cell(i),1),smallr)*scale_nH
+           T_poly=T2_star*(nH/nISM)**(g_star-1.0d0)
+           T2=T2-T_poly
+           if(T2>T2thres_SF)ok(i)=.false.
+        endif
+        if(ok(i)) sfr_ff(i)=eps_star
+     end do
+     
+  else if(TRIM(star_maker)=='federrath')then
+     ! Enforce turbulence criterion + efficiency following Federrath & Klessen 2012
+     do i=1,ngrid
+        ! if cell is a leaf cell
+        if (ok(i)) then 
+           d = uold(ind_cell(i),1)
+           ! set density threshold to avoid to compute tensor trace too often but otherwise not needed
+           if (d <= d_gmc) then
+              ok(i) = .false.
+           else
+              ! We need to estimate the norm of the gradient of the velocity field in the cell (tensor of 2nd rank)
+              ! i.e. || A ||^2 = trace( A A^T) where A = grad vec(v) is the tensor. 
+              ! So construct values of velocity field on the 6 faces of the cell using simple linear interpolation 
+              ! from neighbouring cell values and differentiate. 
+              ! Get neighbor cells if they exist, otherwise use straight injection from local cell
+              ncell = 1 ! we just want the neighbors of that cell
+              call getnbor(ind_cell(i),ind_nbor,ncell,ilevel)
+              d1    = uold(ind_nbor(1,1),1)     ; d4    = uold(ind_nbor(1,4),1) 
+              d2    = uold(ind_nbor(1,2),1)     ; d5    = uold(ind_nbor(1,5),1) 
+              d3    = uold(ind_nbor(1,3),1)     ; d6    = uold(ind_nbor(1,6),1)  
+              ul    = (d2*uold(ind_nbor(1,2),2) + d*uold(ind_cell(i),2))/(d2+d)
+              ur    = (d1*uold(ind_nbor(1,1),2) + d*uold(ind_cell(i),2))/(d1+d)
+              trgv  = (ur-ul)**2
+              ul    = (d4*uold(ind_nbor(1,4),3) + d*uold(ind_cell(i),3))/(d4+d)
+              ur    = (d3*uold(ind_nbor(1,3),3) + d*uold(ind_cell(i),3))/(d3+d)
+              trgv  = trgv + (ur-ul)**2
+              ul    = (d6*uold(ind_nbor(1,6),4) + d*uold(ind_cell(i),4))/(d6+d)
+              ur    = (d5*uold(ind_nbor(1,5),4) + d*uold(ind_cell(i),4))/(d5+d)
+              trgv  = trgv + (ur-ul)**2
+              ul    = (d6*uold(ind_nbor(1,6),3) + d*uold(ind_cell(i),3))/(d6+d)
+              ur    = (d5*uold(ind_nbor(1,5),3) + d*uold(ind_cell(i),3))/(d5+d)
+              trgv  = trgv + (ur-ul)**2
+              ul    = (d4*uold(ind_nbor(1,4),4) + d*uold(ind_cell(i),4))/(d4+d)
+              ur    = (d3*uold(ind_nbor(1,3),4) + d*uold(ind_cell(i),4))/(d3+d)
+              trgv  = trgv + (ur-ul)**2
+              ul    = (d6*uold(ind_nbor(1,6),2) + d*uold(ind_cell(i),2))/(d6+d)
+              ur    = (d5*uold(ind_nbor(1,5),2) + d*uold(ind_cell(i),2))/(d5+d)
+              trgv  = trgv + (ur-ul)**2
+              ul    = (d2*uold(ind_nbor(1,2),4) + d*uold(ind_cell(i),4))/(d2+d)
+              ur    = (d1*uold(ind_nbor(1,1),4) + d*uold(ind_cell(i),4))/(d1+d)
+              trgv  = trgv + (ur-ul)**2
+              ul    = (d4*uold(ind_nbor(1,4),2) + d*uold(ind_cell(i),2))/(d4+d)
+              ur    = (d3*uold(ind_nbor(1,3),2) + d*uold(ind_cell(i),2))/(d3+d)
+              trgv  = trgv + (ur-ul)**2
+              ul    = (d2*uold(ind_nbor(1,2),3) + d*uold(ind_cell(i),3))/(d2+d)
+              ur    = (d1*uold(ind_nbor(1,1),3) + d*uold(ind_cell(i),3))/(d1+d)
+              trgv  = trgv + (ur-ul)**2
+              ! now compute sound speed squared = cs^2 
+              cs2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
+#if NENER>0
+              ! Add non-thermal pressure to sound speed calculation
+              do irad = 0,nener-1
+                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+              end do
+#endif
+              ! prevent numerical crash due to negative temperature
+              cs2  = max(cs2,smallc**2)
+              if(sf_lam.gt.0) then ! Jeans length criterion
+                 ! Calculate "turbulent" Jeans length in cell units, lamjt 
+                 ! (see e.g. Chandrasekhar 51, Bonazzola et al 87, Federrath & Klessen 2012 eq 36)
+                 lamjt = (pi*trgv + sqrt(pi*pi*trgv*trgv + 36.0*pi*cs2*factG*d*dx_loc**2))/(6.0*factG*d*dx_loc**2)
+                 if (lamjt > sf_lam) ok(i) = .false. ! Jeans length resolved: gas is stable 
+              endif
+              if(ok(i)) then ! Jeans length not resolved --> form stars to lower density and stabilise gas
+                 ! corresponding virial parameter for homogeneous sphere <= 1.5 in turbulent dominated 
+                 ! limit and <= 0.5 in pressure dominated limit (in good agreement with observations,
+                 ! at least for massive (>= 10^5 M_sun) clouds see Kauffmann, Pillai, Goldsmith 2013, Fig.1)  
+                 alpha0 = 5d0/(pi*factG*d)*(trgv + cs2)/dx_loc**2
+                 ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
+                 ! e_cts is the unresolved (for us) proto-stellar feedback: i.e. the dense gas core-to-star efficiency
+                 e_cts = 0.5  ! would be 1.0 without feedback (Federrath & Klessen 2012)
+                 phi_t = 0.57 ; theta = 0.33 ! best fit values of the Padoan & Nordlund multi-scale sf model to GMC simulation data 
+                 sigs  = log(1.0+0.16*trgv/cs2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
+                 scrit = log(0.067/theta**2*alpha0*trgv/cs2) ! best fit from Padoan & Nordlund MS model again 
+                 sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
+                 alpha_fk(i)=alpha0
+              endif
+           endif
+        endif
+     end do
+     
+  else if(TRIM(star_maker)=='FK2')then
+     ! Enforce turbulence criterion + efficiency following Federrath & Klessen 2012
+     do i=1,ngrid
+        ! if cell is a leaf cell and high density
+        d = uold(ind_cell(i),1)
+        ok(i) = ok(i).and.(d>=d_gmc)
+        if (ok(i)) then 
+           ! We need to estimate the norm of the gradient of the velocity field in the cell (tensor of 2nd rank)
+           ! i.e. || A ||^2 = trace( A A^T) where A = grad vec(v) is the tensor. 
+           ! So construct values of velocity field on the 6 faces of the cell using simple linear interpolation 
+           ! from neighbouring cell values and differentiate. 
+           ! Get neighbor cells if they exist, otherwise use straight injection from local cell
+           ncell = 1 ! we just want the neighbors of that cell
+           call getnbor(ind_cell(i),ind_nbor,ncell,ilevel)
+           
+           darr(0) = d
+           do idir=1,6
+              darr(idir) = uold(ind_nbor(1,idir),1)
+           end do
+           
+           ! local density maxima
+           if(ok(i)) then
+              if(maxval(darr)>d) ok(i)=.false.
+           endif
+           
+           ! converging flow check
+           if(ok(i))then
+              uarr(0) = uold(ind_cell(i),2)
+              varr(0) = uold(ind_cell(i),3)
+              warr(0) = uold(ind_cell(i),4)
+              do idir=1,6
+                 uarr(idir) = uold(ind_nbor(1,idir),2) 
+                 varr(idir) = uold(ind_nbor(1,idir),3) 
+                 warr(idir) = uold(ind_nbor(1,idir),4) 
+              end do
+              divv  = (uarr(2)*darr(2)-uarr(1)*darr(1)) &
+                   & + (varr(4)*darr(4)-varr(3)*darr(3)) & 
+                   & + (warr(6)*darr(6)-warr(5)*darr(5))
+              if(divv>0) ok(i) = .false.  ! diverging flow
+           endif
+           
+           if(ok(i)) then
+              !average velocity
+              dtot  = sum(darr)
+              uavg  = sum(darr*uarr)/dtot
+              vavg  = sum(darr*varr)/dtot
+              wavg  = sum(darr*warr)/dtot
+              
+              ! subtract the mean velocity field
+              uarr(:) = uarr(:) - uavg
+              varr(:) = varr(:) - vavg
+              warr(:) = warr(:) - wavg
+              
+              ! subtract the symmetric divergence field                    
+              ! ex)  (---->,<--): only subtract (-->,<--): result (-->,0) 
+              ! ex)  (<----,-->): only subtract (<--,-->): result (<--,0)
+              px_div = min( abs(darr(1)*uarr(1)),abs(darr(2)*uarr(2)))
+              py_div = min( abs(darr(3)*varr(3)),abs(darr(4)*varr(4)))
+              pz_div = min( abs(darr(5)*warr(5)),abs(darr(6)*warr(6)))
+              
+              isConvergent = darr(2)*uarr(2) - darr(1)*uarr(1) < 0 
+              if (isConvergent) then
+                 uarr(1) = uarr(1) - px_div/darr(1)
+                 uarr(2) = uarr(2) + px_div/darr(2)
+              else ! comment out if you do not want to subtract outflows
+                 uarr(1) = uarr(1) + px_div/darr(1)
+                 uarr(2) = uarr(2) - px_div/darr(2)
+              endif
+              
+              isConvergent = darr(4)*varr(4) - darr(3)*varr(3) < 0
+              if (isConvergent) then
+                 varr(3) = varr(3) - py_div/darr(3)
+                 varr(4) = varr(4) + py_div/darr(4)
+              else ! comment out if you do not want to subtract outflows
+                 varr(3) = varr(3) + py_div/darr(3)
+                 varr(4) = varr(4) - py_div/darr(4)
+              endif
+              
+              isConvergent = darr(6)*warr(6) - darr(5)*warr(5) < 0
+              if (isConvergent) then 
+                 warr(5) = warr(5) - pz_div/darr(5)
+                 warr(6) = warr(6) + pz_div/darr(6)
+              else ! comment out if you do not want to subtract outflows
+                 warr(5) = warr(5) + pz_div/darr(5)
+                 warr(6) = warr(6) - pz_div/darr(6)
+              endif
+              
+              ! subtract the rotational velocity field (x-y) plane
+              ! ^y       <-        |4|        |-u|
+              ! |       |  |     |1| |2|   |-v|  |+v|
+              ! --->x    ->        |3|        |+u|
+              Jz  = - varr(1)*darr(1) + varr(2)*darr(2) &
+                   &   + uarr(3)*darr(3) - uarr(4)*darr(4)
+              Jz  = Jz / 4.0
+              
+              varr(1) = varr(1) + Jz/darr(1) 
+              varr(2) = varr(2) - Jz/darr(2) 
+              uarr(3) = uarr(3) - Jz/darr(3)
+              uarr(4) = uarr(4) + Jz/darr(4)
+              
+              ! subtract the rotational velocity field (y-z) plane
+              ! ^z       <-        |6|        |-v|  
+              ! |       |  |     |3| |4|   |-w|  |+w|
+              ! --->y    ->        |5|        |+v|
+              Jx  = - warr(3)*darr(3) + warr(4)*darr(4) &
+                   &   + varr(5)*darr(5) - varr(6)*darr(6)
+              Jx  = Jx / 4.0
+              
+              warr(3) = warr(3) + Jx/darr(3) 
+              warr(4) = warr(4) - Jx/darr(4) 
+              varr(5) = varr(5) - Jx/darr(5)
+              varr(6) = varr(6) + Jx/darr(6)
+              
+              ! subtract the rotational velocity field (x-z) plane
+              ! ^z       ->        |6|        |+u|  
+              ! |       |  |     |1| |2|   |+w|  |-w|
+              ! --->x    <-        |5|        |-u|
+              Jy  = + warr(1)*darr(1) - warr(2)*darr(2) &
+                   &   - uarr(5)*darr(5) + uarr(6)*darr(6)
+              Jy  = Jy / 4.0
+              
+              warr(1) = warr(1) - Jy/darr(1) 
+              warr(2) = warr(2) + Jy/darr(2) 
+              uarr(5) = uarr(5) + Jy/darr(5)
+              uarr(6) = uarr(6) - Jy/darr(6)
+              
+              ! From this point, uarr,uarr,warr is just the turbulent velocity
+              trgv  = 0.0
+              
+              !x-direc
+              ul    = (darr(2)*uarr(2) + d*uarr(0))/(darr(2)+d)
+              ur    = (darr(1)*uarr(1) + d*uarr(0))/(darr(1)+d)
+              trgv  = trgv + (ur-ul)**2
+              !y-direc
+              ul    = (darr(4)*varr(4) + d*varr(0))/(darr(4)+d)
+              ur    = (darr(3)*varr(3) + d*varr(0))/(darr(3)+d)
+              trgv  = trgv + (ur-ul)**2
+              !z-direc
+              ul    = (darr(6)*warr(6) + d*warr(0))/(darr(6)+d)
+              ur    = (darr(5)*warr(5) + d*warr(0))/(darr(5)+d)
+              trgv  = trgv + (ur-ul)**2
+              !z-direc; tangential component - y
+              ul    = (darr(6)*varr(6) + d*varr(0))/(darr(6)+d)
+              ur    = (darr(5)*varr(5) + d*varr(0))/(darr(5)+d)
+              trgv  = trgv + (ur-ul)**2
+              !y-direc; tangential component - z
+              ul    = (darr(4)*warr(4) + d*warr(0))/(darr(4)+d)
+              ur    = (darr(3)*warr(3) + d*warr(0))/(darr(3)+d)
+              trgv  = trgv + (ur-ul)**2
+              !z-direc; tangential component - x
+              ul    = (darr(6)*uarr(6) + d*uarr(0))/(darr(6)+d)
+              ur    = (darr(5)*uarr(5) + d*uarr(0))/(darr(5)+d)
+              trgv  = trgv + (ur-ul)**2
+              !x-direc; tangential component - z
+              ul    = (darr(2)*warr(2) + d*warr(0))/(darr(2)+d)
+              ur    = (darr(1)*warr(1) + d*warr(0))/(darr(1)+d)
+              trgv  = trgv + (ur-ul)**2
+              !y-direc; tangential component - x
+              ul    = (darr(4)*uarr(4) + d*uarr(0))/(darr(4)+d)
+              ur    = (darr(3)*uarr(3) + d*uarr(0))/(darr(3)+d)
+              trgv  = trgv + (ur-ul)**2
+              !x-direc; tangential component - y
+              ul    = (darr(2)*varr(2) + d*varr(0))/(darr(2)+d)
+              ur    = (darr(1)*varr(1) + d*varr(0))/(darr(1)+d)
+              trgv  = trgv + (ur-ul)**2
+              ! now compute sound speed squared = cs^2 
+              cs2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
+              ! prevent numerical crash due to negative temperature
+#if NENER>0
+              ! Add radiation pressure to sound speed calculation
+              do irad = 0,nener-1
+                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+              end do
+#endif
+              cs2  = max(cs2,smallc**2)
+              if(sf_lam.gt.0) then ! Jeans length criterion
+                 ! Calculate "turbulent" Jeans length in cell units, lamjt 
+                 ! (see e.g. Chandrasekhar 51, Bonazzola et al 87, Federrath & Klessen 2012 eq 36)
+                 !rho_local = d
+                 rho_local = rho(ind_cell(i)) ! be careful with dark matter particles
+                 lamjt = (pi*trgv + sqrt(pi*pi*trgv*trgv + 36.0*pi*cs2*factG*rho_local*dx_loc**2))/(6.0*factG*rho_local*dx_loc**2)
+                 if (lamjt > sf_lam) ok(i) = .false. ! Jeans length resolved: gas is stable 
+              endif
+              if(ok(i)) then ! Jeans length not resolved --> form stars to lower density and stabilise gas
+                 ! corresponding virial parameter for homogeneous sphere <= 1.5 in turbulent dominated 
+                 ! limit and <= 0.5 in pressure dominated limit (in good agreement with observations,
+                 ! at least for massive (>= 10^5 M_sun) clouds see Kauffmann, Pillai, Goldsmith 2013, Fig.1)  
+                 alpha0 = 5d0/(pi*factG*rho_local)*(trgv + cs2)/dx_loc**2
+                 alpha_fk(i) =  alpha0
+                 ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
+                 ! e_cts is the unresolved (for us) proto-stellar feedback: i.e. the dense gas core-to-star efficiency
+                 e_cts = 0.5  ! would be 1.0 without feedback (Federrath & Klessen 2012)
+                 phi_t = 0.57 ; theta = 0.33 ! best fit values of the Padoan & Nordlund multi-scale sf model to GMC simulation data 
+                 sigs  = log(1.0+0.16*trgv/cs2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
+                 scrit = log(0.067/theta**2*alpha0*trgv/cs2) ! best fit from Padoan & Nordlund MS model again 
+                 sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
+              endif
+              
+           endif
+        endif
+     end do
+     
+  else
+     if(myid.eq.1)then 
+        write(*,*) ' star_maker does not match any of the pre-defined functions'
+        write(*,*) star_maker 
+     endif
+     stop
+  endif ! star maker
+
+end subroutine get_sfeff_non_virial
+
 end subroutine star_formation
+
 #endif
 !################################################################
 !################################################################

@@ -22,10 +22,10 @@ subroutine newdt_fine(ilevel)
   ! This routine also computes the particle kinetic energy.
   !-----------------------------------------------------------
   integer::igrid,jgrid,ipart,jpart
-  integer::npart1,ip
+  integer::npart1,ip,i
   integer,dimension(1:nvector),save::ind_part
   real(kind=8)::dt_loc,dt_all,ekin_loc,ekin_all
-  real(dp)::tff,fourpi,threepi2
+  real(dp)::tff,fourpi,threepi2,aexp_next,dt_levelmin,dt_want
 #ifdef ATON
   real(dp)::aton_time_step,dt_aton
 #endif
@@ -126,6 +126,35 @@ subroutine newdt_fine(ilevel)
   end if
 
   if(hydro)call courant_fine(ilevel)
+ 
+  ! added by Taysun Kimm to output exactly when we want
+  if(ilevel.eq.levelmin)then
+     dt_levelmin = dtnew(ilevel)
+     if(cosmo)then
+        ! Find neighboring times
+        i=1 
+        do while(tau_frw(i)>t+dt_levelmin.and.i<n_frw)
+           i=i+1
+        end do
+        ! Interpolate expansion factor
+        aexp_next = aexp_frw(i  )*(t+dt_levelmin-tau_frw(i-1))/(tau_frw(i  )-tau_frw(i-1))+ &
+                  & aexp_frw(i-1)*(t+dt_levelmin-tau_frw(i  ))/(tau_frw(i-1)-tau_frw(i  ))  
+        if(aexp_next.gt.aout(iout))then
+           i=1 
+           do while(aexp_frw(i)>aout(iout).and.i<n_frw)
+              i=i+1
+           end do
+           ! Interpolate expansion factor
+           dt_want = tau_frw(i  )*(aout(iout)-aexp_frw(i-1))/(aexp_frw(i  )-aexp_frw(i-1))+ &
+                   & tau_frw(i-1)*(aout(iout)-aexp_frw(i  ))/(aexp_frw(i-1)-aexp_frw(i  ))  
+           dt_want = (dt_want - t)/nsubcycle(ilevel)
+           dtnew(ilevel)=min(dtnew(ilevel),max(0.1*dtnew(ilevel),dt_want))
+        endif
+     else
+        dt_want = (tout(iout)-t)/nsubcycle(ilevel)
+        dtnew(ilevel)=min(dtnew(ilevel),max(0.001*dtnew(ilevel),dt_want))
+     endif
+  endif
 
 111 format('   Entering newdt_fine for level ',I2)
 

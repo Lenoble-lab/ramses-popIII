@@ -28,7 +28,7 @@ MODULE spectrum_integrator_module
 CONTAINS
 
 !*************************************************************************
-FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
+FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func)
 
 ! Integrate spectral weighted function in energy interval [e0,e1]
 ! X      => Wavelengths [angstrom]
@@ -38,7 +38,6 @@ FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
 ! species=> ion species, used as an argument in fx
 ! func   => Function which is integrated (of X, Y, species)
 !-------------------------------------------------------------------------
-  !use amr_commons,only:myid
   use constants,only:c_cgs, eV2erg, hplanck
   real(kind=8):: integrateSpectrum, X(N), Y(N), e0, e1
   integer :: N, species
@@ -51,7 +50,6 @@ FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
   real(kind=8),dimension(:),allocatable:: xx, yy, f
   real(kind=8):: la0, la1
   integer :: i
-  logical,optional::doPrint
 !-------------------------------------------------------------------------
   integrateSpectrum=0.
   if(N .le. 2) RETURN
@@ -574,12 +572,15 @@ SUBROUTINE update_SED_group_props()
      if(levelp(i).le.0 .or. .NOT.is_star(typep(i)))                      &
         cycle ! not a star
      ! particle exists and is a star
-     mass = mp(i)
      call getAgeGyr(tp(i), age)                         !     age = [Gyrs]
-     ! second condition below is for kinetic SN feedback
-     if(age.gt.t_sne_Gyr .or. (eta_sn.gt.0.0 .and. f_w.gt.0.0)) then
-        ! Account for stellar mass loss - SED uses initial population mass
-        mass = mass / (1d0-eta_sn)
+     if(use_initial_mass) then
+        mass = mp0(i)
+     else
+        mass = mp(i)
+        if(age.gt.t_sne_Gyr .or. (eta_sn.gt.0.0 .and. f_w.gt.0.0)) then
+           ! Account for stellar mass loss - SED uses initial population mass
+           mass = mass / (1d0-eta_sn)
+        endif
      endif
      if(metal) then
         Z = max(zp(i), 10d-5)                           ! [m_metals/m_tot]
@@ -1297,10 +1298,14 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
      ! Possibilities:     Born i) before dt, ii) within dt, iii) after dt:
      dt_loc_Gyr = max(min(dt_Gyr, age), 0.)
      call getNPhotonsEmitted(age,dt_loc_Gyr,z,part_NpInp(j,1:nSEDgroups))
-     mass = mp(ind_part(j))
-     if(age.gt.t_sne_Gyr) then
-        ! Account for stellar mass loss - SED uses initial population mass
-        mass = mass / (1d0-eta_sn)
+     if(use_initial_mass) then
+        mass = mp0(ind_part(j))
+     else
+        mass = mp(ind_part(j))
+        if(age.gt.t_sne_Gyr) then
+           ! Account for stellar mass loss - SED uses initial population mass
+           mass = mass / (1d0-eta_sn)
+        endif
      endif
      part_NpInp(j,:) = part_NpInp(j,:)*mass*scale_inp !#photons
 
