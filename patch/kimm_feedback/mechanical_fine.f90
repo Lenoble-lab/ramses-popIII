@@ -54,7 +54,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
 #ifdef RT
   real(dp),allocatable,dimension(:)::L_star
   real(dp)::Z_star,age,L_star_ion
-  integer::iph,igroup
+  integer::igroup
   Z_star=z_ave
   allocate(L_star(1:nSEDgroups))
 #endif
@@ -280,7 +280,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
                  nsnII_tot = nsnII_tot + nsnII_star
  
                  if(ip==nvector)then
-                    call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,dteff,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
+                    call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
                     ip=0
                  endif 
               endif
@@ -292,7 +292,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
      end do ! End loop over grids
     
      if (ip>0) then
-        call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,dteff,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
+        call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
         ip=0
      endif
 
@@ -323,7 +323,7 @@ end subroutine mechanical_feedback_fine
 !################################################################
 !################################################################
 !################################################################
-subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphSN,mchSN)
+subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchSN)
   use amr_commons
   use pm_commons
   use hydro_commons
@@ -345,7 +345,7 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
   integer::i,j,nwco,nwco_here,idim,icell,igrid,ista,iend,ilevel2
   integer,dimension(1:nvector)::icellv
   integer::ind_cell,ncell,ii
-  real(dp)::d,u,v,w,e,z,eth,ekk,emag,Tk,d0,u0,v0,w0,dteff
+  real(dp)::d,u,v,w,e,z,eth,ekk,emag,Tk,d0,u0,v0,w0
   real(dp)::dx,dx_loc,scale,vol_loc,nH_cen,fleftSN
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp)::scale_msun,msun2g=2d33,scale_erg
@@ -872,9 +872,6 @@ subroutine mech_fine_mpi(ilevel)
   use mechanical_commons
   use pm_commons
   use hydro_commons
-#ifdef RT
-  use rt_parameters, ONLY:iIons,nIons
-#endif
   implicit none
   integer::ilevel
 #ifndef WITHOUTMPI
@@ -897,9 +894,6 @@ subroutine mech_fine_mpi(ilevel)
   integer::igrid,icell,ilevel2,ii
   real(dp),dimension(1:twotondim,1:ndim),save::xc
   logical,allocatable,dimension(:,:)::snowplough 
-#ifdef RT
-  real(dp),dimension(1:nIons),save::xion
-#endif
 #if NCHEM>0
   real(dp),dimension(1:nchem),save::chloadSN_i
   integer::ich

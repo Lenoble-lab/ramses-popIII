@@ -16,7 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH =
+PATCH = 
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
@@ -45,7 +45,7 @@ NPSCAL = 0
 USE_KIMM = 1
 KIMMPATCH = ../patch/kimm_feedback
 ifeq ($(USE_KIMM),1)
-  PATCH = $(KIMMPATCH)
+  PATCH := $(PATCH):$(KIMMPATCH)
 endif
 
 # Compute NVAR
@@ -137,7 +137,8 @@ endif
 LIBS = $(LIBMPI) $(LIBS_GRACKLE)
 #############################################################################
 # Sources directories are searched in this exact order
-VPATH = $(shell [ -z $(PATCH) ] || find $(PATCH) -type d):../$(SOLVER):../aton:
+VPATH = $(PATCH):../$(SOLVER):../aton:
+#VPATH = $(shell [ -z $(PATCH) ] || find $(PATCH) -type d):../$(SOLVER):../aton:
 ifeq ($(RT),1)
    VPATH += ../rt:
 endif
@@ -248,3 +249,4 @@ FORCE:
 clean:
 	rm -f *.o *.$(MOD) *.i
 #############################################################################
+print-%  : ; @echo $* = $($*)

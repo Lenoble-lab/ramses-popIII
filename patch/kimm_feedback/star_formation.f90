@@ -66,9 +66,9 @@ subroutine star_formation(ilevel)
   real(dp),dimension(0:twondim) ::darr,uarr,varr,warr
   real(dp)::px_div,py_div,pz_div,Jx,Jy,Jz,rho_local
   integer  ::idx3,idx3_new
-#ifdef RT
-  real(dp):: f_H2
-#endif
+!#ifdef RT
+!  real(dp):: f_H2
+!#endif
 #ifdef SOLVERmhd
   real(dp)::bx1,bx2,by1,by2,bz1,bz2
 #endif
@@ -266,15 +266,15 @@ subroutine star_formation(ilevel)
            end do
         endif
 
-#ifdef RT
-        ! Check H2 fraction
-        if(H2crit_SF>1d-10 .and. isH2)then
-           do i=1,ngrid
-              f_H2 = (1d0 - uold(ind_cell(i),iIons+ixHII-1) - uold(ind_cell(i),iIons+ixHI-1))
-              if(f_H2<H2crit_SF) ok(i)=.false.
-           end do
-        endif
-#endif
+!#ifdef RT
+!        ! Check H2 fraction
+!        if(H2crit_SF>1d-10 .and. isH2)then
+!           do i=1,ngrid
+!              f_H2 = (1d0 - uold(ind_cell(i),iIons+ixHII-1) - uold(ind_cell(i),iIons+ixHI-1))
+!              if(f_H2<H2crit_SF) ok(i)=.false.
+!           end do
+!        endif
+!#endif
 
         if (TRIM(star_maker)=='density') then
            do i=1,ngrid

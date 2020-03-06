@@ -268,13 +268,13 @@ SUBROUTINE read_rt_params(nml_ok)
                 , ixHI, ixHII, ixHeII, ixHeIII
   endif
 
-  call read_rt_groups(nml_ok)
+  call read_rt_groups()
   
 112 format (20(1pe12.3))
 END SUBROUTINE read_rt_params
 
 !*************************************************************************
-SUBROUTINE read_rt_groups(nml_ok)
+SUBROUTINE read_rt_groups()
 
 ! Read rt_groups namelist
 !-------------------------------------------------------------------------
@@ -283,7 +283,6 @@ SUBROUTINE read_rt_groups(nml_ok)
   use rt_cooling_module
   use SED_module
   implicit none
-  logical::nml_ok
   integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0
 !-------------------------------------------------------------------------
   namelist/rt_groups/group_csn, group_cse, group_egy, spec2group         &

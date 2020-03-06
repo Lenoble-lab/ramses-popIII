@@ -38,7 +38,7 @@ FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
 ! species=> ion species, used as an argument in fx
 ! func   => Function which is integrated (of X, Y, species)
 !-------------------------------------------------------------------------
-  use amr_commons,only:myid
+  !use amr_commons,only:myid
   use constants,only:c_cgs, eV2erg, hplanck
   real(kind=8):: integrateSpectrum, X(N), Y(N), e0, e1
   integer :: N, species

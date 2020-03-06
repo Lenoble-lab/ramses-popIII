@@ -261,7 +261,6 @@ SUBROUTINE output_rt_stats
   real*8 :: max_all, tot_loc, cells_loc
   real*8 :: tot_all, cells_all, loopCodes_tot
   real*8 :: loopCodes_loc(20), loopCodes_all(20)
-  integer :: i
   real(dp):: step_nPhot_all, step_nStar_all, step_mStar_all
   real(dp):: scale_l, scale_t, scale_d, scale_v, scale_nh, scale_T2
   real(dp),dimension(nIons)::ifrac_vweight_num_all,ifrac_mweight_num_all,ifrac_mweight_den_all
@@ -293,7 +292,7 @@ SUBROUTINE output_rt_stats
      call MPI_ALLREDUCE(loopCodes_loc,    loopCodes_all, 20, &
           MPI_DOUBLE_PRECISION,           MPI_MAX,       MPI_COMM_WORLD, info)
      cells_loc = cells_all ; tot_loc = tot_all
-     max_cool_loopcnt = max_all ; loopCodes_loc = loopCodes_all
+     max_cool_loopcnt = int(max_all,kind=8) ; loopCodes_loc = loopCodes_all
 #endif
      if(myid .eq. 1) then
         if(cells_loc .eq. 0) cells_loc=1.
@@ -407,10 +406,13 @@ SUBROUTINE ifrac
   use rt_parameters
   implicit none
 
-  integer::i,ivar,ilevel,icpu,igrid,iskip,itrace,ind,ncache,ncell_loc,ngrid,traceindex
+  integer::i,ivar,ilevel,icpu,igrid,iskip,ind,ncache,ncell_loc,ngrid
   integer,dimension(1:nvector),save::ind_grid,ind_cell
   real(dp)::scale_np,scale_fp
   real*8::rho,frac,vol
+#ifdef NTRACEGROUPS
+  integer::itrace,traceindex
+#endif
 
   !Get RT unit conversions
   call rt_units(scale_np, scale_fp)

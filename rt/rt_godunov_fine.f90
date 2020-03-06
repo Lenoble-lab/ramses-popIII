@@ -98,6 +98,7 @@ SUBROUTINE rt_set_uold(ilevel)
 
   ! We do have to update the tracers here
   ! Set rtuold to rtunew for myid cells
+#ifdef NTRACEGROUPS
   if (ntracegroups.gt.0) then
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
@@ -108,7 +109,7 @@ SUBROUTINE rt_set_uold(ilevel)
         end do
      end do
   endif
-
+#endif
   if(rt_smooth) return
 
   ! Set rtuold to rtunew for myid cells
@@ -488,7 +489,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                      traceup = uloc(i,i3+i0,j3+j0,k3+k0,hstart:hfin)  !Tracer fractions in the cell to the right
                      tracecell = rtunew(ind_cell(i),hstart:hfin)      !Tracer fractions in the 
 
-                     call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell,0,ilevel) !Calculate the updated tracer fractions
+                     call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell) !Calculate the updated tracer fractions
 
                      rtunew(ind_cell(i),hstart:hfin) = tracecell      !Set the host cell value to the new tracer fractions
                  end if
@@ -646,13 +647,14 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
   ! End if-clause for rt-subcycling
 END SUBROUTINE rt_godfine1
 
-SUBROUTINE update_tracers(Nphotcell,ndn,nup,fracdn,fracup,fraccell,signal,ilevel)
+#ifdef NTRACEGROUPS
+SUBROUTINE update_tracers(Nphotcell,ndn,nup,fracdn,fracup,fraccell)
   use amr_commons
   use rt_parameters
   implicit none
   real(dp)::Nphotcell,ndn,nup,npcellnewtot,Np_MIN
   real(dp),dimension(1:ntraceGroups)::fracdn,fracup,fraccell,npdn,npup,npcell,npcellnewgroup
-  integer::signal,i,ilevel
+  integer::i
 
   !Np_MIN=1.d-13 !Photon density floor (same as rt_cooling_module.f90)
   Np_MIN=0.0d0
@@ -707,3 +709,4 @@ SUBROUTINE update_tracers(Nphotcell,ndn,nup,fracdn,fracup,fraccell,signal,ilevel
   fraccell = fraccell/sum(fraccell)
 
 END SUBROUTINE update_tracers
+#endif

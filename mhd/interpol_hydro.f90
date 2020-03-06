@@ -755,14 +755,16 @@ subroutine interpol_hydro_cond(u1,ind1,u2,nn)
   ! interpol_type=2 linear interpolation with Monotonized Central slope
   ! interpol_type=3 linear interpolation without limiters
   !----------------------------------------------------------
-  integer::i,j,ivar,idim,ind,ix,iy,iz,neul=5,irad
-
+  integer::i,j,ivar,idim,ind,ix,iy,iz,neul=5
   real(dp),dimension(1:twotondim,1:3)::xc
   real(dp),dimension(1:nvector,0:twondim),save::a
   real(dp),dimension(1:nvector,1:ndim),save::w
   real(dp),dimension(1:nvector),save::ekin,emag,erad
   real(dp),dimension(1:nvector,0:twondim  ,1:6),save::B1
   real(dp),dimension(1:nvector,1:twotondim,1:6),save::B2
+#if NENER>0
+  integer::irad
+#endif
 
   ! Set position of cell centers relative to grid center
   do ind=1,twotondim

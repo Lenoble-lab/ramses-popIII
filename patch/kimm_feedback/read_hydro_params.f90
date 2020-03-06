@@ -16,9 +16,9 @@ subroutine read_hydro_params(nml_ok)
   logical :: dummy
 #ifdef SOLVERmhd
   real(dp)::em_bound
-#endif
 #if NENER>0 || NVAR>8+NENER
   integer::ivar
+#endif
 #endif
 
   !--------------------------------------------------

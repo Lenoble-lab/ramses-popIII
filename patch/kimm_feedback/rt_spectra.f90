@@ -28,7 +28,7 @@ MODULE spectrum_integrator_module
 CONTAINS
 
 !*************************************************************************
-FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
+FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func)
 
 ! Integrate spectral weighted function in energy interval [e0,e1]
 ! X      => Wavelengths [angstrom]
@@ -38,7 +38,6 @@ FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
 ! species=> ion species, used as an argument in fx
 ! func   => Function which is integrated (of X, Y, species)
 !-------------------------------------------------------------------------
-  use amr_commons,only:myid
   use constants,only:c_cgs, eV2erg, hplanck
   real(kind=8):: integrateSpectrum, X(N), Y(N), e0, e1
   integer :: N, species
@@ -51,7 +50,6 @@ FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
   real(kind=8),dimension(:),allocatable:: xx, yy, f
   real(kind=8):: la0, la1
   integer :: i
-  logical,optional::doPrint
 !-------------------------------------------------------------------------
   integrateSpectrum=0.
   if(N .le. 2) RETURN
