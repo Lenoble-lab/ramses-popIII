@@ -40,7 +40,6 @@ NCR = 1
 NENER = 0+$(NCR)
 # Number of passive scalars
 NPSCAL = 0
-
 # Compute NVAR
 NVAR = 2+$(NDIM)
 ifeq ($(SOLVER),mhd)
@@ -83,8 +82,7 @@ ifeq ($(COMPILER),GNU)
       F90 = gfortran
       FFLAGS += -DWITHOUTMPI
    endif
-   #F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none
-   F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g
+   F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none
    ifeq ($(DEBUG),1)
       F90 += -O0 -fbounds-check -Wuninitialized -Wall
       FFLAGS += -ffpe-trap=zero,underflow,overflow,invalid -finit-real=nan

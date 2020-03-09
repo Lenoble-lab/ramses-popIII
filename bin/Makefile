@@ -41,13 +41,6 @@ NENER = 0+$(NCR)
 # Number of passive scalars
 NPSCAL = 0
 
-# Taysun Kimm's patch for feedback and SF
-USE_KIMM = 0
-KIMMPATCH = ../patch/kimm_feedback
-ifeq ($(USE_KIMM),1)
-  PATCH := $(PATCH):$(KIMMPATCH)
-endif
-
 # Compute NVAR
 NVAR = 2+$(NDIM)
 ifeq ($(SOLVER),mhd)
@@ -91,7 +84,6 @@ ifeq ($(COMPILER),GNU)
       FFLAGS += -DWITHOUTMPI
    endif
    F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none
-   #F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g
    ifeq ($(DEBUG),1)
       F90 += -O0 -fbounds-check -Wuninitialized -Wall
       FFLAGS += -ffpe-trap=zero,underflow,overflow,invalid -finit-real=nan
@@ -137,8 +129,7 @@ endif
 LIBS = $(LIBMPI) $(LIBS_GRACKLE)
 #############################################################################
 # Sources directories are searched in this exact order
-VPATH = $(PATCH):../$(SOLVER):../aton:
-#VPATH = $(shell [ -z $(PATCH) ] || find $(PATCH) -type d):../$(SOLVER):../aton:
+VPATH = $(shell [ -z $(PATCH) ] || find $(PATCH) -type d):../$(SOLVER):../aton:
 ifeq ($(RT),1)
    VPATH += ../rt:
 endif
@@ -159,9 +150,6 @@ endif
 MODOBJ += poisson_commons.o hydro_parameters.o hydro_commons.o \
           cooling_module.o bisection.o sparse_mat.o clfind_commons.o \
           gadgetreadfile.o write_makefile.o write_patch.o write_gitinfo.o
-ifeq ($(USE_KIMM),1)
-   MODOBJ += mechanical_commons.o
-endif
 ifeq ($(RT),1)
    MODOBJ += rt_parameters.o rt_hydro_commons.o coolrates_module.o \
              rt_spectra.o rt_cooling_module.o rt_flux_module.o
@@ -177,10 +165,6 @@ PMOBJ = init_part.o output_part.o rho_fine.o synchro_fine.o move_fine.o \
         newdt_fine.o particle_tree.o add_list.o remove_list.o star_formation.o \
         sink_particle.o feedback.o clump_finder.o clump_merger.o \
         flag_formation_sites.o init_sink.o output_sink.o
-ifeq ($(USE_KIMM),1)
-   PMOBJ += mechanical_fine.o
-endif
-
 # Poisson solver objects
 POISSONOBJ = init_poisson.o phi_fine_cg.o interpol_phi.o force_fine.o \
              multigrid_coarse.o multigrid_fine_commons.o multigrid_fine_fine.o \

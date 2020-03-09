@@ -1377,7 +1377,7 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchS
   ! This routine is called by subroutine mechanical_feedback_fine 
   !-----------------------------------------------------------------------
   integer::i,j,nwco,nwco_here,idim,icell,igrid,ista,iend,ilevel2
-  integer::ind_cell,ncell,ii
+  integer::ind_cell,ii
   real(dp)::d,u,v,w,e,z,eth,ekk,emag,Tk,d0,u0,v0,w0
   real(dp)::dx,dx_loc,scale,vol_loc,nH_cen,fleftSN
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
@@ -1390,13 +1390,10 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchS
   real(dp)::d_nei,Z_nei,Z_neisol,dm_ejecta,vol_nei
   real(dp)::mload,vload,Zload=0d0,f_esn2
   real(dp)::num_sn,nH_nei,Zdepen=1d0,f_w_cell,f_w_crit
-  real(dp)::m_cen!,ekk_ej
-  real(dp)::ul,vl,wl,ur,vr,wr
+  real(dp)::m_cen
   real(dp)::pvar(1:nvarMHD)
-  real(dp)::vturb,vth,Mach,sig_s2
   ! For stars affecting across the boundary of a cpu
   integer, dimension(1:nSNnei),save::icpuSNnei
-  integer ,dimension(1:nvector,0:twondim):: ind_nbor
   logical,dimension(1:nvector,1:nSNnei),save ::snowplough
   real(dp),dimension(1:nvector)::rStrom ! in pc
   real(dp)::dx_loc_pc,psn_tr,chi_tr,psn_thor98,psn_geen15,fthor
