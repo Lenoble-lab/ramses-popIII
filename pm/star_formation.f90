@@ -39,7 +39,7 @@ subroutine star_formation(ilevel)
   integer ::igrid,ix,iy,iz,ind,i,n,iskip,nx_loc,idim
   integer ::ntot,ntot_all,nstar_corrected,ncell
   logical ::ok_free
-  real(dp)::d,x,y,z,u,v,w,e,tg,zg
+  real(dp)::d,x,y,z,u,v,w,e,tg,zg,zg_ox
   real(dp)::mstar,mstar1,dstar,tstar,nISM,nCOM,phi_t,phi_x,theta,sigs,scrit,b_turb,zeta
   real(dp)::T2,nH,T_poly,cs2,cs2_poly,trel,t_dyn,t_ff,tdec,uvar
   real(dp)::ul,ur,fl,fr,trgv,alpha0
@@ -67,6 +67,8 @@ subroutine star_formation(ilevel)
   character(LEN=5)::nchar,ncharcpu
   logical::file_exist
   integer  ::idx3,idx3_new
+  real(dp)::Zscale
+  real(dp)::sigma_d,chi,tau_c,sss,f_h2
 #ifdef SOLVERmhd
   real(dp)::bx1,bx2,by1,by2,bz1,bz2,A,B,C,emag,beta,fbeta
 #endif
@@ -317,12 +319,32 @@ subroutine star_formation(ilevel)
            if(ok(i))then
               ! Compute mean number of events
               d=uold(ind_cell(i),1)
+              
+              if(KMT09)then  !Agertz: calculate f_H2, which enters mcell below.
+                 Zscale=1
+                 if(metal) then
+                    Zscale=1.06d0*uold(ind_cell(i),imetal)/0.02d0
+                    if(is_oxygen) &
+                    Zscale=Zscale+2.09d0*uold(ind_cell(i),imetal+1)/0.02d0
+                 endif
+                 !Average, solar mix in gas (Asplund)
+                 sigma_d=1.0d-21*Zscale !Dust coss section per H nucleus
+                 chi=2.3*(1.+3.1*Zscale**0.365)/3.    !See Kuhlen for constants
+                 tau_c=d*dx_loc*scale_d*scale_l*sigma_d/2.3d-24
+                 sss=log(1.+0.6*chi+0.01*chi**2)/0.6/tau_c
+                 f_h2=1.-3.*sss/4./(1.+0.25*sss)
+                 f_h2=max(f_h2,fh2_min)  !floor
+                 if(d.ge.fh2_rho/scale_nH) then  !Enforce threshold where we assume 100% molecular
+                     f_h2=1.0
+                  endif
+              else
+                 f_h2=1.0 !accounts for self-shielded gas
+              endif
               mcell=d*vol_loc
               ! Free fall time of an homogeneous sphere
               tstar= .5427d0*sqrt(1.0d0/(factG*max(d,smallr)))
               ! Gas mass to be converted into stars
-              mgas=dtnew(ilevel)*(sfr_ff(i)/tstar)*mcell
-
+              mgas=dtnew(ilevel)*(sfr_ff(i)/tstar)*mcell*f_h2
 #ifdef POP3
               ! for PopIII star formation
               if(metal) zg = uold(ind_cell(i),imetal)
@@ -532,6 +554,7 @@ subroutine star_formation(ilevel)
            tg=uold(ind_cell_new(i),5)*(gamma-1)*scale_T2
            if(metal) then
               zg=uold(ind_cell_new(i),imetal)
+              if(is_oxygen) zg_ox=uold(ind_cell_new(i),imetal+1)  ! oxygen
 #ifdef NCHEM
               do iche=1,nchem
                  chem1(iche) = uold(ind_cell_new(i),ichem+iche-1)
@@ -551,9 +574,7 @@ subroutine star_formation(ilevel)
            ! Set star particle variables
            tp(ind_part(i)) = birth_epoch     ! Birth epoch
            mp(ind_part(i)) = n*mstar1        ! Mass
-           if(use_initial_mass) then
-              mp0(ind_part(i)) = mp(ind_part(i)) ! Initial Mass
-           endif
+           mp0(ind_part(i)) = mp(ind_part(i)) ! Initial Mass
            levelp(ind_part(i)) = ilevel      ! Level
            idp(ind_part(i))    = -index_star ! Star identity
            typep(ind_part(i))%family = FAM_STAR
@@ -566,6 +587,7 @@ subroutine star_formation(ilevel)
            vp(ind_part(i),3)   = w
            if (metal) then
               zp(ind_part(i)) = zg  ! Initial star metallicity
+              if(is_oxygen) zp_ox(ind_part(i))=zg_ox
 #ifdef NCHEM
               do iche=1,nchem
                  chp(ind_part(i),iche) = chem1(iche)  ! Initial chemical abudance

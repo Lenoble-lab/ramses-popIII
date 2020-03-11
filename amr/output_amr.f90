@@ -544,9 +544,7 @@ subroutine output_header(filename)
         if(metal) then
            write(ilun,'(a)',advance='no')'metal '
         endif
-        if(use_initial_mass) then
-           write(ilun,'(a)',advance='no')'imass '
-        endif
+        write(ilun,'(a)',advance='no')'imass '
      endif
      close(ilun)
 

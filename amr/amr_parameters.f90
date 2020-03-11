@@ -354,14 +354,14 @@ module amr_parameters
   ! Allow increasing refinement for constant physical resolution
   logical::constant_physical_resolution=.true.
   
+  character(len=10)::feedback_model='thermal' ! 'mechanical', 'agertz', 'mom2', 'kinetic'
+
   ! Taysun Kimm's Mechanical feedback stuff:
   ! Efficiency of stellar feedback energy used to heat up/blow out the gas:
   real(dp)::E_SNII=1d51        ! different from ESN used in feedback.f90 
   ! Realistic time delay for individual star particle. t_delay is oldest age to consider if set:
   logical ::sn2_real_delay=.false.
-  logical ::use_initial_mass=.false. ! read/write initial mass of particles
   ! Activate mechanical feedback
-  logical ::mechanical_feedback=.false.
   logical ::mechanical_geen=.false.  ! Geen boost
   logical ::log_mfb=.false.
   logical ::log_mfb_mega=.false.
@@ -386,9 +386,33 @@ module amr_parameters
   integer ::nlevelmax_current=0
 
 #ifdef SOLVERmhd
-   integer,parameter::nvarMHD=NVAR+3
+  integer,parameter::nvarMHD=NVAR+3
 #else
-   integer,parameter::nvarMHD=NVAR
+  integer,parameter::nvarMHD=NVAR
 #endif
+  
+  ! ----------- Oscar additions --------------
+  real(dp)::fh2_min=0.0       ! Minimum fraction o H_2 or SF
+  real(dp)::fh2_rho=1.0d5          !Threshold where we assume we have reached 100% molecular gas (regardless of metals)
+  real(dp)::vmaxFB = 1.0d3  !maximum feedback velocity
+  real(dp)::eta_rap =1.0D0     ! Radiation fudge factor for Oscar's model
+  real(dp)::tau_IR=-1          ! infrared optical depth
+  logical ::metalscaling=.true. !scale Prad and winds with metallicity
+  real(dp)::Nrcool=3.0   !Number of resolved cooling radii for thermal SNe
+  real(dp)::mstar_dt=1.0     ! sampling mass
+  real(dp)::maxadvfb=1.0d10  ! maximum velocity allowed in km/s
+  logical ::KMT09=.false.  !KMT09 f_h2 star formation
+  logical ::momST=.false.    !S-T momentum (Blondin et al. 1998)
+  logical ::ysc_stats=.false.
+  logical ::supernovae=.true.
+  logical ::winds=.true.
+  logical ::energy=.true.
+  logical ::momentum=.true.
+  logical ::radpressure=.false.  !Radiation pressure on dust from young stars
+  logical ::efb_advection=.true.
+  logical ::pnonthermal=.false.
+  logical ::fbsafety=.false.
+  logical ::is_oxygen=.false.
+   
 
 end module amr_parameters

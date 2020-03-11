@@ -197,8 +197,8 @@ recursive subroutine amr_step(ilevel,icount)
      ! Kinetic feedback from giant molecular clouds
      !----------------------------------------------------
                                call timer('feedback','start')
-     if(hydro.and.star.and.eta_sn>0.and.f_w>0)call kinetic_feedback
-
+     if(hydro.and.star.and.eta_sn>0.and.f_w>0 .and. trim(feedback_model).eq.'kinetic') &
+          call kinetic_feedback
   endif
 
   !--------------------
@@ -225,7 +225,7 @@ recursive subroutine amr_step(ilevel,icount)
 
   if(poisson)then ! necessary because we want make_virtual_fine_dp in line 275 
      ! Mechanical feedback from stars 
-     if(hydro.and.star.and.mechanical_feedback) then
+     if(hydro.and.star.and.trim(feedback_model).eq.'mechanical') then
                                call timer('feedback','start')
         call mechanical_feedback_fine(ilevel,icount)
      endif
@@ -350,9 +350,12 @@ recursive subroutine amr_step(ilevel,icount)
 
   ! Thermal feedback from stars
 #if NDIM==3
-  if(hydro.and.star.and.eta_sn>0.and..not.mechanical_feedback) then
+  if(hydro.and.star.and.eta_sn>0.and. &
+       (trim(feedback_model).eq.'thermal' .or. &
+        trim(feedback_model).eq.'agertz'   .or. &
+        trim(feedback_model).eq.'kinetic')) then
                                call timer('feedback','start')
-    call thermal_feedback(ilevel)
+               call thermal_feedback(ilevel)
   endif
 #endif
 

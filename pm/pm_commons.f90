@@ -52,6 +52,7 @@ module pm_commons
 #endif
   real(dp),allocatable,dimension(:)    ::tp       ! Birth epoch
   real(dp),allocatable,dimension(:)    ::zp       ! Birth metallicity
+  real(dp),allocatable,dimension(:)    ::zp_ox    ! Birth oxygen metallicity (O Agertz)
   integer ,allocatable,dimension(:)    ::nextp    ! Next particle in list
   integer ,allocatable,dimension(:)    ::prevp    ! Previous particle in list
   integer ,allocatable,dimension(:)    ::levelp   ! Current level of particle
@@ -319,7 +320,7 @@ subroutine init_mechanical
    ! Warning messages
    !------------------------------------------------
    ok=.false.
-   if(.not.metal.and.mechanical_feedback)then
+   if(.not.metal .and. trim(feedback_model).eq.'mechanical')then
       print *, '>>> mechanical Err: Please turn on metal'
       ok=.true.
    endif
@@ -459,7 +460,7 @@ subroutine init_mechanical
   if (snIa) call init_snIa_yield
 
   ! This is not to double count SN feedback
-  if (mechanical_feedback) f_w = -1
+  if (trim(feedback_model).eq.'mechanical') f_w = -1
 
   ! Binary stellar evolution
   if (mechanical_bpass) call init_SNII_bpass_v2_300

@@ -573,15 +573,7 @@ SUBROUTINE update_SED_group_props()
         cycle ! not a star
      ! particle exists and is a star
      call getAgeGyr(tp(i), age)                         !     age = [Gyrs]
-     if(use_initial_mass) then
-        mass = mp0(i)
-     else
-        mass = mp(i)
-        if(age.gt.t_sne_Gyr .or. (eta_sn.gt.0.0 .and. f_w.gt.0.0)) then
-           ! Account for stellar mass loss - SED uses initial population mass
-           mass = mass / (1d0-eta_sn)
-        endif
-     endif
+     mass = mp0(i)
      if(metal) then
         Z = max(zp(i), 10d-5)                           ! [m_metals/m_tot]
      else
@@ -1298,15 +1290,7 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
      ! Possibilities:     Born i) before dt, ii) within dt, iii) after dt:
      dt_loc_Gyr = max(min(dt_Gyr, age), 0.)
      call getNPhotonsEmitted(age,dt_loc_Gyr,z,part_NpInp(j,1:nSEDgroups))
-     if(use_initial_mass) then
-        mass = mp0(ind_part(j))
-     else
-        mass = mp(ind_part(j))
-        if(age.gt.t_sne_Gyr) then
-           ! Account for stellar mass loss - SED uses initial population mass
-           mass = mass / (1d0-eta_sn)
-        endif
-     endif
+     mass = mp0(ind_part(j))
      part_NpInp(j,:) = part_NpInp(j,:)*mass*scale_inp !#photons
 
      if(showSEDstats .and. nSEDgroups .gt. 0) then

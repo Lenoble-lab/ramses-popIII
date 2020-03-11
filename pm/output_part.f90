@@ -175,18 +175,27 @@ subroutine backup_part(filename, filename_desc)
            end if
         end do
         call generic_dump("metallicity", ivar, xdp, unit_out, dump_info, unit_info)
-     end if
-     if(use_initial_mass)then
-        ! Write initial mass
-        ipart = 0
-        do i = 1, npartmax
-           if (levelp(i) > 0) then
-              ipart = ipart+1
-              xdp(ipart) = mp0(i)
-           end if
-        end do
-        call generic_dump("imass", ivar, xdp, unit_out, dump_info, unit_info)
-     endif
+        if(is_oxygen) then
+           ! write second metals variable
+           ipart=0
+           do i=1,npartmax
+              if(levelp(i)>0)then
+                 ipart=ipart+1
+                 xdp(ipart)=zp_ox(i)
+              end if
+           end do
+           call generic_dump("metallicityII", ivar, xdp, unit_out, dump_info, unit_info)
+        endif
+     end if ! if metal
+     ! Write initial mass
+     ipart = 0
+     do i = 1, npartmax
+        if (levelp(i) > 0) then
+           ipart = ipart+1
+           xdp(ipart) = mp0(i)
+        end if
+     end do
+     call generic_dump("imass", ivar, xdp, unit_out, dump_info, unit_info)
      deallocate(xdp)
 #ifdef NTRACEGROUPS
      allocate(ll(1:npart))

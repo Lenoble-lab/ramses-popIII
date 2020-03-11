@@ -16,7 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = mhd
 # Patch
-PATCH =
+PATCH = ../patch/hydro/merger
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
@@ -40,15 +40,16 @@ NCR = 0
 NENER = 0+$(NCR)
 # Number of passive scalars
 NPSCAL = 0
+
 # Compute NVAR
 NVAR = 2+$(NDIM)
 ifeq ($(SOLVER),mhd)
    NVAR = 8
 endif
+NVAR := $(NVAR)+$(NENER)+$(NMETALS)+$(NPSCAL)
 ifeq ($(RT),1)
-   NVAR := $(NVAR)+$(NIONS)+$(NMETALS)
+   NVAR := $(NVAR)+$(NIONS)
 endif
-NVAR := $(NVAR)+$(NENER)+$(NPSCAL)
 
 # Set to one to use 'include "mpif.h"' instead of more recent "use mpi"
 OLD_MPI_SUPPORT = 0

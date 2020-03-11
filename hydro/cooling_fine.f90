@@ -168,13 +168,20 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
 
      ! Compute rho
      do i=1,nleaf
+        uold(ind_leaf(i),1) = max(uold(ind_leaf(i),1),smallr) !Oscar, precaution
         nH(i)=MAX(uold(ind_leaf(i),1),smallr)
      end do
 
      ! Compute metallicity in solar units
      if(metal)then
         do i=1,nleaf
+           uold(ind_leaf(i),imetal)=max(uold(ind_leaf(i),imetal),0.0)  !avoid negative Z
            Zsolar(i)=uold(ind_leaf(i),imetal)/nH(i)/0.02d0
+           if(is_oxygen) then
+              uold(ind_leaf(i),imetal+1)=max(uold(ind_leaf(i),imetal+1),0.0)
+              !Asplund solar mix
+              Zsolar(i)=Zsolar(i)+2.09d0*uold(ind_leaf(i),imetal+1)/nH(i)/0.02d0 
+           endif
         end do
      else
         do i=1,nleaf

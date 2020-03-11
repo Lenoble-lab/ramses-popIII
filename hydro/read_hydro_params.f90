@@ -91,9 +91,15 @@ subroutine read_hydro_params(nml_ok)
   namelist/feedback_params/eta_sn,eta_ssn,yield,rbubble,f_ek,ndebris &
        & ,f_w,mass_gmc,kappa_IR,delayed_cooling,momentum_feedback    &
        & ,ir_feedback,ir_eff,t_diss,t_sne,mass_star_max,mass_sne_min &
-       & ,mechanical_feedback, sn2_real_delay, M_SNII                 &
-       & ,log_mfb, log_mfb_mega, use_initial_mass, mechanical_geen   &
-       & ,star_imf, A_SN, expN_SN, E_SNII
+       & ,feedback_model                                             &
+       ! Kimm stuff
+       & ,sn2_real_delay, M_SNII, log_mfb, log_mfb_mega              &
+       & ,mechanical_geen, star_imf, A_SN, expN_SN, E_SNII           &
+       ! Agertz stuff
+       & ,eta_rap,tau_IR,KMT09,vmaxFB,ysc_stats                      &
+       & ,momST,fh2_min,fh2_rho,Nrcool,fbsafety,pnonthermal,maxadvfb &
+       & ,radpressure,metalscaling,supernovae,winds,momentum,energy  &
+       & ,is_oxygen
 
   ! Cooling / basic chemistry parameters
   namelist/cooling_params/cooling,metal,isothermal,haardt_madau,J21 &
@@ -311,12 +317,19 @@ subroutine read_hydro_params(nml_ok)
   end if
 
   !--------------------------------------------------
-  ! Check initial mass [TK]
+  ! Check for feedback and SF consistency
   !--------------------------------------------------
-  if(sn2_real_delay)        use_initial_mass=.true. ! for continuous SN2
   if(sn2_real_delay)        t_sne=50.               ! SNe explode up to 50 Myr. 
-  if(mechanical_feedback)   f_w=-1                  ! prevent thermal or kinetic feedback 
   !Note: t_sne<<50 would reduce the SN rate per particle if sn2_real_delay=.true. 
+  if(TRIM(feedback_model).eq.'mechanical')   f_w=-1 ! prevent thermal or kinetic feedback
+  if(is_oxygen) write(*,*) 'is_oxygen=.true., so tracking oxygen abundance'
+  if(TRIM(feedback_model).ne.'agertz' .and. is_oxygen .and. myid==1) &
+       write(*,*) 'is_oxygen injection only works with agertz feedback'
+  if(TRIM(star_maker).ne.'agertz' .and. is_oxygen .and. myid==1) &
+       write(*,*) 'is_oxygen  trackingonly works with agertz SF'
+  if(KMT09 .and. .not. metal) then
+     write(*,*) 'Careful: KMT09 only works if metal=.true.'
+  endif
 
   !--------------------------------------------------
   ! IMF-dependent M_SNII and mass loss [TK]
@@ -524,6 +537,7 @@ subroutine read_hydro_params(nml_ok)
   imetal=inener+nener
   idelay=imetal
   if(metal)idelay=imetal+1
+  if(metal .and. is_oxygen) idelay=imetal+2 ! Second metal variable for oxygen
   ivirial1=idelay
   ivirial2=idelay
   if(delayed_cooling)then

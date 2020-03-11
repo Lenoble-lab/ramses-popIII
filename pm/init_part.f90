@@ -83,16 +83,18 @@
      tp=0
      if(metal)then
         allocate(zp(npartmax))
-        zp=0
+        zp=0.0
+        if(is_oxygen) then
+           allocate(zp_ox(npartmax))
+           zp_ox=0.0
+        end if
      end if
 #ifdef NTRACEGROUPS
      allocate(ptracegroup(npartmax))
      ptracegroup=0
 #endif
-     if(use_initial_mass)then
-        allocate(mp0(npartmax))
-        mp0=0.0
-     endif
+     allocate(mp0(npartmax))
+     mp0=0.0
   end if
 
   !--------------------
@@ -194,11 +196,13 @@
            ! Read metallicity
            read(ilun)xdp
            zp(1:npart2)=xdp
+           if(is_oxygen) then
+              read(ilun)xdp
+              zp_ox(1:npart2)=xdp
+           endif
         end if
-        if(use_initial_mass)then
-           read(ilun)xdp
-           mp0(1:npart2)=xdp
-        endif
+        read(ilun)xdp
+        mp0(1:npart2)=xdp
         deallocate(xdp)
 #ifdef NTRACEGROUPS
         !Read particle trace group
@@ -875,6 +879,7 @@ contains
           tp(ipart)=0d0
           if(metal)then
              zp(ipart)=0d0
+             if(is_oxygen) zp_ox(ipart)=0d0
           end if
 #ifdef NTRACEGROUPS
           ptracegroup(ipart)=0
@@ -979,7 +984,7 @@ contains
                 ! Get back the particle type from the communicated
                 ! shortened integer
                 typep(ipart) = int2part(pp(i))
-                if(use_initial_mass) mp0(ipart) = mm(i)
+                mp0(ipart) = mm(i)
 #ifndef WITHOUTMPI
              endif
 #endif

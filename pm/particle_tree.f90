@@ -670,12 +670,12 @@ subroutine virtual_tree_fine(ilevel)
   ! Calculate how many particle properties are being transferred
   particle_data_width = twondim+1
   if(star.or.sink) then
+     particle_data_width=particle_data_width+1 ! tp
      if(metal) then
-        particle_data_width=twondim+3
-     else
-        particle_data_width=twondim+2
+        particle_data_width=particle_data_width+1  !zp
+        if(is_oxygen) particle_data_width=particle_data_width+1 !zp_ox
      endif
-     if(use_initial_mass) particle_data_width = particle_data_width + 1
+     particle_data_width = particle_data_width + 1 ! Initial mass
 #ifdef NTRACEGROUPS
      particle_data_width = particle_data_width + 1
 #endif
@@ -898,13 +898,17 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
            reception(icpu,ilevel)%up(ind_com(i),current_property)=zp(ind_part(i))
         end do
         current_property = current_property+1
+        if(is_oxygen) then
+           do i=1,np
+              reception(icpu,ilevel)%up(ind_com(i),current_property)=zp_ox(ind_part(i))
+           end do
+           current_property = current_property+1
+        endif
      end if
-     if(use_initial_mass)then
-        do i=1,np
-           reception(icpu,ilevel)%up(ind_com(i),current_property)=mp0(ind_part(i))
-        end do
-        current_property = current_property+1
-     end if
+     do i=1,np
+        reception(icpu,ilevel)%up(ind_com(i),current_property)=mp0(ind_part(i))
+     end do
+     current_property = current_property+1
 #ifdef NTRACEGROUPS
      do i=1,np
         reception(icpu,ilevel)%up(ind_com(i),current_property)=ptracegroup(ind_part(i))
@@ -986,13 +990,17 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
            zp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
         end do
         current_property = current_property+1
+        if(is_oxygen) then
+           do i=1,np
+              zp_ox(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+           end do
+           current_property = current_property+1
+        endif
      end if
-     if(use_initial_mass)then
-        do i=1,np
-           mp0(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
-        end do
-        current_property = current_property+1
-     end if
+     do i=1,np
+        mp0(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
+     end do
+     current_property = current_property+1
 #ifdef NTRACEGROUPS
      do i=1,np
         ptracegroup(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
