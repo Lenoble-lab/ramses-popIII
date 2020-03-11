@@ -16,7 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = mhd
 # Patch
-PATCH = ../patch/hydro/merger:../patch/mom2
+PATCH = ../patch/hydro/merger
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
