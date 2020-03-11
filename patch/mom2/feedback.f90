@@ -1166,3 +1166,10 @@ end subroutine Sedov_blast
 !###########################################################
 !###########################################################
 !###########################################################
+
+subroutine mechanical_feedback_fine(ilevel,icount)
+  implicit none
+  integer::icount,ilevel
+  !------------------------------------------------------------------------
+  ! This routine does nothing. Just included here so that the patch compiles.
+end subroutine mechanical_feedback_fine

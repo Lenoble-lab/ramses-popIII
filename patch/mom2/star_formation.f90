@@ -44,7 +44,6 @@ subroutine star_formation(ilevel)
   real(dp)::birth_epoch,factG,M2
   real(kind=8)::mlost,mtot,mlost_all,mtot_all
   real(kind=8)::PoissMean
-  real(dp),parameter::pi=0.5*twopi
   real(dp),dimension(1:3)::skip_loc
   real(dp)::dx,dx_loc,scale,vol_loc,dx_min,vol_min
   real(dp),dimension(1:nvector)::sfr_ff
@@ -521,6 +520,7 @@ subroutine star_formation(ilevel)
            ! Set star particle variables
            tp(ind_part(i))=birth_epoch  ! Birth epoch
            mp(ind_part(i))=n*mstar      ! Mass
+           mp0(ind_part(i))=n*mstar     ! Initial mass
            levelp(ind_part(i))=ilevel   ! Level
            idp(ind_part(i))=index_star  ! Star identity
            typep(ind_part(i))%family=FAM_STAR
