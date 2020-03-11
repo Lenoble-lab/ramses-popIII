@@ -841,6 +841,7 @@ contains
        vp(ipart,2)=0d0
        vp(ipart,3)=0d0
        mp(ipart)=0d0
+       mp0(ipart) = 0d0
        idp(ipart)=0
     end do
 
@@ -1104,6 +1105,8 @@ subroutine load_gadget
               ! Get the particle type
               typep(ipart)%family = FAM_DM
               typep(ipart)%tag    = 0
+
+              mp0(ipart) = mp(ipart)
 #ifndef WITHOUTMPI
            endif
 #endif
