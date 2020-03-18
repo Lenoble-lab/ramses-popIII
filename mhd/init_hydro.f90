@@ -104,7 +104,7 @@ subroutine init_hydro
         if(myid==1) write(*,*)'..so only reading first ',nvar2, &
                   'variables and setting the rest to zero'
      end if
-     if((neq_chem.or.rt).and.nvar2.gt.nvar)then ! Not OK to drop variables
+     if((neq_chem.or.rt).and.nvar2.gt.nvar+3)then ! Not OK to drop variables
         if(myid==1) write(*,*)'File hydro.tmp is not compatible'
         if(myid==1) write(*,*)'Found   =',nvar2
         if(myid==1) write(*,*)'Expected=',nvar

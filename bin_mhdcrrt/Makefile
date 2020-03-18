@@ -16,7 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = mhd
 # Patch
-PATCH = ../patch/hydro/merger
+PATCH =
 # Use RT? 1=Yes, 0=No
 RT = 1
 # Use MPI? 1=Yes, 0=No
@@ -27,7 +27,7 @@ EXEC = ramses
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE = 0
 # Number of metal species
-NMETALS = 0
+NMETALS = 1
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
