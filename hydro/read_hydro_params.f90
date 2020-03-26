@@ -95,6 +95,7 @@ subroutine read_hydro_params(nml_ok)
        ! Kimm stuff
        & ,sn2_real_delay, M_SNII, log_mfb, log_mfb_mega              &
        & ,mechanical_geen, star_imf, A_SN, expN_SN, E_SNII           &
+       & ,pop3, pop3_mass, Zcrit_pop3                                &
        ! Agertz stuff
        & ,eta_rap,tau_IR,KMT09,vmaxFB,ysc_stats                      &
        & ,momST,fh2_min,fh2_rho,Nrcool,fbsafety,pnonthermal,maxadvfb &
