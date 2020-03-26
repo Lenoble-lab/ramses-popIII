@@ -392,7 +392,7 @@ module amr_parameters
 #endif
   
   ! ----------- Oscar additions --------------
-  real(dp)::fh2_min=0.0       ! Minimum fraction o H_2 or SF
+  real(dp)::fh2_min=0.0       ! Minimum fraction of H_2 for SF
   real(dp)::fh2_rho=1.0d5          !Threshold where we assume we have reached 100% molecular gas (regardless of metals)
   real(dp)::vmaxFB = 1.0d3  !maximum feedback velocity
   real(dp)::eta_rap =1.0D0     ! Radiation fudge factor for Oscar's model
