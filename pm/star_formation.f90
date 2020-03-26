@@ -86,6 +86,7 @@ subroutine star_formation(ilevel)
   ! for PopIII stars
   real(dp) :: r3pc
   logical  :: pop3_ok
+  integer  :: kk
   real(dp),dimension(1:1000),save              :: mass_pop3
   integer ,dimension(1:1000),save              :: idx3icell
 #endif
@@ -1464,3 +1465,44 @@ function erfc_pre_f08(x)
   return
 
 end function erfc_pre_f08
+!##############################################################
+!##############################################################
+!##############################################################
+subroutine pop3_analytic (m,proba)
+   implicit none
+   real(kind=8)::m,mcha,proba
+   mcha = 100d0
+   proba = m**(-1.3)*exp(-(mcha/m)**(1.6))
+end subroutine pop3_analytic
+!##############################################################
+!##############################################################
+!##############################################################
+subroutine pop3_mass_random (mass)
+   use amr_commons, ONLY:dp
+   implicit none
+   real(kind=dp)::mass
+   real(kind=8)::fx_cap,m,logmin,logmax,fx,y
+   logical::not_found
+   integer,save::iseed=-399778
+   real(kind=8),external::ran1
+   m = 100. ! charateristic mass
+   call pop3_analytic(m, fx_cap)
+   fx_cap = fx_cap * 2
+
+   logmin = 1.0
+   logmax = 3.0
+
+   not_found=.true.
+   do while(not_found)
+      m = ran1(iseed)
+      m = m*(logmax-logmin)+logmin
+      m = 10d0**m
+      call pop3_analytic(m, fx)
+      y = fx_cap*ran1(iseed)
+      if (y.le.fx) not_found=.false.
+   end do
+   mass = m
+end subroutine pop3_mass_random
+!##############################################################
+!##############################################################
+!##############################################################

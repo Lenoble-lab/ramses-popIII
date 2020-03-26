@@ -384,6 +384,11 @@ module amr_parameters
   integer ::nsn2mass=-1
   ! nlevelmax that is actually used
   integer ::nlevelmax_current=0
+  ! POPIII stars ?
+  logical  :: pop3=.false.
+  real(dp) :: pop3_mass = -1.
+  real(dp) :: Zcrit_pop3 = 1e-4
+
 
 #ifdef SOLVERmhd
   integer,parameter::nvarMHD=NVAR+3
