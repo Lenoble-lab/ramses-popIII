@@ -48,7 +48,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
 #endif
   real(dp)::mejecta,Zejecta,mfrac_snII,M_SN_var,snII_freq
   real(dp),parameter::msun2g=2d33
-  real(dp),parameter::myr2s=3.1536000d+13
+  real(dp),parameter::myr2s=3.15576000d+13
   real(dp)::ttsta
   logical::ok,done_star
 #ifdef RT
