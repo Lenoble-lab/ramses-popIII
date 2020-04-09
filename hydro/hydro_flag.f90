@@ -227,6 +227,10 @@ subroutine jeans_length_refine(ind_cell,ok,ncell,ilevel)
      indi = ind_cell(i)
      ! the thermal energy
      dens = max(uold(indi,1),smallr)
+     ! prevent Jeans refinement everywhere in cosmo sims
+     if (cosmo.and.dens.le.(del_star * omega_b / omega_m)) then
+        cycle
+     endif 
      etherm = uold(indi,ndim+2)
      etherm = etherm - 0.5d0*uold(indi,2)**2/dens
 #if NDIM > 1 || SOLVERmhd
@@ -260,10 +264,7 @@ subroutine jeans_length_refine(ind_cell,ok,ncell,ilevel)
      lamb_jeans = sqrt( tempe * pi / dens / factG )
      ! the Jeans length must be smaller
      ! than n_jeans times the size of the pixel
-     ! ...but prevent Jeans refinement everywhere in cosmo sims
-     if(cosmo .and. dens .gt. (del_star * omega_b / omega_m)) then
-        ok(i) = ok(i) .or. ( n_jeans*tail_pix >= lamb_jeans )
-     endif
+     ok(i) = ok(i) .or. ( n_jeans*tail_pix >= lamb_jeans )
   end do
 
 end subroutine jeans_length_refine
