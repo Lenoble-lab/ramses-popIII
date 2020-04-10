@@ -40,7 +40,7 @@ subroutine star_formation(ilevel)
   integer ::ntot,ntot_all,nstar_corrected,ncell
   logical ::ok_free
   real(dp)::d,x,y,z,u,v,w,e,tg,zg,zg_ox
-  real(dp)::mstar,mstar1,dstar,tstar,nISM,nCOM,phi_t,phi_x,theta,sigs,scrit,b_turb,zeta
+  real(dp)::mstar,mstar1,dstar,tstar,nISM,nCOM=0.0d0,phi_t,phi_x,theta,sigs,scrit,b_turb,zeta
   real(dp)::T2,nH,T_poly,cs2,cs2_poly,trel,t_dyn,t_ff,tdec,uvar
   real(dp)::ul,ur,fl,fr,trgv,alpha0
   real(dp)::d_gmc,mstar_nsn,scale_msun
