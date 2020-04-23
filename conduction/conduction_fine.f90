@@ -401,9 +401,9 @@ subroutine condfine1(ind_grid,ncache,ilevel,compute,itemp)
   ! Compute energy flux due to thermal conduction
   !-----------------------------------------------
   if(semi_implicit)then
-     call cond_split_semi(uloc,flux,dx,dx,dx,dt_imp,ncache,compute,facdx,itemp)
+     call cond_split_semi(uloc,flux,dx,dt_imp,ncache,compute,facdx)
   else
-     call cond_split(uloc,flux,dx,dx,dx,dt_imp,ncache,compute,facdx,itemp)
+     call cond_split(uloc,flux,dx,dt_imp,ncache,compute,facdx,itemp)
   endif
 #ifndef WITHOUTMPI
   tc3=MPI_WTIME()
