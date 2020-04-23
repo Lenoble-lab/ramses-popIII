@@ -10,7 +10,7 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   integer::i,idim,ifixed,nboundary_true=0
   integer ,dimension(1:MAXBOUND)::bound_type
-  real(dp)::ek_bound
+  real(dp)::ek_bound, vol_min
   logical :: dummy
 #ifdef SOLVERmhd
   real(dp)::em_bound
@@ -330,6 +330,30 @@ subroutine read_hydro_params(nml_ok)
        write(*,*) 'is_oxygen  trackingonly works with agertz SF'
   if(KMT09 .and. .not. metal) then
      write(*,*) 'Careful: KMT09 only works if metal=.true.'
+  endif
+
+  !--------------------------------------------------
+  ! Warnings for degeneracy between namelist parameters
+  !--------------------------------------------------
+  if ((sf_virial).or.((.not.sf_virial).and.(TRIM(star_maker)=='density'))) then
+     vol_min=((0.5D0**nlevelmax)*boxlen)**ndim
+     if((n_star>0).and.(0.9*m_star/vol_min>n_star)) then
+        if(myid==1)write(*,*)'The density threshold n_star can be taken over by the criterion 0.9*m_star/vol_loc'
+     endif
+  endif
+  
+  if (nsn2mass>0.and.((m_star>0).or.(fstar_min>0))) then
+     if(myid==1)write(*,*)'The parameter nsn2mass is rendered useless by either fstar_min or m_star'
+  endif
+
+  if ((m_star>0).and.(fstar_min>0)) then
+    if(myid==1)write(*,*)'The parameter fstar_min is rendered useless by m_star'
+  endif
+
+  if ((TRIM(star_imf).eq.'salpeter').or.(TRIM(star_imf).eq.'kroupa').or.(TRIM(star_imf).eq.'chabrier')) then
+     if ((M_SNII.ne.10).or.(eta_sn>0)) then
+        if(myid==1)write(*,*)'The parameters M_SNII and eta_sn are overwritten by star_imf'
+     endif
   endif
 
   !--------------------------------------------------
