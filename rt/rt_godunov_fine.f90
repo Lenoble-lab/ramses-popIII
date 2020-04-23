@@ -475,25 +475,24 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
         do ivar=1,nrtvar
            if (mod(ivar-1,ndim+1).eq.0) tracegroup = tracegroup + 1 !check if we are looking at photon number density
            do i=1,ncache
-            if (ntraceGroups.gt.0) then
+#ifdef NTRACEGROUPS
+              if (ntraceGroups.gt.0) then
                  if (ivar.eq.iGroups(tracegroup)) then                !This means we are updating the number density
-                     hindex = ((ivar - 1)/(nDim+1))*ntraceGroups      !Offset from the generic starting index for this photon group
-                     hstart = (nGroups*(nDim+1)) + 1                  !The generic starting index of the photon tracers 
-                     hstart = hstart+hindex                           !The starting index of the photon tracers for this photon group
-                     hfin   = hstart+ntraceGroups-1                   !The ending index of the photon tracers for this photon group
-
-                     cellphotdens = rtunew(ind_cell(i),ivar)          !Number density of photons in the cell before the update
-                     fluxdn = flux(i,i3   ,j3   ,k3   ,ivar,idim)     !Photon flux across the left boundary
-                     fluxup = flux(i,i3+i0,j3+j0,k3+k0,ivar,idim)     !Photon flux across the right boundary
-                     tracedn = uloc(i,i3-i0,j3-j0,k3-k0,hstart:hfin)  !Tracer fractions in the cell to the left
-                     traceup = uloc(i,i3+i0,j3+j0,k3+k0,hstart:hfin)  !Tracer fractions in the cell to the right
-                     tracecell = rtunew(ind_cell(i),hstart:hfin)      !Tracer fractions in the 
-
-                     call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell) !Calculate the updated tracer fractions
-
-                     rtunew(ind_cell(i),hstart:hfin) = tracecell      !Set the host cell value to the new tracer fractions
+                    hindex = ((ivar - 1)/(nDim+1))*ntraceGroups      !Offset from the generic starting index for this photon group
+                    hstart = (nGroups*(nDim+1)) + 1                  !The generic starting index of the photon tracers 
+                    hstart = hstart+hindex                           !The starting index of the photon tracers for this photon group
+                    hfin   = hstart+ntraceGroups-1                   !The ending index of the photon tracers for this photon group
+                    cellphotdens = rtunew(ind_cell(i),ivar)          !Number density of photons in the cell before the update
+                    fluxdn = flux(i,i3   ,j3   ,k3   ,ivar,idim)     !Photon flux across the left boundary
+                    fluxup = flux(i,i3+i0,j3+j0,k3+k0,ivar,idim)     !Photon flux across the right boundary
+                    tracedn = uloc(i,i3-i0,j3-j0,k3-k0,hstart:hfin)  !Tracer fractions in the cell to the left
+                    traceup = uloc(i,i3+i0,j3+j0,k3+k0,hstart:hfin)  !Tracer fractions in the cell to the right
+                    tracecell = rtunew(ind_cell(i),hstart:hfin)      !Tracer fractions in the 
+                    call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell) !Calculate the updated tracer fractions
+                    rtunew(ind_cell(i),hstart:hfin) = tracecell      !Set the host cell value to the new tracer fractions
                  end if
-              end if
+              end if ! if(ntracegroups.gt.0)
+#endif
               rtunew(ind_cell(i),ivar)=                     &
                    &  rtunew(ind_cell(i),ivar)              &
                    & +(flux(i,i3   ,j3   ,k3   ,ivar,idim)  &
@@ -552,7 +551,6 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                              hstart = (nGroups*(nDim+1)) + 1 
                              hstart = hstart+hindex
                              hfin   = hstart+ntraceGroups-1  
-
                              !Only update the fractions if photons are moving into the cell
                              if (flux(ind_cell(i),i3,j3,k3,ivar,idim).lt.0.0d0) then
                                 cellphotdens = rtunew(ind_buffer(i),ivar)
@@ -561,9 +559,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                                 tracedn = 1.d0/ntracegroups                                   !There is no flux but set the tracer fractions to 1/ntracegroup (dummy argument)
                                 traceup = uloc(ind_cell(i),i3,j3,k3,hstart:hfin)              !Tracer fractions in the refined cell 
                                 tracecell = rtunew(ind_buffer(i),hstart:hfin)                 !Tracer fractions in the coarse cell   
-
                                 call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell,1,ilevel)!Calculate the updated tracer fractions
-
                                 rtunew(ind_buffer(i),hstart:hfin) = tracecell                 !Set the host cell value to the new tracer fractions
                              endif
                           endif
@@ -614,7 +610,6 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                              hstart = (nGroups*(nDim+1)) + 1 
                              hstart = hstart+hindex
                              hfin   = hstart+ntraceGroups-1
-
                              if (flux(ind_cell(i),i3+i0,j3+j0,k3+k0,ivar,idim).gt.0.0d0) then
                                 cellphotdens = rtunew(ind_buffer(i),ivar)
                                 fluxdn = flux(ind_cell(i),i3+i0,j3+j0,k3+k0,ivar,idim)*oneontwotondim   !Photon flux in the refined cell moving into the coarse cell
@@ -622,9 +617,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                                 tracedn = uloc(ind_cell(i),i3,j3,k3,hstart:hfin)                        !Tracer fractions in the refined cell 
                                 traceup = 1.d0/ntracegroups                                             !There is no flux but set the tracer fractions to 1/ntracegroup (dummy argument) 
                                 tracecell = rtunew(ind_buffer(i),hstart:hfin)                           !Tracer fractions in the coarse cell  
-
                                 call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell,1,ilevel)!Calculate the updated tracer fractions
-
                                 rtunew(ind_buffer(i),hstart:hfin) = tracecell                           !Set the host cell value to the new tracer fractions
                              endif
                           endif
