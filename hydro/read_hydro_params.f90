@@ -333,28 +333,35 @@ subroutine read_hydro_params(nml_ok)
   endif
 
   !--------------------------------------------------
-  ! Warnings for degeneracy between namelist parameters
+  ! Check for degeneracy between namelist parameters
   !--------------------------------------------------
-  if ((sf_virial).or.((.not.sf_virial).and.(TRIM(star_maker)=='density'))) then
+  if (sf_virial.or.((.not.sf_virial).and.(TRIM(star_maker)=='density'))) then
      vol_min=((0.5D0**nlevelmax)*boxlen)**ndim
-     if((n_star>0).and.(0.9*m_star/vol_min>n_star)) then
+     if(n_star>0.and.(0.9*m_star/vol_min>n_star)) then
         if(myid==1)write(*,*)'The density threshold n_star can be taken over by the criterion 0.9*m_star/vol_loc'
      endif
   endif
   
-  if (nsn2mass>0.and.((m_star>0).or.(fstar_min>0))) then
+  if (nsn2mass>0.and.(m_star>0.or.fstar_min>0)) then
      if(myid==1)write(*,*)'The parameter nsn2mass is rendered useless by either fstar_min or m_star'
+  else if(nsn2mass>0.and.eta_sn<=0)then
+     write(*,*) 'You must define a positive eta_sn in order to use nsn2mass.'
+     call clean_stop
   endif
 
   if ((m_star>0).and.(fstar_min>0)) then
     if(myid==1)write(*,*)'The parameter fstar_min is rendered useless by m_star'
   endif
 
-  if ((TRIM(star_imf).eq.'salpeter').or.(TRIM(star_imf).eq.'kroupa').or.(TRIM(star_imf).eq.'chabrier')) then
-     if ((M_SNII.ne.10).or.(eta_sn>0)) then
-        if(myid==1)write(*,*)'The parameters M_SNII and eta_sn are overwritten by star_imf'
-     endif
+  if (TRIM(star_imf).ne.''.and.((M_SNII.ne.10).or.(eta_sn>0))) then
+     if(myid==1)write(*,*)'The parameters M_SNII and eta_sn are overwritten by star_imf'
   endif
+
+  if(m_star<0.and.fstar_min<0.and.nsn2mass<0)then
+     if(myid==1)write(*,*) 'You have to set either m_star, fstar_min or nsn2mass positive.'
+     call clean_stop
+  endif 
+
 
   !--------------------------------------------------
   ! IMF-dependent M_SNII and mass loss [TK]

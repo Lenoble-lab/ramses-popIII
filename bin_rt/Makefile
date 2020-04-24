@@ -16,7 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH = 
+PATCH =
 # Use RT? 1=Yes, 0=No
 RT = 1
 # Use MPI? 1=Yes, 0=No
