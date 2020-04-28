@@ -12,7 +12,7 @@
 !  if1,if2     => (const)  first and last index of output array,
 !  jf1,jf2     => (const)  edge centered,
 !  kf1,kf2     => (const)  for active cells only.
-!  dx,dy,dz    => (const)  (dx,dy,dz)
+!  dx          => (const)  cell width
 !  dt          => (const)  time step
 !  ngrid       => (const)  number of sub-grids
 !  ndim        => (const)  number of dimensions
