@@ -67,6 +67,7 @@ subroutine add_free(ind_part,np)
   if(star.or.sink)then
      do j=1,np
         tp(ind_part(j))=0
+        mp0(ind_part(j))=0
      end do
      if(metal)then
         do j=1,np
@@ -74,7 +75,6 @@ subroutine add_free(ind_part,np)
            if(is_oxygen) zp_ox(ind_part(j))=0
         end do
      end if
-     mp0(ind_part(j))=0
 #ifdef NTRACEGROUPS
      do j=1,np
         ptracegroup(ind_part(j))=0.0
@@ -140,6 +140,7 @@ subroutine add_free_cond(ind_part,ok,np)
      do j=1,np
         if(ok(j))then
            tp(ind_part(j))=0
+           mp0(ind_part(j))=0
         endif
      end do
      if(metal)then
@@ -150,7 +151,6 @@ subroutine add_free_cond(ind_part,ok,np)
            endif
         end do
      end if
-     mp0(ind_part(j))=0
 #ifdef NTRACEGROUPS
      do j=1,np
         if(ok(j))then
