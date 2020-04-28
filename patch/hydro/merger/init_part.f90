@@ -846,7 +846,6 @@ contains
        vp(ipart,2)=0d0
        vp(ipart,3)=0d0
        mp(ipart)  =0d0
-       mp0(ipart) = 0d0
        idp(ipart)=0
     end do
 
@@ -890,6 +889,7 @@ contains
 #ifdef NTRACEGROUPS
           ptracegroup(ipart)=0
 #endif
+          mp0(ipart) = 0d0
        end do
     end if
 
@@ -1052,7 +1052,7 @@ contains
                    ! Get back the particle type from the communicated
                    ! shortened integer
                    typep(ipart) = int2part(pp(i))
-                   mp0(ipart) = mp(ipart)
+                   if(allocated(mp0)) mp0(ipart) = mp(ipart)
                 end if
 #ifndef WITHOUTMPI
              endif
@@ -1170,7 +1170,7 @@ contains
                    ! Get back the particle type from the communicated
                    ! shortened integer
                    typep(ipart) = int2part(pp(i))
-                   mp0(ipart) = mp(ipart)
+                   if(allocated(mp0)) mp0(ipart) = mp(ipart)
                 end if
 #ifndef WITHOUTMPI
              endif
@@ -1290,7 +1290,7 @@ subroutine load_gadget
               typep(ipart)%family = FAM_DM
               typep(ipart)%tag    = 0
 
-              mp0(ipart) = mp(ipart)
+              if(allocated(mp0)) mp0(ipart) = mp(ipart)
 #ifndef WITHOUTMPI
            endif
 #endif
