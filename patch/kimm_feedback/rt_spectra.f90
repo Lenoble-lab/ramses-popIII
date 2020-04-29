@@ -1,6 +1,6 @@
 ! These are modules for reading, integrating and interpolating RT-relevant
-! values from spectral tables, specifically SED (spectral energy 
-! distrbution) tables for stellar particle sources, as functions of age 
+! values from spectral tables, specifically SED (spectral energy
+! distrbution) tables for stellar particle sources, as functions of age
 ! and metallicity, and UV-spectrum tables, as functions of redshift.
 ! The modules are:
 ! spectrum_integrator_module
@@ -17,6 +17,7 @@
 !
 MODULE spectrum_integrator_module
 !_________________________________________________________________________
+  use amr_parameters,only:dp
   implicit none
 
   PUBLIC integrateSpectrum, f1, fLambda, fdivLambda, fSig, fSigLambda,   &
@@ -27,37 +28,35 @@ MODULE spectrum_integrator_module
 CONTAINS
 
 !*************************************************************************
-FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
+FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func)
 
 ! Integrate spectral weighted function in energy interval [e0,e1]
 ! X      => Wavelengths [angstrom]
-! Y      => Spectral luminosity per angstrom at wavelenghts [XX A-1] 
+! Y      => Spectral luminosity per angstrom at wavelenghts [XX A-1]
 ! N      => Length of X and Y
-! e0,e1  => Integrated interval [ev]
+! e0,e1  => Integrated interval [eV]
 ! species=> ion species, used as an argument in fx
 ! func   => Function which is integrated (of X, Y, species)
 !-------------------------------------------------------------------------
-  use rt_parameters,only:c_cgs,eV_to_erg, hp
-  use amr_commons,only:myid
-  real*8:: integrateSpectrum, X(N), Y(N), e0, e1
+  use constants,only:c_cgs, eV2erg, hplanck
+  real(kind=8):: integrateSpectrum, X(N), Y(N), e0, e1
   integer :: N, species
   interface
-     real*8 function func(wavelength,intensity,species)
-       real*8::wavelength,intensity
+     real(kind=8) function func(wavelength,intensity,species)
+       real(kind=8)::wavelength,intensity
        integer::species
      end function func
   end interface!----------------------------------------------------------
-  real*8,dimension(:),allocatable:: xx, yy, f
-  real*8:: la0, la1
+  real(kind=8),dimension(:),allocatable:: xx, yy, f
+  real(kind=8):: la0, la1
   integer :: i
-  logical,optional::doPrint
 !-------------------------------------------------------------------------
   integrateSpectrum=0.
   if(N .le. 2) RETURN
   ! Convert energy interval to wavelength interval
   la0 = X(1) ; la1 = X(N)
-  if(e1.gt.0) la0 = max(la0, 1.d8 * hp * c_cgs / e1 / eV_to_erg)                
-  if(e0.gt.0) la1 = min(la1, 1.d8 * hp * c_cgs / e0 / eV_to_erg)
+  if(e1.gt.0) la0 = max(la0, 1d8 * hplanck * c_cgs / e1 / eV2erg)
+  if(e0.gt.0) la1 = min(la1, 1d8 * hplanck * c_cgs / e0 / eV2erg)
   if(la0 .ge. la1) RETURN         
   ! If we get here, the [la0, la1] inverval is completely within X
   allocate(xx(N)) ; allocate(yy(N)) ; allocate(f(N))
@@ -65,7 +64,7 @@ FUNCTION integrateSpectrum(X, Y, N, e0, e1, species, func, doPrint)
   i=2
   do while ( i.lt.N .and. X(i).le.la0 )
      i = i+1                      !              Below wavelength interval
-  enddo                           !   X(i) is now the first entry .gt. la0 
+  enddo                           !   X(i) is now the first entry .gt. la0
   ! Interpolate to value at la0
   yy(i-1) = Y(i-1) + (xx(i-1)-X(i-1))*(Y(i)-Y(i-1))/(X(i)-X(i-1))
   f(i-1)  = func(xx(i-1), yy(i-1), species)
@@ -100,60 +99,61 @@ END FUNCTION integrateSpectrum
 ! species => 1=HI, 2=HeI or 3=HeII
 !_________________________________________________________________________
 FUNCTION f1(lambda, f, species)
-  real*8:: f1, lambda, f
+  real(kind=8):: f1, lambda, f
   integer :: species
   f1 = f
 END FUNCTION f1
 
 FUNCTION fLambda(lambda, f, species)
-  real*8:: fLambda, lambda, f
+  real(kind=8):: fLambda, lambda, f
   integer :: species
   fLambda = f * lambda
 END FUNCTION fLambda
 
 FUNCTION fdivLambda(lambda, f, species)
-  real*8:: fdivlambda, lambda, f
+  real(kind=8):: fdivlambda, lambda, f
   integer :: species
   fdivLambda = f / lambda
 END FUNCTION fdivLambda
 
 FUNCTION fSig(lambda, f, species)
-  real*8:: fSig, lambda, f
+  real(kind=8):: fSig, lambda, f
   integer :: species
-  fSig = f * getCrosssection_Hui(lambda,species)
+  fSig = f * getCrosssection(lambda,species)
 END FUNCTION fSig
 
 FUNCTION fSigLambda(lambda, f, species)
-  real*8:: fSigLambda, lambda, f
+  real(kind=8):: fSigLambda, lambda, f
   integer :: species
-  fSigLambda = f * lambda * getCrosssection_Hui(lambda,species)
+  fSigLambda = f * lambda * getCrosssection(lambda,species)
 END FUNCTION fSigLambda
 
 FUNCTION fSigdivLambda(lambda, f, species)
-  real*8:: fSigdivLambda, lambda, f
+  real(kind=8):: fSigdivLambda, lambda, f
   integer :: species
-  fSigdivLambda = f / lambda * getCrosssection_Hui(lambda,species)
+  fSigdivLambda = f / lambda * getCrosssection(lambda,species)
 END FUNCTION fSigdivLambda
 !_________________________________________________________________________
 
 !*************************************************************************
 FUNCTION trapz1(X,Y,N,cum)
 
-! Integrates function Y(X) along the whole interval 1..N, using a very 
+! Integrates function Y(X) along the whole interval 1..N, using a very
 ! simple staircase method and returns the result.
 ! Optionally, the culumative integral is returned in the cum argument.
 !-------------------------------------------------------------------------
   integer :: N,i
-  real*8:: trapz1
-  real*8:: X(N),Y(N)
-  real*8,optional::cum(N)
-  real*8,allocatable::cumInt(:)
+  real(kind=8):: trapz1
+  real(kind=8):: X(N),Y(N)
+  real(kind=8),optional::cum(N)
+  real(kind=8),allocatable::cumInt(:)
 !-------------------------------------------------------------------------
-  allocate(cumInt(N))
-  cumInt(:)=0.d0
+  trapz1=0.
   if (N.le.1) RETURN
+  allocate(cumInt(N))
+  cumInt(:)=0d0
   do i=2,N
-     cumInt(i)= cumInt(i-1) + abs(X(i)-X(i-1)) * (Y(i)+Y(i-1)) / 2.d0
+     cumInt(i)= cumInt(i-1) + abs(X(i)-X(i-1)) * (Y(i)+Y(i-1)) / 2d0
   end do
   trapz1 = cumInt(N)
   if(present(cum)) cum=cumInt
@@ -161,49 +161,58 @@ FUNCTION trapz1(X,Y,N,cum)
 END FUNCTION trapz1
 
 !*************************************************************************
-FUNCTION getCrosssection_Hui(lambda, species)
+FUNCTION getCrosssection(lambda, species)
 
-! Gives an atom-photon cross-section of given species at given wavelength, 
-! as given by Hui and Gnedin (1997).
+! Gives an atom-photon cross-section of given species at given wavelength,
+! as given by Hui and Gnedin (1997) for HI and He, and Abel97 for H2.
 ! lambda  => Wavelength in angstrom
-! species => 1=HI, 2=HeI or 3=HeII
-! returns :  photoionization cross-section in cm^2
+! species => ixHI (H2), ixHII (HI), ixHeII (HeI) or ixHeIII (HeII)
+! returns :  photoionization or photodissociation cross-section in cm^2
 !------------------------------------------------------------------------
-  use rt_parameters,only:c_cgs, eV_to_erg, ionEvs, hp
-  real*8      :: lambda, getCrosssection_Hui
+  use rt_parameters,only:ionEvs, ixHI, ixHII, ixHeII, ixHeIII
+  use constants,only:c_cgs, eV2erg, hplanck
+  real(kind=8)      :: lambda, getCrosssection
   integer           :: species
-  real*8      :: E, E0, cs0, P, ya, yw, y0, y1, x, y
+  real(kind=8)      :: E0=1., cs0=0., P=1., ya=1., yw=0., y0=0., y1=1.
+  real(kind=8)      :: E, x, y
 !------------------------------------------------------------------------
-  E = hp * c_cgs/(lambda*1.d-8) / ev_to_erg         ! photon energy in ev
+  E = hplanck * c_cgs/(lambda*1d-8) / eV2erg         ! photon energy in eV
   if ( E .lt. ionEvs(species) ) then            ! below ionization energy
-     getCrosssection_Hui=0.
+     getCrosssection=0.
      RETURN
   endif
-  select case (species)
-  case (1) ! HI
-     E0 = 4.298d-1 ; cs0 = 5.475d-14    ; P  = 2.963 
-     ya = 32.88    ; yw  = 0            ; y0 = 0         ; y1 = 0
-  case (2) ! HeI
-     E0 = 1.361d1    ; cs0 = 9.492d-16  ; P  = 3.188 
-     ya = 1.469      ; yw  = 2.039      ; y0 = 0.4434    ; y1 = 2.136
-  case (3) ! HeII
-     E0 = 1.720      ; cs0 = 1.369d-14  ; P  = 2.963 
-     ya = 32.88      ; yw  = 0          ; y0 = 0         ; y1 = 0
-  end select
-
+  if(species .eq. ixHI) then ! H2 ionization cs, Abel1997 eqn A24
+    getCrosssection = 0.
+    if(E .ge. 11.2  .and. E .lt. 13.6) getCrosssection=2.1d-19!Sternberg2014
+    if(E .ge. 15.42 .and. E .lt. 16.5) getCrosssection=6.2e-18*E-9.4e-17
+    if(E .ge. 16.5  .and. E .lt. 17.7) getCrosssection=1.4e-18*E-1.48e-17
+    if(E .ge. 17.7) getCrosssection=2.5e-14*E**(-2.71)
+    RETURN
+  endif
+  if(species .eq. ixHII) then ! HI
+     E0 = 4.298d-1 ; cs0 = 5.475d-14  ; P  = 2.963
+     ya = 32.88    ; yw  = 0          ; y0 = 0         ; y1 = 0
+  endif
+  if(species .eq. ixHeII) then ! HeI
+     E0 = 1.361d1  ; cs0 = 9.492d-16  ; P  = 3.188
+     ya = 1.469    ; yw  = 2.039      ; y0 = 0.4434    ; y1 = 2.136
+  endif
+  if(species .eq. ixHeIII) then ! HeII
+     E0 = 1.720    ; cs0 = 1.369d-14  ; P  = 2.963
+     ya = 32.88    ; yw  = 0          ; y0 = 0         ; y1 = 0
+  endif
   x = E/E0 - y0
   y = sqrt(x**2+y1**2)
 
-  getCrosssection_Hui = &
+  getCrosssection = &
        cs0 * ((x-1.)**2 + yw**2) * y**(0.5*P-5.5)/(1.+sqrt(y/ya))**P
-
-END FUNCTION getCrosssection_Hui
+END FUNCTION getCrosssection
 
 
 END MODULE spectrum_integrator_module
 
 !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-! Module for Stellar Energy Distribution table. 
+! Module for Stellar Energy Distribution table.
 !_________________________________________________________________________
 !
 MODULE SED_module
@@ -225,15 +234,15 @@ MODULE SED_module
   integer::nSEDgroups=nGroups         ! Default: All groups are SED groups
   integer::SED_nA, SED_nZ=8           ! Number of age bins and Z bins
   ! Age and z logarithmic intervals and lowest values:
-  real*8,parameter::SED_dlgA=0.02d0
-  real*8::SED_dlgZ
-  real*8::SED_lgA0, SED_lgZ0
-  real*8,allocatable,dimension(:)::SED_ages,SED_zeds![Gyr],[m_met/m_gas]
+  real(kind=8),parameter::SED_dlgA=0.02d0
+  real(kind=8)::SED_dlgZ
+  real(kind=8)::SED_lgA0, SED_lgZ0
+  real(kind=8),allocatable,dimension(:)::SED_ages,SED_zeds![Gyr],[m_met/m_gas]
   ! SED_table: iAges, imetallicities, igroups, properties 
   !                                         (Lum, Lum-acc, egy, csn, cse).
-  ! Lum is photons per sec per solar mass (eV per sec per solar mass in 
+  ! Lum is photons per sec per solar mass (eV per sec per solar mass in
   ! the case of SED_isEgy=true). Lum-acc is accumulated lum.
-  real*8,allocatable,dimension(:,:,:,:)::SED_table
+  real(kind=8),allocatable,dimension(:,:,:,:)::SED_table
 
   ! ----------------------------------------------------------------------
 
@@ -242,45 +251,47 @@ CONTAINS
 !*************************************************************************
 SUBROUTINE init_SED_table()
 
-! Initiate SED properties table, which gives photon luminosities, 
-! integrated luminosities, average photon cross sections and energies of 
+! Initiate SED properties table, which gives photon luminosities,
+! integrated luminosities, average photon cross sections and energies of
 ! each photon group as a function of stellar population age and
 ! metallicity.  The SED is read from a directory specified by sed_dir.
 !-------------------------------------------------------------------------
-  use amr_commons,only:myid,IOGROUPSIZE,ncpu
+  use amr_commons,only:myid
   use rt_parameters
   use spectrum_integrator_module
+  use constants,only:c_cgs, eV2erg, hplanck
+  use mpi_mod
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  use amr_commons,only:IOGROUPSIZE,ncpu
+  real(kind=8),allocatable::tbl2(:,:,:)
+  integer::dummy_io,info2,ierr
 #endif
   ! Temporary SSP/SED parameters (read from SED files):
   integer:: nAges, nzs, nLs              ! # of bins of age, z, wavelength
-  real*8,allocatable::ages(:), Zs(:), Ls(:), rebAges(:)
-  real*8,allocatable::SEDs(:,:,:)           ! SEDs f(lambda,age,met)
-  real*8,allocatable::tbl(:,:,:), tbl2(:,:,:), reb_tbl(:,:,:)
+  real(kind=8),allocatable::ages(:), Zs(:), Ls(:), rebAges(:)
+  real(kind=8),allocatable::SEDs(:,:,:)           ! SEDs f(lambda,age,met)
+  real(kind=8),allocatable::tbl(:,:,:), reb_tbl(:,:,:)
   integer::i,ia,iz,ip,ii,dum
   character(len=128)::fZs, fAges, fSEDs                        ! Filenames
   logical::ok,okAge,okZ
-  real*8::dlgA, pL0, pL1, tmp
-  integer::locid,ncpu2,ierr
+  real(kind=8)::dlgA, pL0, pL1, tmp
+  integer::locid,ncpu2
   integer::nv=3+2*nIons  ! # vars in SED table: L,Lacc,egy,nions*(csn,egy)
   integer,parameter::tag=1132
-  integer::dummy_io,info2
 #ifdef NTRACEGROUPS
   character(len=256)::hZs, hhprops                             ! Filenames
   logical::okhz, okhprop
   integer:: hnzs, hnhs, hncs, ih
-  real*8 :: adiff, adiffnew
+  real(kind=8) :: adiff, adiffnew
   integer  :: minind_temp, jj
 #endif
-
 !-------------------------------------------------------------------------
   if(myid==1) &
         write(*,*) 'Stars are photon emitting, so initializing SED table'
   if(SED_DIR.eq.'')call get_environment_variable('RAMSES_SED_DIR',SED_DIR)
   inquire(FILE=TRIM(sed_dir)//'/all_seds.dat', exist=ok)
   if(.not. ok)then
-     if(myid.eq.1) then 
+     if(myid.eq.1) then
         write(*,*)'Cannot access SED directory ',TRIM(sed_dir)
         write(*,*)'Directory '//TRIM(sed_dir)//' not found'
         write(*,*)'You need to set the RAMSES_SED_DIR envvar' // &
@@ -295,7 +306,7 @@ SUBROUTINE init_SED_table()
   inquire(file=fAges, exist=okAge)
   inquire(file=fSEDs, exist=ok)
   if(.not. ok .or. .not. okAge .or. .not. okZ) then
-     if(myid.eq.1) then 
+     if(myid.eq.1) then
         write(*,*) 'Cannot read SED files...'
         write(*,*) 'Check if SED-directory contains the files ',  &
                    'metallicity_bins.dat, age_bins.dat, all_seds.dat'
@@ -341,6 +352,7 @@ SUBROUTINE init_SED_table()
      read(10,'(e14.6)') zs(i)
   end do
   close(10)
+  if(nzs.eq.1)is_SED_single_Z=.true.
   ! READ AGE BINS---------------------------------------------------------
   open(unit=10,file=fAges,status='old',form='formatted')
   read(10,'(i8)') nAges
@@ -349,6 +361,9 @@ SUBROUTINE init_SED_table()
      read(10,'(e14.6)') ages(i)
   end do
   close(10)
+  if(nAges.lt.2)then
+      if(myid==1) print*,'WARNING! Only one age bin found - check if interpolated values make sense'
+  endif
   ages = ages*1.e-9                       !         Convert from yr to Gyr
   if(ages(1) .ne. 0.) ages(1) = 0.
   ! READ SEDS-------------------------------------------------------------
@@ -363,6 +378,12 @@ SUBROUTINE init_SED_table()
      end do
   end do
   close(10)
+
+  ! Do not interpolate and update SEDs if single metallicity and age
+  if(nZs.eq.1 .and. nAges<3)then
+     SED_nZ=1
+     sedprops_update=-1
+  end if
 
 !Read halo properties from tracers
 #ifdef NTRACEGROUPS
@@ -415,7 +436,6 @@ SUBROUTINE init_SED_table()
         file_trigger=.false.
      endif
   endif   
-
 #endif
 
 
@@ -446,10 +466,10 @@ SUBROUTINE init_SED_table()
      tbl=0.
      pL0 = groupL0(ip) ; pL1 = groupL1(ip)! eV interval of photon group ip
      do iz = 1, nzs                                     ! Loop metallicity
-     do ia = locid+1,nAges,ncpu2                                 ! Loop age
+     do ia = locid+1,nAges,ncpu2                                ! Loop age
         tbl(ia,iz,1) = getSEDLuminosity(Ls,SEDs(:,ia,iz),nLs,pL0,pL1)
         tbl(ia,iz,3) = getSEDEgy(Ls,SEDs(:,ia,iz),nLs,pL0,pL1)
-        do ii = 1,nIons                                     ! Loop species
+        do ii = 1,nIonsUsed                                ! Loop species
            tbl(ia,iz,2+ii*2) = getSEDcsn(Ls,SEDs(:,ia,iz),nLs,pL0,pL1,ii)
            tbl(ia,iz,3+ii*2) = getSEDcse(Ls,SEDs(:,ia,iz),nLs,pL0,pL1,ii)
         end do ! End species loop
@@ -462,13 +482,7 @@ SUBROUTINE init_SED_table()
           MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,ierr)
      tbl = tbl2
      deallocate(tbl2)
-#endif     
-
-     ! Integrate the cumulative luminosities:
-!     do iz = 1, nzs ! Loop metallicity
-!        tmp = trapz1( ages, tbl(:,iz,1), nAges, tbl(:,iz,2) )
-!     end do
-!     tbl(:,:,2) = tbl(:,:,2) * Gyr2sec ! Convert from sec-1 to Myr-1
+#endif
 
      ! Now the SED properties are in tbl...just need to rebin it, to get !
      ! even log-intervals between bins for fast interpolation.           !
@@ -477,21 +491,21 @@ SUBROUTINE init_SED_table()
           , tbl(2:nAges,:,:), nAges-1, nZs, ages(2:nAges), zs, nv        &
           , reb_tbl, SED_nA, SED_nZ, rebAges, SED_Zeds)
      SED_nA=SED_nA+1                              ! Make room for zero age
-     if(ip .eq. 1 ) allocate(SED_table(SED_nA, SED_nZ, nSEDgroups, nv))
+     if(ip .eq. 1) allocate(SED_table(SED_nA, SED_nZ, nSEDgroups, nv))
      SED_table(1, :,ip,:) = reb_tbl(1,:,:)            ! Zero age properties
      SED_table(1, :,ip,2) = 0.                        !  Lacc=0 at zero age
      SED_table(2:,:,ip,:) = reb_tbl
      deallocate(reb_tbl)
 
-     if(ip==1)then
+     if(ip .eq. 1) then
         SED_lgZ0 = log10(SED_Zeds(1))                  ! Interpolation intervals
         SED_lgA0 = log10(rebAges(1))
         allocate(SED_ages(SED_nA))
-        SED_ages(1)=0.d0 ; SED_ages(2:)=rebAges ;    ! Must have zero initial age
-     endif
+        SED_ages(1)=0d0 ; SED_ages(2:)=rebAges ;    ! Must have zero initial age
+     end if
 
      ! Integrate the cumulative luminosities:
-     SED_table(:,:,ip,2)=0.d0
+     SED_table(:,:,ip,2)=0d0
      do iz = 1, SED_nZ ! Loop metallicity
         tmp = trapz1( SED_ages, SED_table(:,iz,ip,1), SED_nA, SED_table(:,iz,ip,2) )
         SED_table(:,iz,ip,2) = SED_table(:,iz,ip,2) * Gyr2sec
@@ -499,16 +513,11 @@ SUBROUTINE init_SED_table()
 
   end do ! End photon group loop
 
-!  SED_lgZ0 = log10(SED_Zeds(1))                  ! Interpolation intervals
-!  SED_lgA0 = log10(rebAges(1))
-!  allocate(SED_ages(SED_nA))
-!  SED_ages(1)=0.d0 ; SED_ages(2:)=rebAges ;    ! Must have zero initial age
-
   deallocate(SEDs) ; deallocate(tbl)
-  deallocate(ages) ; deallocate(rebAges) 
+  deallocate(ages) ; deallocate(rebAges)
   deallocate(zs)
   deallocate(Ls)
- 
+
   if (myid==1) call write_SEDtable
 
 END SUBROUTINE init_SED_table
@@ -516,7 +525,7 @@ END SUBROUTINE init_SED_table
 !*************************************************************************
 SUBROUTINE update_SED_group_props()
 
-! Compute and assign to all SED photon groups an average of the  
+! Compute and assign to all SED photon groups an average of the
 ! quantities group_csn and group_egy from all the star particles in the
 ! simulation, weighted by the luminosity of the particles.
 ! If there are no stars, we assign the SED properties of zero-age,
@@ -526,40 +535,41 @@ SUBROUTINE update_SED_group_props()
   use pm_parameters
   use pm_commons
   use rt_parameters
+  use mpi_mod
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
 #endif
-  integer :: i, ip, ii, info
-  real*8,save,allocatable,dimension(:)::  L_star
-  real*8,save,allocatable,dimension(:,:)::csn_star, cse_star
-  real*8,save,allocatable,dimension(:)::  egy_star
-  real*8,save,allocatable,dimension(:)::  sum_L_cpu,sum_L_all
-  real*8,save,allocatable,dimension(:,:)::sum_csn_cpu,sum_csn_all
-  real*8,save,allocatable,dimension(:,:)::sum_cse_cpu,sum_cse_all
-  real*8,save,allocatable,dimension(:)::sum_egy_cpu,sum_egy_all
-  real*8:: mass, age, Z, t_sne_Gyr
+  integer :: i, ip, ii
+  real(kind=8),save,allocatable,dimension(:)::  L_star
+  real(kind=8),save,allocatable,dimension(:,:)::csn_star, cse_star
+  real(kind=8),save,allocatable,dimension(:)::  egy_star
+  real(kind=8),save,allocatable,dimension(:)::  sum_L_cpu,sum_L_all
+  real(kind=8),save,allocatable,dimension(:,:)::sum_csn_cpu,sum_csn_all
+  real(kind=8),save,allocatable,dimension(:,:)::sum_cse_cpu,sum_cse_all
+  real(kind=8),save,allocatable,dimension(:)::sum_egy_cpu,sum_egy_all
+  real(kind=8):: mass, age, Z, t_sne_Gyr
 !-------------------------------------------------------------------------
   if(.not. allocated(L_star)) then
-     allocate(L_star(nSEDgroups)) 
-     allocate(egy_star(nSEDgroups)) 
-     allocate(csn_star(nSEDgroups,nIons)) 
-     allocate(cse_star(nSEDgroups,nIons)) 
-     allocate(sum_L_cpu(nSEDgroups))    
-     allocate(sum_L_all(nSEDgroups)) 
-     allocate(sum_egy_cpu(nSEDgroups)) 
-     allocate(sum_egy_all(nSEDgroups)) 
-     allocate(sum_csn_cpu(nSEDgroups,nIons)) 
-     allocate(sum_csn_all(nSEDgroups,nIons)) 
-     allocate(sum_cse_cpu(nSEDgroups,nIons)) 
-     allocate(sum_cse_all(nSEDgroups,nIons)) 
+     allocate(L_star(nSEDgroups))
+     allocate(egy_star(nSEDgroups))
+     allocate(csn_star(nSEDgroups,nIons))
+     allocate(cse_star(nSEDgroups,nIons))
+     allocate(sum_L_cpu(nSEDgroups))
+     allocate(sum_L_all(nSEDgroups))
+     allocate(sum_egy_cpu(nSEDgroups))
+     allocate(sum_egy_all(nSEDgroups))
+     allocate(sum_csn_cpu(nSEDgroups,nIons))
+     allocate(sum_csn_all(nSEDgroups,nIons))
+     allocate(sum_cse_cpu(nSEDgroups,nIons))
+     allocate(sum_cse_all(nSEDgroups,nIons))
   endif
-  sum_L_cpu   = 0d0 ! Accumulated luminosity, avg cross sections and 
-  sum_egy_cpu = 0d0 ! photon energies for all stars belonging to  
+  sum_L_cpu   = 0d0 ! Accumulated luminosity, avg cross sections and
+  sum_egy_cpu = 0d0 ! photon energies for all stars belonging to
   sum_csn_cpu = 0d0 ! 'this' cpu
   sum_cse_cpu = 0d0
   t_sne_Gyr = t_sne / 1d3
   do i=1,npartmax
-     if(levelp(i).le.0 .or. idp(i).eq.0 .or. tp(i).eq.0.)                &
+     if(levelp(i).le.0 .or. .NOT.is_star(typep(i)))                      &
         cycle ! not a star
      ! particle exists and is a star
      call getAgeGyr(tp(i), age)                         !     age = [Gyrs]
@@ -567,25 +577,25 @@ SUBROUTINE update_SED_group_props()
         mass = mp0(i)
      else
         mass = mp(i)
-        if(age.gt.t_sne_Gyr) then
+        if(age.gt.t_sne_Gyr .or. (eta_sn.gt.0.0 .and. f_w.gt.0.0)) then
            ! Account for stellar mass loss - SED uses initial population mass
            mass = mass / (1d0-eta_sn)
         endif
      endif
      if(metal) then
-        Z = max(zp(i), 10.d-5)                          ! [m_metals/m_tot]
+        Z = max(zp(i), 10d-5)                           ! [m_metals/m_tot]
      else
-        Z = max(z_ave*0.02, 10.d-5)                     ! [m_metals/m_tot]
+        Z = max(z_ave*0.02, 10d-5)                      ! [m_metals/m_tot]
      endif
-     call inp_SED_table(age, Z, 1, .false., L_star)     !  [# s-1 m_sun-1]
-     call inp_SED_table(age, Z, 3, .true., egy_star(:)) !             [ev]
+     call inp_SED_table(age, Z, 1, .false., L_star)     !  [# s-1 M_sun-1]
+     call inp_SED_table(age, Z, 3, .true., egy_star(:)) !             [eV]
      do ii=1,nIons
         call inp_SED_table(age, Z, 2+2*ii, .true., csn_star(:,ii))! [cm^2]
         call inp_SED_table(age, Z, 3+2*ii, .true., cse_star(:,ii))! [cm^2]
      end do
 
      do ip=1,nSEDgroups
-        L_star(ip) = L_star(ip) * mass             !       [# photons s-1]       
+        L_star(ip) = L_star(ip) * mass             !       [# photons s-1]
         sum_L_cpu(ip)    =   sum_L_cpu(ip)   + L_star(ip)
         sum_egy_cpu(ip) =  sum_egy_cpu(ip)   + L_star(ip) * egy_star(ip)
         sum_csn_cpu(ip,:)= sum_csn_cpu(ip,:) + L_star(ip) * csn_star(ip,:)
@@ -610,7 +620,7 @@ SUBROUTINE update_SED_group_props()
   call MPI_ALLREDUCE(sum_cse_cpu, sum_cse_all, nSEDgroups*nIons,         &
                      MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, info)
 #endif
-  
+
   ! ...and take averages weighted by luminosities
   do ip=1,nSEDgroups
      ! No update for non-SED groups (L0>L1):
@@ -622,12 +632,15 @@ SUBROUTINE update_SED_group_props()
         group_cse(ip,:) = sum_cse_all(ip,:) / sum_L_all(ip)
      else ! no stars -> assign zero-age zero-metallicity props
         group_egy(ip)       = SED_table(1,1,ip,3)
-        do ii=1,nIons
+        do ii=1,nIonsUsed
            group_csn(ip,ii) = SED_table(1,1,ip,2+2*ii)
            group_cse(ip,ii) = SED_table(1,1,ip,3+2*ii)
         enddo
      endif
   end do
+  do i=levelmin,nlevelmax
+     call updateRTgroups_CoolConstants(i)
+  enddo
   if(myid==1) write(*,*) &
                     'SED Photon groups updated through stellar polling'
   !call write_group_props(.true.,6)
@@ -650,17 +663,17 @@ SUBROUTINE update_star_RT_feedback(ilevel)
   if(rt_star.and. nstar_tot .gt. 0) then
      if(.not.rt_advect) then ! Turn on RT advection due to newborn stars:
         if(myid==1) write(*,*) '*****************************************'
-        if(myid==1) write(*,*) 'Stellar RT turned on at a=',aexp      
+        if(myid==1) write(*,*) 'Stellar RT turned on at a=',aexp
         if(myid==1) write(*,*) '*****************************************'
-        rt_advect=.true.     
+        rt_advect=.true.
      endif
-     ! Set group props from stellar populations:                 
+     ! Set group props from stellar populations:
      if(sedprops_update .gt. 0 .and. .not.groupProps_init) then
-        call update_SED_group_props                                         
-        groupProps_init=.true.        
+        call update_SED_group_props
+        groupProps_init=.true.
      else if(sedprops_update .gt. 0 .and. ilevel==levelmin &
-          .and. mod(nstep_coarse,sedprops_update)==0) then               
-        call update_SED_group_props                         
+          .and. mod(nstep_coarse,sedprops_update)==0) then
+        call update_SED_group_props
      endif
   endif
 END SUBROUTINE update_star_RT_feedback
@@ -668,7 +681,7 @@ END SUBROUTINE update_star_RT_feedback
 !*************************************************************************
 SUBROUTINE star_RT_feedback(ilevel, dt)
 
-! This routine adds photons from radiating stars to appropriate cells in 
+! This routine adds photons from radiating stars to appropriate cells in
 ! the  hydro grid.
 ! ilegel =>  grid level in which to perform the feedback
 ! ti     =>  initial time for the timestep (code units)
@@ -678,7 +691,7 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
   use amr_commons
   use rt_parameters
   integer:: ilevel
-  real*8:: dt
+  real(kind=8):: dt
   integer:: igrid, jgrid, ipart, jpart, next_part
   integer:: ig, ip, npart1, npart2, icpu
   integer,dimension(1:nvector),save:: ind_grid, ind_part, ind_grid_part
@@ -698,7 +711,7 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
      do jgrid=1,numbl(icpu,ilevel)
         npart1=numbp(igrid)   ! Number of particles in the grid
         npart2=0              ! number of selected (i.e. star) particles
-        
+
         ! Count star particles in the grid
         if(npart1 > 0)then
           ipart = headp(igrid)        ! particle index
@@ -706,8 +719,8 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
            do jpart = 1, npart1
               ! Save next particle       <--- Very important !!!
               next_part = nextp(ipart)
-              !if(idp(ipart) .gt. 0 .and. tp(ipart) .ne. 0.d0) then 
-              if(idp(ipart) .ne. 0 .and. tp(ipart) .ne. 0.d0) then 
+              ! Select only star particles
+              if(is_star(typep(ipart))) then
                  npart2 = npart2+1     ! only stars
               endif
               ipart = next_part        ! Go to next particle
@@ -715,7 +728,7 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
         endif
 
         ! Gather star particles within the grid
-        if(npart2 > 0)then        
+        if(npart2 > 0)then
            ig = ig+1
            ind_grid(ig) = igrid
            ipart = headp(igrid)
@@ -724,14 +737,14 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
               ! Save next particle      <--- Very important !!!
               next_part = nextp(ipart)
               ! Select only star particles
-              if(idp(ipart) .ne. 0 .and. tp(ipart) .ne. 0.d0) then
+              if(is_star(typep(ipart))) then
                  if(ig==0)then
-                    ig=1      
+                    ig=1
                     ind_grid(ig)=igrid
                  end if
                  ip = ip+1
                  ind_part(ip) = ipart
-                 ind_grid_part(ip) = ig ! points to grid a star is in  
+                 ind_grid_part(ip) = ig ! points to grid a star is in
               endif
               if(ip == nvector)then
                  call star_RT_vsweep( &
@@ -750,8 +763,11 @@ SUBROUTINE star_RT_feedback(ilevel, dt)
         call star_RT_vsweep( &
              ind_grid,ind_part,ind_grid_part,ig,ip,dt,ilevel)
      endif
-  end do 
+  end do
   ! End loop over cpus
+
+  if(heat_unresolved_HII.gt.0) &
+       call heat_unresolved_HII_regions(ilevel,dtnew(ilevel))
 
 111 format('   Entering star_rt_feedback for level ',I2)
 #endif
@@ -764,31 +780,31 @@ END SUBROUTINE star_RT_feedback
 !*************************************************************************
 FUNCTION getSEDLuminosity(X, Y, N, e0, e1)
 
-! Compute and return luminosity in energy interval (e0,e1) [eV]   
-! in SED Y(X). Assumes X is in Angstroms and Y in Lo/Angstroms/Msun. 
-! (Lo=[Lo_sun], Lo_sun=[erg s-1]. total solar luminosity is 
+! Compute and return luminosity in energy interval (e0,e1) [eV]
+! in SED Y(X). Assumes X is in Angstroms and Y in Lo/Angstroms/Msun.
+! (Lo=[Lo_sun], Lo_sun=[erg s-1]. total solar luminosity is
 ! Lo_sun=10^33.58 erg/s)
-! returns: Photon luminosity in, [# s-1 Msun-1], 
+! returns: Photon luminosity in, [# s-1 Msun-1],
 !                             or [eV s-1 Msun-1] if SED_isEgy=true
 !-------------------------------------------------------------------------
-  use rt_parameters,only:c_cgs, hp, ev_to_erg, SED_isEgy
+  use rt_parameters,only:SED_isEgy
   use spectrum_integrator_module
-  real*8:: getSEDLuminosity, X(n), Y(n), e0, e1
+  use constants,only:L_sun, c_cgs, hplanck, eV2erg
+  real(kind=8):: getSEDLuminosity, X(n), Y(n), e0, e1
   integer :: N, species
-  real*8,parameter :: const=1.0e-8/hp/c_cgs
-  real*8,parameter :: Lsun=3.8256d33 ! Solar luminosity [erg/s]
-  ! const is a div by ph energy => ph count.  1e-8 is a conversion into 
+  real(kind=8),parameter :: const=1.0e-8/hplanck/c_cgs
+  ! const is a div by ph energy => ph count.  1e-8 is a conversion into
   ! cgs, since wly=[angstrom] h=[erg s-1], c=[cm s-1]
 !-------------------------------------------------------------------------
   species          = 1                   ! irrelevant but must be included
   if(.not. SED_isEgy) then               !  Photon number per sec per Msun
      getSEDLuminosity = const &
           * integrateSpectrum(X, Y, N, e0, e1, species, fLambda)
-     getSEDLuminosity = getSEDLuminosity*Lsun  ! Scale by solar luminosity
+     getSEDLuminosity = getSEDLuminosity*L_sun ! Scale by solar luminosity
   else                             ! SED_isEgy=true -> eV per sec per Msun
      getSEDLuminosity = integrateSpectrum(X, Y, N, e0, e1, species, f1)
      ! Scale by solar lum and convert to eV (bc group energies are in eV)
-     getSEDLuminosity = getSEDLuminosity/eV_to_erg*Lsun 
+     getSEDLuminosity = getSEDLuminosity/eV2erg*L_sun
   endif
 END FUNCTION getSEDLuminosity
 
@@ -797,13 +813,13 @@ FUNCTION getSEDEgy(X, Y, N, e0, e1)
 
 ! Compute average energy, in eV, in energy interval (e0,e1) [eV] in SED
 ! Y(X). Assumes X is in Angstroms and Y is energy weight per angstrom
-! (not photon count). 
+! (not photon count).
 !-------------------------------------------------------------------------
-  use rt_parameters,only:c_cgs, eV_to_erg, hp
+  use constants,only:c_cgs, eV2erg, hplanck
   use spectrum_integrator_module
-  real*8:: getSEDEgy, X(N), Y(N), e0, e1, norm
+  real(kind=8):: getSEDEgy, X(N), Y(N), e0, e1, norm
   integer :: N,species
-  real*8,parameter :: const=1.d8*hp*c_cgs/eV_to_erg! energy conversion
+  real(kind=8),parameter :: const=1d8*hplanck*c_cgs/eV2erg  ! energy conv.
 !-------------------------------------------------------------------------
   species      = 1                       ! irrelevant but must be included
   norm         = integrateSpectrum(X, Y, N, e0, e1, species, fLambda)
@@ -814,15 +830,15 @@ END FUNCTION getSEDEgy
 !*************************************************************************
 FUNCTION getSEDcsn(X, Y, N, e0, e1, species)
 
-! Compute and return average photoionization 
-! cross-section, in cm^2, for a given energy interval (e0,e1) [eV] in 
-! SED Y(X). Assumes X is in Angstroms and that Y is energy weight per 
+! Compute and return average photoionization
+! cross-section, in cm^2, for a given energy interval (e0,e1) [eV] in
+! SED Y(X). Assumes X is in Angstroms and that Y is energy weight per
 ! angstrom (not photon #).
 ! Species is a code for the ion in question: 1=HI, 2=HeI, 3=HeIII
 !-------------------------------------------------------------------------
   use spectrum_integrator_module
   use rt_parameters,only:ionEVs
-  real*8:: getSEDcsn, X(N), Y(N), e0, e1, norm
+  real(kind=8):: getSEDcsn, X(N), Y(N), e0, e1, norm
   integer :: N, species
 !-------------------------------------------------------------------------
   if(e1 .gt. 0. .and. e1 .le. ionEvs(species)) then
@@ -835,15 +851,15 @@ END FUNCTION getSEDcsn
 !************************************************************************
 FUNCTION getSEDcse(X, Y, N, e0, e1, species)
 
-! Compute and return average energy weighted photoionization 
-! cross-section, in cm^2, for a given energy interval (e0,e1) [eV] in 
-! SED Y(X). Assumes X is in Angstroms and that Y is energy weight per 
+! Compute and return average energy weighted photoionization
+! cross-section, in cm^2, for a given energy interval (e0,e1) [eV] in
+! SED Y(X). Assumes X is in Angstroms and that Y is energy weight per
 ! angstrom (not photon #).
 ! Species is a code for the ion in question: 1=HI, 2=HeI, 3=HeIII
 !-------------------------------------------------------------------------
   use spectrum_integrator_module
   use rt_parameters,only:ionEVs
-  real*8:: getSEDcse, X(N), Y(N), e0, e1, norm
+  real(kind=8):: getSEDcse, X(N), Y(N), e0, e1, norm
   integer :: N, species
 !-------------------------------------------------------------------------
   if(e1 .gt. 0. .and. e1 .le. ionEvs(species)) then
@@ -855,10 +871,10 @@ END FUNCTION getSEDcse
 
 !*************************************************************************
 SUBROUTINE rebin_log(xint_log, yint_log,                                 &
-               data,       nx,       ny,     x,     y,     nz,           & 
+               data,       nx,       ny,     x,     y,     nz,           &
                new_data, new_nx, new_ny, new_x, new_y      )
 
-! Rebin the given 2d data into constant logarithmic intervals, using 
+! Rebin the given 2d data into constant logarithmic intervals, using
 ! linear interpolation.
 ! xint_log,  => x and y intervals in the rebinned data. If negative,
 ! yint_log      these values represent the new number of bins.
@@ -870,15 +886,15 @@ SUBROUTINE rebin_log(xint_log, yint_log,                                 &
 ! new_nx,ny <=  Number of points in x and y in the rebinned data
 ! new_x,y   <=  x and y point values for the rebinned data
 !-------------------------------------------------------------------------
-  real*8:: xint_log, yint_log
+  real(kind=8):: xint_log, yint_log
   integer,intent(in):: nx, ny, nz
   integer::new_nx, new_ny
-  real*8,intent(in):: x(nx),y(ny)
-  real*8,intent(in):: data(nx,ny,nz)
-  real*8,dimension(:,:,:),allocatable:: new_data
-  real*8,dimension(:),allocatable:: new_x, new_lgx, new_y, new_lgy
-  real*8:: dx0, dx1, dy0, dy1, x_step, y_step
-  real*8:: x0lg, x1lg, y0lg, y1lg
+  real(kind=8),intent(in):: x(nx),y(ny)
+  real(kind=8),intent(in):: data(nx,ny,nz)
+  real(kind=8),dimension(:,:,:),allocatable:: new_data
+  real(kind=8),dimension(:),allocatable:: new_x, new_lgx, new_y, new_lgy
+  real(kind=8):: dx0, dx1, dy0, dy1, x_step, y_step
+  real(kind=8):: x0lg, x1lg, y0lg, y1lg
   integer :: i, j, ix, iy, ix1, iy1
 !-------------------------------------------------------------------------
   if(allocated(new_x)) deallocate(new_x)
@@ -886,37 +902,37 @@ SUBROUTINE rebin_log(xint_log, yint_log,                                 &
   if(allocated(new_data)) deallocate(new_data)
 
   ! Find dimensions of the new_data and initialize it
-  x0lg = log10(x(1));   x1lg = log10(x(nx)) 
+  x0lg = log10(x(1));   x1lg = log10(x(nx))
   y0lg = log10(y(1));   y1lg = log10(y(ny))
-  
+
   if(xint_log .lt. 0 .and. nx .gt. 1) then
-     new_nx=-xint_log                             ! xint represents wanted
+     new_nx=int(-xint_log)                        ! xint represents wanted
      xint_log = (x1lg-x0lg)/(new_nx-1)            !     number of new bins
   else
-     new_nx = (x1lg-x0lg)/xint_log + 1
+     new_nx =int((x1lg-x0lg)/xint_log) + 1
   endif
   allocate(new_x(new_nx)) ; allocate(new_lgx(new_nx))
   do i = 0, new_nx-1                              !  initialize the x-axis
-     new_lgx(i+1) = x0lg + i*xint_log 
+     new_lgx(i+1) = x0lg + i*xint_log
   end do
-  new_x=10.d0**new_lgx
+  new_x=10d0**new_lgx
 
   if(yint_log .lt. 0 .and. ny .gt. 1) then        ! yint represents wanted
-     new_ny=-yint_log                             !     number of new bins
+     new_ny=int(-yint_log)                        !     number of new bins
      yint_log = (y1lg-y0lg)/(new_ny-1)
   else
-     new_ny = (y1lg-y0lg)/yint_log + 1
+     new_ny = int((y1lg-y0lg)/yint_log) + 1
   endif
   allocate(new_y(new_ny)) ; allocate(new_lgy(new_ny))
   do j = 0, new_ny-1                              !      ...and the y-axis
      new_lgy(j+1) = y0lg + j*yint_log
   end do
-  new_y=10.d0**new_lgy
+  new_y=10d0**new_lgy
 
   ! Initialize new_data and find values for each point in it
   allocate(new_data(new_nx, new_ny, nz))
-  do j = 1, new_ny  
-     call locate(y, ny, new_y(j), iy) 
+  do j = 1, new_ny
+     call locate(y, ny, new_y(j), iy)
      ! y(iy) <= new_y(j) <= y(iy+1)
      ! iy is lower bound, so it can be zero but not larger than ny
      if(iy < 1) iy=1
@@ -966,30 +982,40 @@ SUBROUTINE write_SEDtable()
 
 ! Write the SED properties to a file (this is just in debugging, to check
 ! if the SEDs are being read correctly).
+! Photon group properties: age [Gyr], metal mass fraction,
+! luminosity [photons s-1 Msun-1], cumulative luminosity [photons Msun-1],
+! group energy [ergs], csn_HX [cm2], cse_HX [cm2], where HX=H2, HI, HeI,
+! and HeII; H2 and He are optional
 !-------------------------------------------------------------------------
+  use rt_parameters,only: nIons
   character(len=128)::filename
-  integer::ip, i, j
+  integer::ip, i, j, k
 !-------------------------------------------------------------------------
   do ip=1,nSEDgroups
      write(filename,'(A, I1, A)') 'SEDtable', ip, '.list'
      open(10, file=filename, status='unknown')
      write(10,*) SED_nA, SED_nZ
-     
+
      do j = 1,SED_nz
         do i = 1,SED_nA
-           write(10,900)                                                 &
-                SED_ages(i)        ,    SED_zeds(j)        ,             &
-                SED_table(i,j,ip,1),    SED_table(i,j,ip,2),             &
-                SED_table(i,j,ip,3),    SED_table(i,j,ip,4),             &
-                SED_table(i,j,ip,5),    SED_table(i,j,ip,6),             &
-                SED_table(i,j,ip,7),    SED_table(i,j,ip,8),             &
-                SED_table(i,j,ip,9)
+           write(10,900,advance='no')                                    &
+                 SED_ages(i)        ,    SED_zeds(j)        ,            &
+                 SED_table(i,j,ip,1),    SED_table(i,j,ip,2),            &
+                 SED_table(i,j,ip,3)
+           if(nIons .gt. 1) then
+             do k = 1,nIons-1
+                 write(10,901,advance='no')                              &
+                       SED_table(i,j,ip,2+2*k), SED_table(i,j,ip,3+2*k)
+              enddo
+           endif
+           write(10,901)                                                 &
+                 SED_table(i,j,ip,2+2*nIons), SED_table(i,j,ip,3+2*nIons)
         end do
      end do
      close(10)
   end do
-900 format (ES15.4, ES15.4, ES15.4, ES15.4, f15.4                        &
-           ,ES15.4, ES15.4, ES15.4, ES15.4, ES15.4, ES15.4)
+900 format (ES15.4, ES15.4, ES15.4, ES15.4, f15.4)
+901 format (ES15.4, ES15.4)
 
 END SUBROUTINE write_SEDtable
 
@@ -999,32 +1025,32 @@ SUBROUTINE inp_SED_table(age, Z, nProp, same, ret)
 ! Compute SED property by interpolation from table.
 ! input/output:
 ! age   => Star population age [Gyrs]
-! Z     => Star population metallicity [m_metals/m_tot] 
-! nprop => Number of property to fetch 
+! Z     => Star population metallicity [m_metals/m_tot]
+! nprop => Number of property to fetch
 !          1=log(photon # intensity [# Msun-1 s-1]),
 !          2=log(cumulative photon # intensity [# Msun-1]),
-!          3=avg_egy, 2+2*iIon=avg_csn, 3+2*iIon=avg_cse 
-! same  => If true then assume same age and Z as used in last call. 
+!          3=avg_egy, 2+2*iIon=avg_csn, 3+2*iIon=avg_cse
+! same  => If true then assume same age and Z as used in last call.
 !          In this case the interpolation indexes can be recycled.
-! ret   => The interpolated values of the sed property for every photon 
+! ret   => The interpolated values of the sed property for every photon
 !          group
 !-------------------------------------------------------------------------
   use amr_commons
   use rt_parameters
-  real*8, intent(in):: age, Z
-  real*8:: lgAge, lgZ
+  real(kind=8), intent(in):: age, Z
+  real(kind=8):: lgAge, lgZ
   integer:: nProp
   logical:: same
-  real*8,dimension(:):: ret
+  real(kind=8),dimension(:):: ret
   integer,save:: ia, iz
-  real*8,save:: da, da0, da1, dz, dz0, dz1
+  real(kind=8),save:: da, da0, da1, dz, dz0, dz1
 !-------------------------------------------------------------------------
   ! ia, iz: lower indexes: 0<ia<sed_nA etc.
-  ! da0, da1, dz0, dz1: proportional distances from edges: 
+  ! da0, da1, dz0, dz1: proportional distances from edges:
   ! 0<=da0<=1, 0<=da1<=1 etc.
   if(.not. same) then
      if(age.le.0d0) then
-        lgAge=-4d0 
+        lgAge=-4d0
      else
         lgAge = log10(age)
      endif
@@ -1033,11 +1059,17 @@ SUBROUTINE inp_SED_table(age, Z, nProp, same, ret)
      da = SED_ages(ia+1)-SED_ages(ia)
      da0= min( max(   (age-SED_ages(ia)) /da,       0. ), 1.          )
      da1= min( max(  (SED_ages(ia+1)-age)/da,       0. ), 1.          )
-     
-     iz = min(max(floor((lgZ-SED_lgZ0)/SED_dlgZ ) + 1,   1  ),  SED_nZ-1 )
-     dz = sed_Zeds(iz+1)-SED_Zeds(iz)
-     dz0= min( max(   (Z-SED_zeds(iz)) /dz,         0. ),  1.         )
-     dz1= min( max(  (SED_Zeds(iz+1)-Z)/dz,         0. ),  1.         )
+
+     if(is_SED_single_Z)then
+        iz = 1
+        dz0= 0.0d0
+        dz1= 1.0d0
+     else
+        iz = min(max(floor((lgZ-SED_lgZ0)/SED_dlgZ ) + 1,   1  ),  SED_nZ-1 )
+        dz = sed_Zeds(iz+1)-SED_Zeds(iz)
+        dz0= min( max(   (Z-SED_zeds(iz)) /dz,         0. ),  1.         )
+        dz1= min( max(  (SED_Zeds(iz+1)-Z)/dz,         0. ),  1.         )
+     endif
 
      if (abs(da0+da1-1.0d0) > 1.0d-5 .or. abs(dz0+dz1-1.0d0) > 1.0d-5) then
         write(*,*) 'Screwed up the sed interpolation ... '
@@ -1056,17 +1088,17 @@ END SUBROUTINE inp_SED_table
 !*************************************************************************
 SUBROUTINE getNPhotonsEmitted(age1_Gyr, dt_Gyr, Z, ret)
 
-! Compute number of photons emitted by a stellar particle per solar mass 
+! Compute number of photons emitted by a stellar particle per solar mass
 ! over a timestep.
 ! input/output:
 ! age1_Gyr => Star population age [Gyrs] at timestep end
 ! dt_gyr   => Timestep length in Gyr
-! Z        => Star population metallicity [m_metals/m_tot] 
+! Z        => Star population metallicity [m_metals/m_tot]
 ! ret      => # of photons emitted per solar mass over timestep
 !-------------------------------------------------------------------------
   use rt_parameters
-  real*8,intent(in):: age1_Gyr, dt_Gyr, Z
-  real*8,dimension(nSEDgroups):: ret, Lc0, Lc1
+  real(kind=8),intent(in):: age1_Gyr, dt_Gyr, Z
+  real(kind=8),dimension(nSEDgroups):: ret, Lc0, Lc1
 !-------------------------------------------------------------------------
   ! Lc0 = cumulative emitted photons at the start of the timestep
   call inp_SED_table(age1_Gyr-dt_Gyr, Z, 2, .false., Lc0)
@@ -1088,7 +1120,7 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
 ! using array rtunew.
 ! Radiation is injected into cells at level ilevel, but it is important
 ! to know that ilevel-1 cells may also get some radiation. This is due
-! to star particles that have just crossed to a coarser level. 
+! to star particles that have just crossed to a coarser level.
 !
 ! ind_grid      =>  grid indexes in amr_commons (1 to ng)
 ! ind_part      =>  star indexes in pm_commons(1 to np)
@@ -1105,36 +1137,36 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
   integer::ng,np,ilevel
   integer,dimension(1:nvector)::ind_grid
   integer,dimension(1:nvector)::ind_grid_part,ind_part
-  real*8::dt
+  real(kind=8)::dt
   !-----------------------------------------------------------------------
   integer::i,j,idim,nx_loc,ip
-  real*8::dx,dx_loc,scale,vol_loc
+  real(kind=8)::dx,dx_loc,scale,vol_loc
   ! Grid based arrays
-  real*8,dimension(1:nvector,1:ndim),save::x0
+  real(kind=8),dimension(1:nvector,1:ndim),save::x0
   integer ,dimension(1:nvector),save::ind_cell
   integer ,dimension(1:nvector,1:threetondim),save::nbors_father_cells
   integer ,dimension(1:nvector,1:twotondim),save::nbors_father_grids
   ! Particle based arrays
   logical,dimension(1:nvector),save::ok
-  real*8,dimension(1:nvector,ngroups),save::part_NpInp
-  real*8,dimension(1:nvector,1:ndim),save::x
+  real(kind=8),dimension(1:nvector,ngroups),save::part_NpInp
+  real(kind=8),dimension(1:nvector,1:ndim),save::x
   integer ,dimension(1:nvector,3),save::id=0,igd=0,icd=0
   integer ,dimension(1:nvector),save::igrid,icell,indp,kg
-  real*8,dimension(1:3)::skip_loc
+  real(kind=8),dimension(1:3)::skip_loc
   ! units and temporary quantities
-  real*8::age, z, scale_inp, scale_Nphot, dt_Gyr, dt_loc_Gyr &
+  real(kind=8)::age, z=0., scale_inp, scale_Nphot, dt_Gyr, dt_loc_Gyr    &
             , scale_msun, mass, t_sne_Gyr
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v, scale_Np  & 
             , scale_Fp
-  real*8,parameter::vol_factor=2**ndim   ! Vol factor for ilevel-1 cells
+  real(kind=8),parameter::vol_factor=2**ndim   ! Vol factor for ilevel-1 cells
 #ifdef NTRACEGROUPS
   integer::dumpid
-  real*8::adiff,adiffnew,nptot
-  real*8,dimension(1:ntraceGroups)::npfrac
+  real(kind=8)::adiff,adiffnew,nptot
+  real(kind=8),dimension(1:ntraceGroups)::npfrac
   integer::hindex,hstart,hfin
 #endif
 !-------------------------------------------------------------------------
-  if(.not. metal) z = log10(max(z_ave*0.02, 10.d-5))![log(m_metals/m_tot)]
+  if(.not. metal) z = max(z_ave*0.02, 10d-5)![m_metals/m_tot]
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
   call rt_units(scale_Np, scale_Fp)
@@ -1149,9 +1181,9 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
   scale = boxlen/dble(nx_loc) ! usually scale == 1
   dx_loc = dx*scale
   vol_loc = dx_loc**ndim
-  scale_inp = rt_esc_frac * scale_d / scale_np / vol_loc / m_sun    
-  scale_nPhot = vol_loc * scale_np * scale_l**ndim / 1.d50
-  scale_msun = scale_d * scale_l**ndim / m_sun    
+  scale_inp = rt_esc_frac * scale_d / scale_np / vol_loc / M_sun
+  scale_nPhot = vol_loc * scale_np * scale_l**ndim / 1d50
+  scale_msun = scale_d * scale_l**ndim / M_sun
   t_sne_Gyr = t_sne / 1d3
 
   ! Lower left corners of 3x3x3 grid-cubes (with given grid in center)
@@ -1167,7 +1199,7 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
   end do
   call get3cubefather(&
           ind_cell, nbors_father_cells, nbors_father_grids, ng, ilevel)
-  ! now nbors_father cells are a cube of 27 cells with ind_cell in the 
+  ! now nbors_father cells are a cube of 27 cells with ind_cell in the
   ! middle and nbors_father_grids are the 8 grids that contain these 27
   ! cells (though only one of those is fully included in the cube)
 
@@ -1176,16 +1208,16 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
      do j = 1, np
         x(j,idim) = xp(ind_part(j),idim)/scale + skip_loc(idim)
         x(j,idim) = x(j,idim) - x0(ind_grid_part(j),idim)
-        x(j,idim) = x(j,idim)/dx 
-        ! so 0<x<2 is bottom cell, ...., 4<x<6 is top cell 
+        x(j,idim) = x(j,idim)/dx
+        ! so 0<x<2 is bottom cell, ...., 4<x<6 is top cell
      end do
   end do
 
   ! NGP at level ilevel
   do idim=1,ndim
      do j=1,np
-        id(j,idim) = x(j,idim) ! So id=0-5 is the cell (in the 
-     end do                    ! 3x3x3 supercube) containing the star
+        id(j,idim) = int(x(j,idim)) ! So id=0-5 is the cell (in the
+     end do                         ! 3x3x3 supercube) containing the star
   end do
 
   ! Compute parent grids
@@ -1198,8 +1230,8 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
      kg(j) = 1 + igd(j,1) + 3*igd(j,2) + 9*igd(j,3) ! 1 to 27
   end do
   do j = 1, np
-     igrid(j) = son(nbors_father_cells(ind_grid_part(j),kg(j))) 
-     ! grid (not cell) containing the star 
+     igrid(j) = son(nbors_father_cells(ind_grid_part(j),kg(j)))
+     ! grid (not cell) containing the star
   end do
 
   ! Check if particles are entirely in level ilevel.
@@ -1207,7 +1239,7 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
   ok(1:np) = .true.
   do j = 1, np
      ok(j) = ok(j) .and. igrid(j) > 0
-  end do ! if ok(j) is true then particle j's cell contains a grid. 
+  end do ! if ok(j) is true then particle j's cell contains a grid.
   ! Otherwise it is a leaf, and we need to fill it with radiation.
 
   ! Compute parent cell position within it's grid
@@ -1228,7 +1260,7 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
      ! Find all particles that have moved to a coarser level
      ! and assign their injection to the closest cell in
      ! the grid originally owning the particle.
-     
+
      ! Compute parent cell position within ind_grid(ind_grid_part(j)):
      do idim = 1, ndim
         do j = 1, np
@@ -1251,7 +1283,7 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
 
   ! Compute parent cell adress and particle radiation contribution
   do j = 1, np
-     if(metal)z= max(zp(ind_part(j)), 10.d-5)      !      [m_metals/m_tot]
+     if(metal)z= max(zp(ind_part(j)), 10d-5)       !      [m_metals/m_tot]
      call getAgeGyr(tp(ind_part(j)), age)          !  End-of-dt age [Gyrs]
      ! For tracing photons based on stellar age 
 #ifdef NTRACEGROUPS
@@ -1290,8 +1322,7 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
         indp(j) = nbors_father_cells(ind_grid_part(j),kg(j))
      end if
   end do
-
-
+  ! Increase photon density in cell due to stellar radiation
   do j=1,np
 
 !Get the tracer group id of the star particle
@@ -1307,9 +1338,8 @@ SUBROUTINE star_RT_vsweep(ind_grid,ind_part,ind_grid_part,ng,np,dt,ilevel)
 
      !Note to harley, we want to put the metal function here as well
 #endif
-     if( .not. ok(j) ) &                                   ! ilevel-1 cell
-          part_NpInp(j,1:nSEDgroups)=part_NpInp(j,1:nSEDgroups)/vol_factor   
-
+     if(.not. ok(j) ) &                                      ! ilevel cell
+          part_NpInp(j,1:nSEDgroups)=part_NpInp(j,1:nSEDgroups)/vol_factor 
      do ip=1,nSEDgroups
 
 #ifdef NTRACEGROUPS
@@ -1349,9 +1379,9 @@ SUBROUTINE get_tracer_group_from_halo(pos_star,groupindex,minind1)
   use pm_commons
   use rt_hydro_commons
   use rt_parameters
-  real*8,dimension(1:ndim)::pos_star,xdist
+  real(kind=8),dimension(1:ndim)::pos_star,xdist
   integer::groupindex,minind1, hcount, i, mindcount, mindrcount
-  real*8::distance,donrvir,mindist,minrdist
+  real(kind=8)::distance,donrvir,mindist,minrdist
 
 #ifndef NTRACEGROUPS
   return
@@ -1418,24 +1448,26 @@ END MODULE SED_module
 
 !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 ! Module for UV table of redshift dependent photon fluxes, cross sections
-! and photon energies, per photon group. This is mainly useful for 
-! calculating heating rates due to the homogeneous UV background in the 
-! cooling-module, and for  radiative transfer of the UV background, where 
-! we then assign intensities, average cross sections and energies to UV 
+! and photon energies, per photon group. This is mainly useful for
+! calculating heating rates due to the homogeneous UV background in the
+! cooling-module, and for  radiative transfer of the UV background, where
+! we then assign intensities, average cross sections and energies to UV
 ! photon groups.
-! 
+!
 ! There are two tables of UV properties:
-! UV_rates_table: Integrated ionization and heating rates for a 
+! UV_rates_table: Integrated ionization and heating rates for a
 !                 homogeneous UV background.
-! UV_groups_table: UV properties integrated over each photon group 
-!                 wavelength interval: photon flux, average energy, 
+! UV_groups_table: UV properties integrated over each photon group
+!                 wavelength interval: photon flux, average energy,
 !                 average cross section, energy weighted cross section.
 !_________________________________________________________________________
 !
 MODULE UV_module
 !_________________________________________________________________________
+  use amr_parameters,only:dp
   use spectrum_integrator_module
-  use rt_parameters,only:c_cgs, eV_to_erg, hp, nIons, ionEVs, nGroups
+  use rt_parameters,only:nIons, nIonsUsed, ionEVs, nGroups
+  use constants,only:pi, c_cgs, eV2erg, hplanck
 
   implicit none
 
@@ -1447,55 +1479,55 @@ MODULE UV_module
 
   ! UV properties for different redshifts---------------------------------
   integer::UV_nz
-  real*8,allocatable,dimension(:)::UV_zeds
+  real(kind=8),allocatable,dimension(:)::UV_zeds
   ! Redshift interval
-  real*8::UV_minz, UV_maxz  
+  real(kind=8)::UV_minz, UV_maxz  
   ! Table of integrated ionization and heating rates per ion species
   ! (UV_nz, nIons, 2):(z, nIon, ionization rate [# s-1]: Hrate [erg s-1]) 
-  real*8,allocatable,dimension(:,:,:)::UV_rates_table
+  real(kind=8),allocatable,dimension(:,:,:)::UV_rates_table
   ! rt_n_UVsrc vectors of redshift dependent fluxes for UV background
-  real*8,allocatable::UV_fluxes_cgs(:)    !                    [#/cm2/s]
-  integer::nUVgroups=0                      !        # of UV photon groups 
+  real(kind=8),allocatable::UV_fluxes_cgs(:)    !                [#/cm2/s]
+  integer::nUVgroups=0                          !    # of UV photon groups 
   ! UV group indexes among nGroup groups, 
   ! UV Np indexes among solve_cooling vars:
   integer,allocatable::iUVgroups(:),iUVvars_cool(:) 
   ! Table of photon group props (UV_nz, nUVgroups, 1+2*nIons): 
-  !(z, group, flux [#/cm2/s]: nIons*csn [cm-2]: nIons*egy [ev])
-  real*8,allocatable,dimension(:,:,:)::UV_groups_table
+  !(z, group, flux [#/cm2/s]: nIons*csn [cm-2]: nIons*egy [eV])
+  real(kind=8),allocatable,dimension(:,:,:)::UV_groups_table
   ! The tables do not have constant redshift intervals, so we need to
   ! first locate the correct interval when doing interpolation.
-  real*8,parameter::fourPi=12.566371
   ! ----------------------------------------------------------------------
 
 CONTAINS
 
 !*************************************************************************
 SUBROUTINE init_UV_background()
-! Initiate UV props table, which gives photon fluxes and average photon 
+! Initiate UV props table, which gives photon fluxes and average photon
 ! cross sections and energies of each photon group as a function of z.
-! The data is read from a file specified by uv_file containing: 
+! The data is read from a file specified by uv_file containing:
 ! a) number of redshifts
 ! b) redshifts (increasing order)
 ! c) number of wavelengths
 ! d) wavelengths (increasing order) [Angstrom]
 ! e) fluxes per (redshift,wavelength) [photons cm-2 s-1 A-1 sr-1]
 !-------------------------------------------------------------------------
-  use amr_commons,only:myid,IOGROUPSIZE,ncpu
+  use amr_commons,only:myid
   use rt_parameters
   use SED_module
+  use mpi_mod
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  use amr_commons,only:IOGROUPSIZE,ncpu
+  real(kind=8),allocatable  :: tbl2(:,:)
+  integer::dummy_io,info2,ierr
 #endif
   integer:: nLs                                 ! # of bins of wavelength
-  real*8,allocatable  :: Ls(:)            ! Wavelengths
-  real*8,allocatable  :: UV(:,:)          ! UV f(lambda,z)
-  real*8,allocatable  :: tbl(:,:), tbl2(:,:)
-  integer::i,iz,ip,ii,locid,ncpu2,ierr
+  real(kind=8),allocatable  :: Ls(:)            ! Wavelengths
+  real(kind=8),allocatable  :: UV(:,:)          ! UV f(lambda,z)
+  real(kind=8),allocatable  :: tbl(:,:)
+  integer::i,iz,ip,ii,locid,ncpu2
   logical::ok
-  real*8::pL0,pL1
+  real(kind=8)::pL0,pL1
   integer,parameter::tag=1133
-  integer::dummy_io,info2
-
 !-------------------------------------------------------------------------
   ! First check if there is any need for UV setup:
   if(rt_UVsrc_nHmax .le. 0d0 .and. .not. haardt_madau) return
@@ -1507,7 +1539,7 @@ SUBROUTINE init_UV_background()
        call get_environment_variable('RAMSES_UV_FILE', UV_FILE)
   inquire(file=TRIM(uv_file), exist=ok)
   if(.not. ok)then
-     if(myid.eq.1) then 
+     if(myid.eq.1) then
         write(*,*)'Cannot access UV file ',TRIM(uv_file)
         write(*,*)'File '//TRIM(uv_file)//' not found'
         write(*,*)'You need to set the RAMSES_UV_FILE envvar' // &
@@ -1515,7 +1547,7 @@ SUBROUTINE init_UV_background()
      endif
      call clean_stop
   end if
-  
+
   ! Wait for the token
 #ifndef WITHOUTMPI
   if(IOGROUPSIZE>0) then
@@ -1543,8 +1575,7 @@ SUBROUTINE init_UV_background()
      end if
   endif
 #endif
-  
-  
+
   ! If mpi then share the UV integration between the cpus:
 #ifndef WITHOUTMPI
   call MPI_COMM_RANK(MPI_COMM_WORLD,locid,ierr)
@@ -1558,13 +1589,13 @@ SUBROUTINE init_UV_background()
   ! so that we start injecting at z_reion
   if(z_reion .gt. UV_zeds(UV_nz-1))  UV_zeds(UV_nz) = z_reion
   UV_minz = UV_zeds(1) ; UV_maxz=UV_zeds(UV_nz)
-  
+
   ! Non-propagated UV background -----------------------------------------
   if(haardt_madau) then
      if(myid==1) print*,'The UV background is homogeneous'
      allocate(UV_rates_table(UV_nz, nIons, 2))
      allocate(tbl(UV_nz, 2))
-     do ii = 1, nIons
+     do ii = 1, nIonsUsed
         tbl=0.
         do iz = locid+1,UV_nz,ncpu2
            tbl(iz,1)= getUV_Irate(Ls,UV(:,iz),nLs,ii)
@@ -1576,8 +1607,8 @@ SUBROUTINE init_UV_background()
              MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, ierr)
         tbl = tbl2
         deallocate(tbl2)
-#endif     
-        UV_rates_table(:,ii,:)=tbl 
+#endif
+        UV_rates_table(:,ii,:)=tbl
      end do
      deallocate(tbl)
      if (myid==1) call write_UVrates_table
@@ -1592,7 +1623,7 @@ SUBROUTINE init_UV_background()
   !       cross sections as the next-highest redshift.                   !
 
   ! Propagated UV background----------------------------------------------
-  if(rt_UVsrc_nHmax .gt. 0.d0) then ! UV propagation from diffuse cells--
+  if(rt_UVsrc_nHmax .gt. 0d0) then ! UV propagation from diffuse cells--
      if(myid==1) print*,'The UV background is propagated'
      if(myid==1 .and. haardt_madau) then
           print*,'ATT: UV background is BOTH homogeneous and propagated'
@@ -1612,17 +1643,17 @@ SUBROUTINE init_UV_background()
      endif
 
      ! Initialize photon groups table-------------------------------------
-     allocate(UV_groups_table(UV_nz, nUVgroups, 2+2*nIons))                   
-     allocate(tbl(UV_nz, 2+2*nIons))                                      
+     allocate(UV_groups_table(UV_nz, nUVgroups, 2+2*nIons))
+     allocate(tbl(UV_nz, 2+2*nIons))
      do ip = 1,nUVgroups           !                    Loop photon groups
         tbl=0.
         pL0 = groupL0(nSEDgroups+ip) !  Energy interval of photon group ip
         pL1 = groupL1(nSEDgroups+ip) !
         do iz = locid+1,UV_nz,ncpu2
            tbl(iz,1) =        getUVFlux(Ls,UV(:,iz),nLs,pL0,pL1)
-           if(tbl(iz,1) .eq. 0.d0) cycle     ! Can't integrate zero fluxes
+           if(tbl(iz,1) .eq. 0d0) cycle     ! Can't integrate zero fluxes
            tbl(iz,2) =        getUVEgy(Ls,UV(:,iz),nLs,pL0,pL1)
-           do ii = 1,nIons
+           do ii = 1,nIonsUsed
               tbl(iz,1+ii*2)= getUVcsn( Ls,UV(:,iz),nLs,pL0,pL1,ii)
               tbl(iz,2+ii*2)= getUVcse( Ls,UV(:,iz),nLs,pL0,pL1,ii)
            end do
@@ -1633,10 +1664,10 @@ SUBROUTINE init_UV_background()
              MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,ierr)
         tbl = tbl2
         deallocate(tbl2)
-#endif     
-        if(tbl(UV_nz,1) .eq. 0.d0) &            !                Zero flux
+#endif
+        if(tbl(UV_nz,1) .eq. 0d0) &            !                Zero flux
              tbl(UV_nz,2:)=tbl(UV_nz-1,2:)
-        UV_groups_table(:,ip,:)=tbl 
+        UV_groups_table(:,ip,:)=tbl
      end do
      deallocate(tbl) ; deallocate(Ls) ; deallocate(UV)
 
@@ -1655,17 +1686,18 @@ SUBROUTINE inp_UV_rates_table(z, ret, z_damp)
 ! z_damp=> Optional. If set and true, the UV rates are expoenentially
 !          damped according to the difference z-z_reion (i.e. strong
 !          damping if z > z_reion, and a gradual decrease in the damping
-!          when z~z_reion).  
+!          when z~z_reion).
 !-------------------------------------------------------------------------
   use amr_parameters
-  real*8, intent(in):: z
-  real*8:: ret(nIons,2), dz0, dz1, zr_factor
+  real(kind=8), intent(in):: z
+  real(kind=8):: ret(nIons,2), dz0, dz1, zr_factor
   integer:: iz0, iz1
   logical, optional, intent (in) :: z_damp
 !-------------------------------------------------------------------------
   ret=0. ; if(z .gt. UV_maxz) RETURN
   call inp_1d(UV_zeds, UV_nz, z, iz0, iz1, dz0, dz1)
   ret = dz0*UV_rates_table(iz1, :, :) + dz1*UV_rates_table(iz0, :, :)
+  ret = max(0d0,ret)                         ! Only positive rates allowed
   if (present(z_damp)) then
      if (z_damp) then
         zr_factor = 20d0*(z/z_reion)**6d0
@@ -1679,15 +1711,15 @@ SUBROUTINE inp_UV_groups_table(z, ret, z_damp)
 ! Compute UV properties by interpolation from table.
 ! z    => Redshift
 ! ret <=  [nGroups,1+2*nIons) interpolated values of all UV properties.
-!         1=ph. flux [#/cm2/s], 2*i=group_csn[cm-2], 1+2*i=group_egy [ev]
+!         1=ph. flux [#/cm2/s], 2*i=group_csn[cm-2], 1+2*i=group_egy [eV]
 ! z_damp=> Optional. If set and true, the UV rates are expoenentially
 !          damped according to the difference z-z_reion (i.e. strong
 !          damping if z > z_reion, and a gradual decrease in the damping
-!          when z~z_reion).  
+!          when z~z_reion).
 !-------------------------------------------------------------------------
   use amr_parameters
-  real*8, intent(in):: z
-  real*8:: ret(nUVgroups,2+2*nIons), dz0, dz1, zr_factor
+  real(kind=8), intent(in):: z
+  real(kind=8):: ret(nUVgroups,2+2*nIons), dz0, dz1, zr_factor
   integer:: iz0, iz1
   logical, optional, intent (in) :: z_damp
 !-------------------------------------------------------------------------
@@ -1711,12 +1743,12 @@ SUBROUTINE update_UVsrc
 !-------------------------------------------------------------------------
   use rt_parameters
   use SED_module
-  use amr_commons,only:t,levelmin,myid,aexp
+  use amr_commons,only:levelmin,myid,aexp
   implicit none
   integer::i
-  real*8,allocatable,save::UVprops(:,:) !Each group: flux, egy, csn, cse
+  real(kind=8),allocatable,save::UVprops(:,:) !Each group: flux, egy, csn, cse
   real(dp)::scale_Np, scale_Fp
-  real*8::redshift
+  real(kind=8)::redshift
 !-------------------------------------------------------------------------
   if(.not.rt_isDiffuseUVsrc) return
   if(nUVgroups.le.0) then
@@ -1743,7 +1775,7 @@ SUBROUTINE update_UVsrc
   call inp_UV_groups_table(redshift, UVprops, .true.)
   UV_fluxes_cgs(:)      = UVprops(:,1)
   group_egy(iUVgroups)  = UVprops(:,2)
-  do i=1,nIons
+  do i=1,nIonsUsed
      group_csn(iUVgroups,i)  = UVprops(:,1+2*i)
      group_cse(iUVgroups,i)  = UVprops(:,2+2*i)
   enddo
@@ -1759,7 +1791,6 @@ SUBROUTINE update_UVsrc
   endif
 
 900 format (20f16.6)
-!901 format (20(1pe16.6))
 END SUBROUTINE update_UVsrc
 
 !*************************************************************************
@@ -1771,42 +1802,42 @@ FUNCTION getUV_Irate(X, Y, N, species)
 ! Y(X). Assumes X is in Angstroms and Y in [# cm-2 s-1 sr-1 A-1].
 ! returns: Photoionization rate in # s-1
 !-------------------------------------------------------------------------
-  real*8:: getUV_Irate, X(N), Y(N)
+  real(kind=8):: getUV_Irate, X(N), Y(N)
   integer :: N, species
 !-------------------------------------------------------------------------
-  getUV_Irate = fourPi *  & 
+  getUV_Irate = 4*pi *  &
            integrateSpectrum(X,Y,N,dble(ionEvs(species)),X(N),species,fsig)
 END FUNCTION getUV_Irate
 
 !*************************************************************************
 FUNCTION getUV_Hrate(X, Y, N, species)
-! Compute and return heating rate per ion, given the UV background   
+! Compute and return heating rate per ion, given the UV background
 ! Y(X). Assumes X is in Angstroms and Y in [# cm-2 s-1 sr-1 A-1].
 ! returns: Heating rate in erg s-1
 !-------------------------------------------------------------------------
-  real*8:: getUV_Hrate, X(N), Y(N), e0
+  real(kind=8):: getUV_Hrate, X(N), Y(N), e0
   integer :: N, species
-  real*8,parameter :: const1=fourPi*1.d8*hp*c_cgs
-  real*8,parameter :: const2=fourPi*eV_to_erg
+  real(kind=8),parameter :: const1=4*pi*1d8*hplanck*c_cgs
+  real(kind=8),parameter :: const2=4*pi*eV2erg
 !-------------------------------------------------------------------------
   e0=ionEvs(species)
   getUV_Hrate = &
         const1*integrateSpectrum(X,Y,N, e0, X(N), species, fsigDivLambda)&
        -const2*ionEvs(species) *                                         &
-               integrateSpectrum(X,Y,N, e0, X(N), species, fsig) 
+               integrateSpectrum(X,Y,N, e0, X(N), species, fsig)
 END FUNCTION getUV_Hrate
 
 !*************************************************************************
 FUNCTION getUVFlux(X, Y, N, e0, e1)
-! Compute and return UV photon flux in energy interval (e0,e1) [eV]   
+! Compute and return UV photon flux in energy interval (e0,e1) [eV]
 ! in UV spectrum Y(X). Assumes X is in [A] and Y in # cm-2 s-1 sr-1 A-1.
 ! returns: Photon flux in # cm-2 s-1
 !-------------------------------------------------------------------------
-  real*8:: getUVflux, X(N), Y(N), e0, e1
+  real(kind=8):: getUVflux, X(N), Y(N), e0, e1
   integer :: N, species
 !-------------------------------------------------------------------------
   species          = 1                   ! irrelevant but must be included
-  getUVflux = fourPi*integrateSpectrum(X, Y, N, e0, e1, species, f1)
+  getUVflux = 4*pi*integrateSpectrum(X, Y, N, e0, e1, species, f1)
 END FUNCTION getUVflux
 
 !*************************************************************************
@@ -1814,9 +1845,9 @@ FUNCTION getUVEgy(X, Y, N, e0, e1)
 ! Compute average photon energy, in eV, in energy interval (e0,e1) [eV] in
 ! UV spectrum Y(X). Assumes X is in [A] and Y is # cm-2 s-1 sr-1 A-1.
 !-------------------------------------------------------------------------
-  real*8:: getUVEgy, X(N), Y(N), e0, e1, norm
+  real(kind=8):: getUVEgy, X(N), Y(N), e0, e1, norm
   integer :: N,species
-  real*8,parameter :: const=1.d8*hp*c_cgs/eV_to_erg    ! unit conversion
+  real(kind=8),parameter :: const=1d8*hplanck*c_cgs/eV2erg    ! unit conv.
 !-------------------------------------------------------------------------
   species      = 1                       ! irrelevant but must be included
   norm         = integrateSpectrum(X, Y, N, e0, e1, species, f1)
@@ -1826,12 +1857,12 @@ END FUNCTION getUVEgy
 
 !*************************************************************************
 FUNCTION getUVcsn(X, Y, N, e0, e1, species)
-! Compute and return average photoionization cross-section [cm2] for given 
+! Compute and return average photoionization cross-section [cm2] for given
 ! energy interval (e0,e1) [eV] in UV spectrum Y. Assumes X is in Angstroms
 ! and and Y is # cm-2 s-1 sr-1 A-1.
 ! Species is a code for the ion in question: 1=HI, 2=HeI, 3=HeIII
 !-------------------------------------------------------------------------
-  real*8:: getUVcsn, X(N), Y(N), e0, e1, norm
+  real(kind=8):: getUVcsn, X(N), Y(N), e0, e1, norm
   integer :: N, species
 !-------------------------------------------------------------------------
   if(e1 .gt. 0. .and. e1 .le. ionEvs(species)) then
@@ -1844,11 +1875,11 @@ END FUNCTION getUVcsn
 !************************************************************************
 FUNCTION getUVcse(X, Y, N, e0, e1, species)
 ! Compute average energy weighted photoionization cross-section [cm2] for
-! given energy interval (e0,e1) [eV] in UV spectrum Y. Assumes X is in 
+! given energy interval (e0,e1) [eV] in UV spectrum Y. Assumes X is in
 ! Angstroms and that Y is energy intensity per angstrom.
 ! Species is a code for the ion in question: 1=HI, 2=HeI, 3=HeIII
 !-------------------------------------------------------------------------
-  real*8:: getUVcse, X(N), Y(N), e0, e1, norm
+  real(kind=8):: getUVcse, X(N), Y(N), e0, e1, norm
   integer :: N, species
 !-------------------------------------------------------------------------
   if(e1 .gt. 0. .and. e1 .le. ionEvs(species)) then
@@ -1861,7 +1892,7 @@ END FUNCTION getUVcse
 
 !*************************************************************************
 SUBROUTINE write_UVrates_table()
-! Write the UV rates to a file (this is just in 
+! Write the UV rates to a file (this is just in
 ! debugging, to check if the UV spectra are being read correctly).
 !-------------------------------------------------------------------------
   character(len=128)::filename
@@ -1870,7 +1901,7 @@ SUBROUTINE write_UVrates_table()
   write(filename,'(A, I1, A)') 'UVrates.list'
   open(10, file=filename, status='unknown')
   write(10,*) UV_nz
-  
+
   do i = 1,UV_nz
      write(10,900) UV_zeds(i), UV_rates_table(i,:,:)
   end do
@@ -1881,7 +1912,7 @@ END SUBROUTINE write_UVrates_table
 !*************************************************************************
 SUBROUTINE write_UVgroups_tables()
 
-! Write the UV photon group properties to files (this is just in 
+! Write the UV photon group properties to files (this is just in
 ! debugging, to check if the UV spectra are being read correctly).
 !-------------------------------------------------------------------------
   character(len=128)::filename
@@ -1891,7 +1922,7 @@ SUBROUTINE write_UVgroups_tables()
      write(filename,'(A, I1, A)') 'UVtable', ip, '.list'
      open(10, file=filename, status='unknown')
      write(10,*) UV_nz
-     
+
      do i = 1,UV_nz
         write(10,901)                                                    &
                 UV_zeds(i)           ,                                   &
@@ -1919,11 +1950,11 @@ SUBROUTINE locate(xx,n,x,j)
 ! j is lower bound, so it can be zero but not larger than n
 !-------------------------------------------------------------------------
   integer ::  n,j,jl,ju,jm
-  real*8::  xx(n),x
+  real(kind=8)::  xx(n),x
 !-------------------------------------------------------------------------
   jl = 0
   ju = n+1
-  do while (ju-jl > 1) 
+  do while (ju-jl > 1)
      jm = (ju+jl)/2
      if ((xx(n) > xx(1)) .eqv. (x > xx(jm))) then
         jl = jm
@@ -1943,8 +1974,8 @@ SUBROUTINE inp_1d(xax,nx,x,ix0,ix1,dx0,dx1)
 ! ix0,ix1 <=  Lower and upper boundaries of x in xax
 ! dx0,dx1 <=  Weights of ix0 and ix1 indexes
 !-------------------------------------------------------------------------
-  real*8, intent(in)::xax(nx), x
-  real*8:: x_step, dx0, dx1
+  real(kind=8), intent(in)::xax(nx), x
+  real(kind=8):: x_step, dx0, dx1
   integer:: nx, ix0, ix1
 !-------------------------------------------------------------------------
   call locate(xax, nx, x, ix0)
@@ -1967,4 +1998,3 @@ SUBROUTINE inp_1d(xax,nx,x,ix0,ix1,dx0,dx1)
   !ret = dx0 * table(ix1, :) + dx1 * table(ix0, :)
 
 END SUBROUTINE inp_1d
-

@@ -15,7 +15,7 @@ SUBROUTINE get_rt_courant_coarse(dt,ilevel)
   nx_loc=icoarse_max-icoarse_min+1
   scale=boxlen/dble(nx_loc)
   dx=0.5D0**levelmin*scale
-  dt = rt_courant_factor*dx/3.d0/rt_c(ilevel)
+  dt = rt_courant_factor*dx/3d0/rt_c(ilevel)
 END SUBROUTINE get_rt_courant_coarse
 !###########################################################
 !###########################################################
@@ -32,9 +32,8 @@ subroutine rt_hydro_refine(ug,um,ud,ok,nn)
   real(dp)::um(1:nvector,1:nrtvartrace)
   real(dp)::ud(1:nvector,1:nrtvartrace)
   logical ::ok(1:nvector)
-  
   integer::k,i
-  real(dp)::dg,dm,dd,pg,pm,pd,vg,vm,vd,cg,cm,cd,error
+  real(dp)::dg,dm,dd,error
   
   if(rt .and. rt_err_grad_n >= 0.) then !---------------------------------                           
      do i=1,nGroups                                                 
@@ -54,6 +53,6 @@ end subroutine rt_hydro_refine
 !###########################################################
 !###########################################################
 !###########################################################
-  
+
 
 

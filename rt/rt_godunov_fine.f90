@@ -1,10 +1,10 @@
 !************************************************************************
-SUBROUTINE rt_godunov_fine(ilevel, dt)  
+SUBROUTINE rt_godunov_fine(ilevel, dt)
 
 ! This routine is a wrapper to the grid solver for radiative transfer.
 ! Small grids (2x2x2) are gathered from level ilevel and sent to the
 ! RT solver. On entry, RT variables are gathered from array rtuold.
-! On exit, rtunew has been updated. 
+! On exit, rtunew has been updated.
 !------------------------------------------------------------------------
   use amr_commons
   use rt_hydro_commons
@@ -92,12 +92,13 @@ SUBROUTINE rt_set_uold(ilevel)
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
-  ! If rt_smooth==true, then cooling_fine takes care of this, adding to 
-  ! the RT variables incrementally during the cooling-substeps. 
+  ! If rt_smooth==true, then cooling_fine takes care of this, adding to
+  ! the RT variables incrementally during the cooling-substeps.
   ! This is useful to keep down the cooling-substepping.
 
   ! We do have to update the tracers here
   ! Set rtuold to rtunew for myid cells
+#ifdef NTRACEGROUPS
   if (ntracegroups.gt.0) then
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
@@ -108,7 +109,7 @@ SUBROUTINE rt_set_uold(ilevel)
         end do
      end do
   endif
-
+#endif
   if(rt_smooth) return
 
   ! Set rtuold to rtunew for myid cells
@@ -129,7 +130,7 @@ SUBROUTINE rt_set_uold(ilevel)
            Npc=rtuold(icell,iGroups(ig))*rt_c(ilevel)
            ! Reduced flux, should always be .le. 1
            fred = sqrt(sum((rtuold(icell,iGroups(ig)+1:iGroups(ig)+ndim))**2))/Npc
-           if(fred .gt. 1.d0) then ! Too big so normalize flux to one
+           if(fred .gt. 1d0) then ! Too big so normalize flux to one
               rtuold(icell,iGroups(ig)+1:iGroups(ig)+ndim) &
                    = rtuold(icell,iGroups(ig)+1:iGroups(ig)+ndim)/fred
            endif
@@ -138,7 +139,7 @@ SUBROUTINE rt_set_uold(ilevel)
      ! End photon conservation fix
 
   end do
-  
+
 111 format('   Entering rt_set_uold for level ',i2)
 
 END SUBROUTINE rt_set_uold
@@ -153,7 +154,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
 ! since contribution from finer levels has already been taken into
 ! account. Conservative variables are updated and stored in array rtunew(:),
 ! both at the current level and at the coarser level if necessary.
-! 
+!
 ! in ind_grid: Indexes of grids/octs to solve in
 ! in ncache:   Length of ind_grid (i.e. number of grids)
 ! in ilevel:   Level at which the grids are
@@ -180,13 +181,12 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
   integer,dimension(1:nvector),save::igrid_nbor,ind_cell,ind_buffer
   integer,dimension(1:nvector),save::ind_exist,ind_nexist
 
-  integer::i,j,ivar,idim,ind_son,ind_father,iskip,nbuffer,ibuffer
+  integer::i,j,ivar,idim,ind_son,ind_father,iskip,nbuffer
   integer::i0,j0,k0,i1,j1,k1,i2,j2,k2,i3,j3,k3,nx_loc,nb_noneigh,nexist
   integer::i1min,i1max,j1min,j1max,k1min,k1max
   integer::i2min,i2max,j2min,j2max,k2min,k2max
   integer::i3min,i3max,j3min,j3max,k3min,k3max
-  real(dp)::dx
-  real(dp)::scale,oneontwotondim
+  real(dp)::dx,scale,oneontwotondim
 
   logical,dimension(1:nvector),save:: rt_per_bnd=.false.
   integer::ind_nbor
@@ -197,7 +197,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
   real(dp),dimension(ntraceGroups)::tracedn,traceup,tracecell
   real(dp)::cellphotdens,fluxup,fluxdn
 !------------------------------------------------------------------------
-  oneontwotondim = 1.d0/dble(twotondim) ! 1/8 in 3D
+  oneontwotondim = 1d0/dble(twotondim) ! 1/8 in 3D
 
   ! Mesh spacing
   nx_loc=icoarse_max-icoarse_min+1    ! =1
@@ -227,23 +227,23 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
 
   !------------------------------------------
   ! Gather 3^ndim neighboring father cells
-  ! of grid (ilevel-1). ind_cell are indexes 
+  ! of grid (ilevel-1). ind_cell are indexes
   ! in rtuold.
   !------------------------------------------
   do i=1,ncache
-     ind_cell(i)=father(ind_grid(i)) 
+     ind_cell(i)=father(ind_grid(i))
   end do
   ! ..and father cells of neighbor grids:
   call get3cubefather(ind_cell,nbors_father_cells,nbors_father_grids,ncache,ilevel)
   ! now for the parent cell (ind_cell(i)) of each grid i in cache:
   !
-  ! nbors_father_cells contains indexes of all it's neighbor cells 
+  ! nbors_father_cells contains indexes of all it's neighbor cells
   ! (ilevel-1), plus itself, total 3^ndim.
-  ! 
-  ! nbors_father_grids contains indexes of all the neighboring 
-  ! (and containing) grids of the father cell, total 2^ndim 
-  ! (in case interpolation is needed I guess) 
-  
+  !
+  ! nbors_father_grids contains indexes of all the neighboring
+  ! (and containing) grids of the father cell, total 2^ndim
+  ! (in case interpolation is needed I guess)
+
   !---------------------------
   ! Gather 6x6x6 cells stencil
   !---------------------------
@@ -251,15 +251,15 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
   do k1=k1min,k1max
   do j1=j1min,j1max
   do i1=i1min,i1max
-     
+
      ! Check if neighbor has a grid (or is just a cell)
 
-     ! # of neighbors (out of all the ncache cells) at k1, j1, i1 
+     ! # of neighbors (out of all the ncache cells) at k1, j1, i1
      ! that are only a cell (not a grid):
-     nbuffer=0       
-     ! # of neighbors (out of all the ncache cells) at k1, j1, i1 
+     nbuffer=0
+     ! # of neighbors (out of all the ncache cells) at k1, j1, i1
      ! that have subgrids:
-     nexist=0        
+     nexist=0
 
      ind_father=1+i1+3*j1+9*k1
      do i=1,ncache
@@ -275,17 +275,17 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
      end do
      !--------------------------------------------------------------------
      ! we should now have: nexist+nbuffer==ncache
-     ! 
-     ! ind_exist has size nexist and contains indexes of cells in cache 
+     !
+     ! ind_exist has size nexist and contains indexes of cells in cache
      ! that have a neighboring father grid at k1, j1, i1
      !
-     ! ind_nexist has size nbuffer and contains indexes of cells in cache 
+     ! ind_nexist has size nbuffer and contains indexes of cells in cache
      ! that only have a neighboring father cell at k1, j1, i1
      !
-     ! ind_buffer has size nbuffer and contains tree indexes of these 
-     ! father nongrid-cells 
+     ! ind_buffer has size nbuffer and contains tree indexes of these
+     ! father nongrid-cells
      !--------------------------------------------------------------------
-     
+
      if(nbuffer>0)then
         ! For those nongrid cells we interpolate variables from parent cells:
         call getnborfather(ind_buffer,ibuffer_father,nbuffer,ilevel)
@@ -306,7 +306,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
            ind_nbor = son(nbors_father_cells(i,ind_father))
            if(ind_nbor .le. 0) then
               ! Neighbor is leaf.......need container grid to get position
-              ind_nbor = (nbors_father_cells(i,ind_father)-ncoarse-1)    & 
+              ind_nbor = (nbors_father_cells(i,ind_father)-ncoarse-1)    &
                    / ngridmax + 1
               ind_nbor = nbors_father_cells(i,ind_father)                &
                    - ncoarse - (ind_nbor-1)*ngridmax
@@ -331,19 +331,19 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
         do i=1,nexist
            ind_cell(i)=iskip+igrid_nbor(ind_exist(i))
         end do
-        
+
         i3=1; j3=1; k3=1
         if(ndim>0)i3=1+2*(i1-1)+i2 ! From -1 to 4 over outer loop, but
         if(ndim>1)j3=1+2*(j1-1)+j2 ! only over 2x2x2 indexes in inner loop
         if(ndim>2)k3=1+2*(k1-1)+k2
-        
+
         ! Gather hydro variables
 
         ! RT outflow boundary begin---------------------------------------
         if(rt_is_outflow_bound) then
            do i=1,nexist
               if (rt_per_bnd(ind_exist(i))) then
-                 uloc(ind_exist(i),i3,j3,k3,1:nrtvartrace) =  0.D0
+                 uloc(ind_exist(i),i3,j3,k3,1:nrtvartrace) =  0d0
               else              
                  do ivar=1,nrtvartrace
                     uloc(ind_exist(i),i3,j3,k3,ivar) =                   &
@@ -361,7 +361,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
            end do
            do i=1,nbuffer
               if (rt_per_bnd(ind_nexist(i))) then
-                 uloc(ind_nexist(i),i3,j3,k3,1:nrtvartrace) =  0.D0
+                 uloc(ind_nexist(i),i3,j3,k3,1:nrtvartrace) =  0d0
               else
                  do ivar=1,nrtvartrace
                     uloc(ind_nexist(i),i3,j3,k3,ivar)=u2(i,ind_son,ivar)
@@ -406,7 +406,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
         do i=1,nbuffer
            ok(ind_nexist(i),i3,j3,k3)=.false.
         end do
-        
+
      end do
      end do
      end do
@@ -429,7 +429,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
   !----------------------------------------------------------------------
   ! Reset flux along direction at refined interface, if not rt-subcycling
   !----------------------------------------------------------------------
-  if (rt_nsubcycle == 1) then
+  if (rt_nsubcycle == 1)then
   do idim=1,ndim
      i0=0; j0=0; k0=0
      if(idim==1)i0=1
@@ -459,7 +459,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
      if(idim==1)i0=1
      if(idim==2)j0=1
      if(idim==3)k0=1
-     do k2=k2min,k2max      ! all from 0 to 1 
+     do k2=k2min,k2max      ! all from 0 to 1
      do j2=j2min,j2max      ! => update 2x2x2 cells
      do i2=i2min,i2max      ! i.e. update one grid at level ilevel
         ind_son=1+i2+2*j2+4*k2
@@ -475,25 +475,24 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
         do ivar=1,nrtvar
            if (mod(ivar-1,ndim+1).eq.0) tracegroup = tracegroup + 1 !check if we are looking at photon number density
            do i=1,ncache
-            if (ntraceGroups.gt.0) then
+#ifdef NTRACEGROUPS
+              if (ntraceGroups.gt.0) then
                  if (ivar.eq.iGroups(tracegroup)) then                !This means we are updating the number density
-                     hindex = ((ivar - 1)/(nDim+1))*ntraceGroups      !Offset from the generic starting index for this photon group
-                     hstart = (nGroups*(nDim+1)) + 1                  !The generic starting index of the photon tracers 
-                     hstart = hstart+hindex                           !The starting index of the photon tracers for this photon group
-                     hfin   = hstart+ntraceGroups-1                   !The ending index of the photon tracers for this photon group
-
-                     cellphotdens = rtunew(ind_cell(i),ivar)          !Number density of photons in the cell before the update
-                     fluxdn = flux(i,i3   ,j3   ,k3   ,ivar,idim)     !Photon flux across the left boundary
-                     fluxup = flux(i,i3+i0,j3+j0,k3+k0,ivar,idim)     !Photon flux across the right boundary
-                     tracedn = uloc(i,i3-i0,j3-j0,k3-k0,hstart:hfin)  !Tracer fractions in the cell to the left
-                     traceup = uloc(i,i3+i0,j3+j0,k3+k0,hstart:hfin)  !Tracer fractions in the cell to the right
-                     tracecell = rtunew(ind_cell(i),hstart:hfin)      !Tracer fractions in the 
-
-                     call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell,0,ilevel) !Calculate the updated tracer fractions
-
-                     rtunew(ind_cell(i),hstart:hfin) = tracecell      !Set the host cell value to the new tracer fractions
+                    hindex = ((ivar - 1)/(nDim+1))*ntraceGroups      !Offset from the generic starting index for this photon group
+                    hstart = (nGroups*(nDim+1)) + 1                  !The generic starting index of the photon tracers 
+                    hstart = hstart+hindex                           !The starting index of the photon tracers for this photon group
+                    hfin   = hstart+ntraceGroups-1                   !The ending index of the photon tracers for this photon group
+                    cellphotdens = rtunew(ind_cell(i),ivar)          !Number density of photons in the cell before the update
+                    fluxdn = flux(i,i3   ,j3   ,k3   ,ivar,idim)     !Photon flux across the left boundary
+                    fluxup = flux(i,i3+i0,j3+j0,k3+k0,ivar,idim)     !Photon flux across the right boundary
+                    tracedn = uloc(i,i3-i0,j3-j0,k3-k0,hstart:hfin)  !Tracer fractions in the cell to the left
+                    traceup = uloc(i,i3+i0,j3+j0,k3+k0,hstart:hfin)  !Tracer fractions in the cell to the right
+                    tracecell = rtunew(ind_cell(i),hstart:hfin)      !Tracer fractions in the 
+                    call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell) !Calculate the updated tracer fractions
+                    rtunew(ind_cell(i),hstart:hfin) = tracecell      !Set the host cell value to the new tracer fractions
                  end if
-              end if
+              end if ! if(ntracegroups.gt.0)
+#endif
               rtunew(ind_cell(i),ivar)=                     &
                    &  rtunew(ind_cell(i),ivar)              &
                    & +(flux(i,i3   ,j3   ,k3   ,ivar,idim)  &
@@ -519,7 +518,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
 
         !----------------------
         ! Left flux at boundary
-        !----------------------     
+        !----------------------
         ! Check if grids sits near left boundary
         ! and gather neighbor father cells index
         nb_noneigh=0
@@ -552,7 +551,6 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                              hstart = (nGroups*(nDim+1)) + 1 
                              hstart = hstart+hindex
                              hfin   = hstart+ntraceGroups-1  
-
                              !Only update the fractions if photons are moving into the cell
                              if (flux(ind_cell(i),i3,j3,k3,ivar,idim).lt.0.0d0) then
                                 cellphotdens = rtunew(ind_buffer(i),ivar)
@@ -561,9 +559,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                                 tracedn = 1.d0/ntracegroups                                   !There is no flux but set the tracer fractions to 1/ntracegroup (dummy argument)
                                 traceup = uloc(ind_cell(i),i3,j3,k3,hstart:hfin)              !Tracer fractions in the refined cell 
                                 tracecell = rtunew(ind_buffer(i),hstart:hfin)                 !Tracer fractions in the coarse cell   
-
                                 call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell,1,ilevel)!Calculate the updated tracer fractions
-
                                 rtunew(ind_buffer(i),hstart:hfin) = tracecell                 !Set the host cell value to the new tracer fractions
                              endif
                           endif
@@ -582,7 +578,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
 
         !-----------------------
         ! Right flux at boundary
-        !-----------------------     
+        !-----------------------
         ! Check if grids sits near right boundary
         ! and gather neighbor father cells index
         nb_noneigh=0
@@ -614,7 +610,6 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                              hstart = (nGroups*(nDim+1)) + 1 
                              hstart = hstart+hindex
                              hfin   = hstart+ntraceGroups-1
-
                              if (flux(ind_cell(i),i3+i0,j3+j0,k3+k0,ivar,idim).gt.0.0d0) then
                                 cellphotdens = rtunew(ind_buffer(i),ivar)
                                 fluxdn = flux(ind_cell(i),i3+i0,j3+j0,k3+k0,ivar,idim)*oneontwotondim   !Photon flux in the refined cell moving into the coarse cell
@@ -622,9 +617,7 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
                                 tracedn = uloc(ind_cell(i),i3,j3,k3,hstart:hfin)                        !Tracer fractions in the refined cell 
                                 traceup = 1.d0/ntracegroups                                             !There is no flux but set the tracer fractions to 1/ntracegroup (dummy argument) 
                                 tracecell = rtunew(ind_buffer(i),hstart:hfin)                           !Tracer fractions in the coarse cell  
-
                                 call update_tracers(cellphotdens,fluxdn,fluxup,tracedn,traceup,tracecell,1,ilevel)!Calculate the updated tracer fractions
-
                                 rtunew(ind_buffer(i),hstart:hfin) = tracecell                           !Set the host cell value to the new tracer fractions
                              endif
                           endif
@@ -647,13 +640,14 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
   ! End if-clause for rt-subcycling
 END SUBROUTINE rt_godfine1
 
-SUBROUTINE update_tracers(Nphotcell,ndn,nup,fracdn,fracup,fraccell,signal,ilevel)
+#ifdef NTRACEGROUPS
+SUBROUTINE update_tracers(Nphotcell,ndn,nup,fracdn,fracup,fraccell)
   use amr_commons
   use rt_parameters
   implicit none
   real(dp)::Nphotcell,ndn,nup,npcellnewtot,Np_MIN
   real(dp),dimension(1:ntraceGroups)::fracdn,fracup,fraccell,npdn,npup,npcell,npcellnewgroup
-  integer::signal,i,ilevel
+  integer::i
 
   !Np_MIN=1.d-13 !Photon density floor (same as rt_cooling_module.f90)
   Np_MIN=0.0d0
@@ -708,3 +702,4 @@ SUBROUTINE update_tracers(Nphotcell,ndn,nup,fracdn,fracup,fraccell,signal,ilevel
   fraccell = fraccell/sum(fraccell)
 
 END SUBROUTINE update_tracers
+#endif

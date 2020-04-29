@@ -95,9 +95,8 @@ module amr_parameters
   logical::lightcone=.false.  ! Enable lightcone generation
   logical::clumpfind=.false.  ! Enable clump finder
   logical::aton=.false.       ! Enable ATON coarse grid radiation transfer
-
+  
   ! Mesh parameters
-  integer::geom=1             ! 1: cartesian, 2: cylindrical, 3: spherical
   integer::nx=1,ny=1,nz=1                  ! Number of coarse cells in each dimension
   integer::levelmin=1                      ! Full refinement up to levelmin
   integer::nlevelmax=1                     ! Maximum number of level
@@ -122,8 +121,7 @@ module amr_parameters
   integer::ncontrol=1            ! Write control variables
   integer::nremap=0              ! Load balancing frequency (0: never)
   integer,allocatable,dimension(:)::remap_pscalar
-  integer::fbackup=1000000    ! Backup data to disk
-
+  
   ! Output parameters
   integer::iout=1                ! Increment for output times
   integer::ifout=1               ! Increment for output files
@@ -134,7 +132,6 @@ module amr_parameters
   logical::output_now=.false.    ! write output next step
   real(dp)::walltime_hrs=-1      ! Wallclock time for submitted job
   real(dp)::minutes_dump=1       ! Dump an output minutes before walltime ends
-  integer::output_mode=0      ! Output mode (for hires runs)
 
   ! Lightcone parameters
   real(dp)::thetay_cone=12.5d0
@@ -174,7 +171,6 @@ module amr_parameters
   real(dp)::z_reion=8.5d0            ! Reionization redshift
   real(dp)::T2_start                 ! Starting gas temperature
   real(dp)::T2max=huge(1._dp)        ! Temperature ceiling for cooling_fine
-  real(dp)::t_delay=1.0d1            ! Feedback time delay in Myr
   real(dp)::t_diss =20               ! Dissipation timescale for feedback
   real(dp)::t_sne =10                ! Supernova blast time
   real(dp)::J21    =0                ! UV flux at threshold in 10^21 units
@@ -190,7 +186,6 @@ module amr_parameters
   real(dp)::mass_star_max=120        ! Maximum mass of a star in solar mass
   real(dp)::mass_sne_min=10          ! Minimum mass of a single supernova in solar mass
   integer::momentum_feedback=0       ! Use supernovae momentum feedback if cooling radius not resolved
-  real(dp)::t_star =0.0D0     ! Star formation time scale in Gyr
 
   logical ::self_shielding=.false.
   logical ::pressure_fix=.false.
@@ -356,6 +351,73 @@ module amr_parameters
   logical::print_when_io=.false.   ! If true print when IO
   logical::synchro_when_io=.false. ! If true synchronize when IO
 
+  ! Allow increasing refinement for constant physical resolution
+  logical::constant_physical_resolution=.true.
+  
+  character(len=10)::feedback_model='thermal' ! 'mechanical', 'agertz', 'mom2', 'kinetic'
 
+  ! Taysun Kimm's Mechanical feedback stuff:
+  ! Efficiency of stellar feedback energy used to heat up/blow out the gas:
+  real(dp)::E_SNII=1d51        ! different from ESN used in feedback.f90 
+  ! Realistic time delay for individual star particle. t_delay is oldest age to consider if set:
+  logical ::sn2_real_delay=.false.
+  ! Activate mechanical feedback
+  logical ::mechanical_geen=.false.  ! Geen boost
+  logical ::log_mfb=.false.
+  logical ::log_mfb_mega=.false.
+  real(dp)::A_SN=2.5d5
+  real(dp)::A_SN_Geen=5d5
+  real(dp)::expN_SN=-2d0/17d0
+  logical ::mechanical_bpass=.false.  ! use the SN rates based on bpass_v2_300 model
+
+  ! Star formation stuff:
+  character(len=10)::star_maker='density' ! density,hopkins, cen, padoan
+  real(dp)::T2thres_SF=2d4    ! Temperature threshold
+  real(dp)::fstar_min=1d0     ! Mstar,min = nH*dx_min^3*fstar_min
+  real(dp)::M_SNII=10d0       ! Mean progenitor mass of the TypeII SNe
+  real(dp)::sf_lam=-1.        ! Jeans length criterion for Thermo-turbulent SF
+  logical::sf_lmax=.false.    ! Form stars only on maximum allowed level
+  character(len=8 )::star_imf=''          ! salpeter,kroupa,(chabrier)
+  ! Density above which Hopkins and Cen SF routines are evaluated:
+  real(dp)::n_gmc=1D-1
+  ! Star particle mass in units of the number of SN:
+  integer ::nsn2mass=-1
+  ! nlevelmax that is actually used
+  integer ::nlevelmax_current=0
+  ! POPIII stars ?
+  logical  :: pop3=.false.
+  real(dp) :: pop3_mass = -1.
+  real(dp) :: Zcrit_pop3 = 1e-4
+
+
+#ifdef SOLVERmhd
+  integer,parameter::nvarMHD=NVAR+3
+#else
+  integer,parameter::nvarMHD=NVAR
+#endif
+  
+  ! ----------- Oscar additions --------------
+  real(dp)::fh2_min=0.0       ! Minimum fraction of H_2 for SF
+  real(dp)::fh2_rho=1.0d5          !Threshold where we assume we have reached 100% molecular gas (regardless of metals)
+  real(dp)::vmaxFB = 1.0d3  !maximum feedback velocity
+  real(dp)::eta_rap =1.0D0     ! Radiation fudge factor for Oscar's model
+  real(dp)::tau_IR=-1          ! infrared optical depth
+  logical ::metalscaling=.true. !scale Prad and winds with metallicity
+  real(dp)::Nrcool=3.0   !Number of resolved cooling radii for thermal SNe
+  real(dp)::mstar_dt=1.0     ! sampling mass
+  real(dp)::maxadvfb=1.0d10  ! maximum velocity allowed in km/s
+  logical ::KMT09=.false.  !KMT09 f_h2 star formation
+  logical ::momST=.false.    !S-T momentum (Blondin et al. 1998)
+  logical ::ysc_stats=.false.
+  logical ::supernovae=.true.
+  logical ::winds=.true.
+  logical ::energy=.true.
+  logical ::momentum=.true.
+  logical ::radpressure=.false.  !Radiation pressure on dust from young stars
+  logical ::efb_advection=.true.
+  logical ::pnonthermal=.false.
+  logical ::fbsafety=.false.
+  logical ::is_oxygen=.false.
+   
 
 end module amr_parameters

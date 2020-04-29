@@ -1,78 +1,83 @@
-!################################################################
-!################################################################
-!################################################################
-!################################################################
+#if NDIM==3
 subroutine star_formation(ilevel)
   use amr_commons
   use pm_commons
   use hydro_commons
   use poisson_commons
-  use cooling_module, ONLY: XH=>X,rhoc,mH,twopi,T2_min_fix,mu_mol,kB 
+  use cooling_module, ONLY: XH=>X
+  use constants, only: Myr2sec, Gyr2sec, mH, pi, rhoc, twopi
   use random
+  use mpi_mod
 #ifdef RT
-!  use rt_parameters, ONLY: ixHI, ixHII, iIons
 #ifdef NTRACEGROUPS
   use rt_parameters, only: minind,rt_tracemassbins
   use SED_module,     only: get_tracer_group_from_halo
 #endif
 #endif 
-#ifdef ATON
-  use radiation_commons, ONLY: Erad
-#endif
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
+  integer,parameter::tag=1120
 #endif
   integer::ilevel
   !----------------------------------------------------------------------
   ! Description: This subroutine spawns star-particle of constant mass
-  ! using a Poissdiverging ity law if some gas condition are fulfilled. 
-  ! It modifies hydrodynamic variables according to mass conservation 
-  ! and assumes an isothermal transformation... 
+  ! using a Poisson probability law if some gas condition are fulfilled.
+  ! It modifies hydrodynamic variables according to mass conservation
+  ! and assumes an isothermal transformation...
   ! On exit, the gas velocity and sound speed are unchanged.
   ! New star particles are synchronized with other collisionless particles.
   ! Array flag2 is used as temporary work space.
   ! Yann Rasera  10/2002-01/2003
   !----------------------------------------------------------------------
   ! local constants
-  real(dp) :: t0,d0,mgas,mcell
-  real(dp) :: scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,kms
-  real(dp),dimension(1:twotondim,1:3) :: xc
+  real(dp)::d0,mgas,mcell
+  real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+  real(dp),dimension(1:twotondim,1:3)::xc
   ! other variables
-  integer  :: ncache,nnew,ivar,ngrid,icpu,index_star,irad
-  integer  :: igrid,ix,iy,iz,ind,i,j,n,iskip,istar,inew,nx_loc,kk
-  integer  :: ntot,ntot_all,info,nstar_corrected,iche,ncell
-  logical  :: ok_free,ok_all
-  real(dp) :: d,x,y,z,u,v,w,e,zg,vdisp,uavg,vavg,wavg,dtot,tcell
-  real(dp) :: mstar,mstar1,dstar,tstar,nISM,nCOM
-  real(dp) :: velc,uc,vc,wc,mass_load,ul,vl,wl,ur,vr,wr,divv,curlv,alpha
-  real(dp) :: vxgauss,vygauss,vzgauss,birth_epoch,factG
-  real(kind=8) :: mlost,mtot,mlost_all,mtot_all
-  real(kind=8) :: RandNum,GaussNum,PoissMean,RandVel(1:3) 
+  integer :: ncache,nnew,ivar,ngrid,icpu,index_star
+  integer :: igrid,ix,iy,iz,ind,i,n,iskip,nx_loc
+  integer :: ntot,ntot_all,nstar_corrected,ncell
+  logical :: ok_free
+  real(dp):: d,x,y,z,u,v,w,e
+  real(dp):: mstar,dstar,tstar,nISM,nCOM,phi_t,theta,sigs
+  real(dp):: T2,nH,T_poly,cs2
+  real(dp):: ul,ur,divv,curlv
+  real(dp):: birth_epoch,factG
+  real(kind=8):: mlost_all,mtot_all
+#ifndef WITHOUTMPI
+  real(kind=8)::mlost,mtot
+#endif
+  real(kind=8)::PoissMean
   real(dp),dimension(1:3)::skip_loc
-  real(dp) :: dx,dx_loc,scale,vol_loc,dx_min,vol_min,d1,d2,d3,d4,d5,d6
-  real(dp) :: bx1,bx2,by1,by2,bz1,bz2
-  real(dp) :: T2_EOS,T2,T2_old,polytropic_constant,Zsolar,t_cool
-  real(dp) :: t_ff,t_dyn,alpha0,trgv,scrit,phi_t,e_cts
-  real(dp) :: d_gmc,sigs,c_s2,theta,lamjt
-  real(dp) :: onepi,mcell1,mjeans1,sound_speed
-  real(dp) :: mstar_nsn,scale_msun,nH,T2min,f_H2
-  real(dp),dimension(1:nvector)::effArr,vturb ! for Padoan method
+  real(dp):: dx,dx_loc,scale,vol_loc,dx_min,vol_min,d1,d2,d3,d4,d5,d6
+  real(dp),dimension(1:nvector)::sfr_ff, alpha_fk=0.0
+  real(dp):: alpha0,trgv,scrit,e_cts
+  real(dp):: d_gmc,lamjt
+  real(dp):: mstar_nsn,scale_msun
   integer ,dimension(1:ncpu,1:IRandNumSize)    :: allseed
   integer ,dimension(1:nvector),save           :: ind_grid,ind_cell,nstar
   integer ,dimension(1:nvector),save           :: ind_grid_new,ind_cell_new,ind_part
-  logical ,dimension(1:nvector),save           :: ok,ok_new=.true.,ok_true=.true.
-  integer ,dimension(1:ncpu)                   :: ntot_star_cpu,ntot_star_all
   integer ,dimension(1:nvector,0:twondim)      :: ind_nbor
-  real(dp), dimension(1:nvector)               :: sfr_ff, alpha_fk=0.0
-  logical::ok_exist,isConvergent
+  logical ,dimension(1:nvector),save           :: ok,ok_new=.true.
+  integer ,dimension(1:ncpu)                   :: ntot_star_cpu,ntot_star_all
+  logical::isConvergent
   integer::idir
   real(dp),dimension(0:twondim) ::darr,uarr,varr,warr
   real(dp)::px_div,py_div,pz_div,Jx,Jy,Jz,rho_local
-  real(dp)::v_kick(1:3),v_kick_mag
   integer  ::idx3,idx3_new
+!#ifdef RT
+!  real(dp):: f_H2
+!#endif
+#ifdef SOLVERmhd
+  real(dp)::bx1,bx2,by1,by2,bz1,bz2
+#endif
+#if NENER>0
+  integer::irad
+#endif
 #ifdef NCHEM
   real(dp),dimension(1:nchem) :: chem1=0.0
+  integer  :: iche
 #endif
 #ifdef NTRACEGROUPS
   integer::dumpid
@@ -84,6 +89,14 @@ subroutine star_formation(ilevel)
   real(dp),dimension(1:1000),save              :: mass_pop3
   integer ,dimension(1:1000),save              :: idx3icell
 #endif
+
+  real(dp) :: zg,uavg,vavg,wavg,dtot,mstar1,alpha
+  real(dp) :: vl,wl,vr,wr
+
+  ! TODO: when f2008 is obligatory - remove this and replace erfc_pre_f08 below by
+  ! the f2008 intrinsic erfc() function:
+  real(dp) erfc_pre_f08
+  
   if (numbtot(1,ilevel)==0) return
   if (.not. hydro) return
   if (ndim.ne.3) return
@@ -94,29 +107,28 @@ subroutine star_formation(ilevel)
   
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-  kms = scale_v/1d5
   scale_msun = scale_l**3*scale_d/1.989d33
 
   ! Mesh spacing in that level
-  dx       = 0.5D0**ilevel 
-  nx_loc   = (icoarse_max-icoarse_min+1)
-  skip_loc = (/0.0d0,0.0d0,0.0d0/)
-  if (ndim>0) skip_loc(1)=dble(icoarse_min)
-  if (ndim>1) skip_loc(2)=dble(jcoarse_min)
-  if (ndim>2) skip_loc(3)=dble(kcoarse_min)
-  scale    = boxlen/dble(nx_loc)
-  dx_loc   = dx*scale
-  vol_loc  = dx_loc**ndim
-  dx_min   = (0.5D0**nlevelmax)*scale
-  vol_min  = dx_min**ndim
+  dx=0.5D0**ilevel
+  nx_loc=(icoarse_max-icoarse_min+1)
+  skip_loc=(/0.0d0,0.0d0,0.0d0/)
+  if(ndim>0)skip_loc(1)=dble(icoarse_min)
+  if(ndim>1)skip_loc(2)=dble(jcoarse_min)
+  if(ndim>2)skip_loc(3)=dble(kcoarse_min)
+  scale=boxlen/dble(nx_loc)
+  dx_loc=dx*scale
+  vol_loc=dx_loc**ndim
+  dx_min=(0.5D0**nlevelmax)*scale
+  vol_min=dx_min**ndim
 
-  ! Star formation time scale from Gyr to code units 
-  t0    = t_star*(1d9*365.*24.*3600.)/scale_t
-  ! ISM density threshold from H/cc to code units    
-  nISM  = n_star
-  nCOM  = del_star*omega_b*rhoc*(h0/100.)**2/aexp**3*XH/mH
-  nISM  = MAX(nCOM,nISM)
-  d0    = nISM/scale_nH
+  ! ISM density threshold from H/cc to code units
+  nISM = n_star
+  if(cosmo)then
+     nCOM = del_star*omega_b*rhoc*(h0/100)**2/aexp**3*XH/mH
+     nISM = MAX(nCOM,nISM)
+  endif
+  d0   = nISM/scale_nH
 
   !------------------------------------------------------
   ! Set the star particle mass from the number of SN [TK]
@@ -132,85 +144,85 @@ subroutine star_formation(ilevel)
 
   ! Initial star particle mass
   if(m_star < 0d0)then
-     mstar = n_star/(scale_nH*aexp**3)*vol_min*fstar_min
+     mstar=n_star/(scale_nH*aexp**3)*vol_min*fstar_min
   else
      mstar=m_star*mass_sph
   endif
-  dstar = mstar/vol_loc
+  dstar=mstar/vol_loc
+
   factG = 1d0
-  if (cosmo) factG = 3d0/4d0/twopi*omega_m*aexp
-  ! formation time of the star particle
+  if(cosmo) factG = 3d0/4d0/twopi*omega_m*aexp
+
+  ! Birth epoch as proper time
   if(use_proper_time)then
-     birth_epoch = texp
+     birth_epoch=texp
   else
-     birth_epoch = t
+     birth_epoch=t
   endif
   d_gmc = MAX(nCOM,n_gmc)/scale_nH
-  onepi = twopi/2d0
 
   ! Cells center position relative to grid center position
-  do ind=1,twotondim  
-     iz        = (ind-1)/4
-     iy        = (ind-1-4*iz)/2
-     ix        = (ind-1-2*iy-4*iz)
-     xc(ind,1) = (dble(ix)-0.5D0)*dx
-     xc(ind,2) = (dble(iy)-0.5D0)*dx
-     xc(ind,3) = (dble(iz)-0.5D0)*dx
+  do ind=1,twotondim
+     iz=(ind-1)/4
+     iy=(ind-1-4*iz)/2
+     ix=(ind-1-2*iy-4*iz)
+     xc(ind,1)=(dble(ix)-0.5D0)*dx
+     xc(ind,2)=(dble(iy)-0.5D0)*dx
+     xc(ind,3)=(dble(iz)-0.5D0)*dx
   end do
 
   ! If necessary, initialize random number generator
-  if (localseed(1)==-1) then
+  if(localseed(1)==-1)then
      call rans(ncpu,iseed,allseed)
-     localseed = allseed(myid,1:IRandNumSize)
+     localseed=allseed(myid,1:IRandNumSize)
   end if
 
-#if NDIM==3
   !------------------------------------------------
   ! Convert hydro variables to primitive variables
   !------------------------------------------------
-  ncache = active(ilevel)%ngrid
+  ncache=active(ilevel)%ngrid
   do igrid=1,ncache,nvector
-     ngrid = MIN(nvector,ncache-igrid+1)
+     ngrid=MIN(nvector,ncache-igrid+1)
      do i=1,ngrid
-        ind_grid(i) = active(ilevel)%igrid(igrid+i-1)
+        ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
      end do
-     do ind=1,twotondim  
-        iskip = ncoarse+(ind-1)*ngridmax
+     do ind=1,twotondim
+        iskip=ncoarse+(ind-1)*ngridmax
         do i=1,ngrid
-           ind_cell(i) = iskip+ind_grid(i)
+           ind_cell(i)=iskip+ind_grid(i)
         end do
         do i=1,ngrid
-           d   = uold(ind_cell(i),1)
-           u   = uold(ind_cell(i),2)/d
-           v   = uold(ind_cell(i),3)/d
-           w   = uold(ind_cell(i),4)/d
-           e   = uold(ind_cell(i),5)
+           d=uold(ind_cell(i),1)
+           u=uold(ind_cell(i),2)/d
+           v=uold(ind_cell(i),3)/d
+           w=uold(ind_cell(i),4)/d
+           e=uold(ind_cell(i),5)
 #ifdef SOLVERmhd
-           bx1 = uold(ind_cell(i),6)
-           by1 = uold(ind_cell(i),7)
-           bz1 = uold(ind_cell(i),8)
-           bx2 = uold(ind_cell(i),nvar+1)
-           by2 = uold(ind_cell(i),nvar+2)
-           bz2 = uold(ind_cell(i),nvar+3)
-           e   = e-0.125d0*((bx1+bx2)**2+(by1+by2)**2+(bz1+bz2)**2)
+           bx1=uold(ind_cell(i),6)
+           by1=uold(ind_cell(i),7)
+           bz1=uold(ind_cell(i),8)
+           bx2=uold(ind_cell(i),nvar+1)
+           by2=uold(ind_cell(i),nvar+2)
+           bz2=uold(ind_cell(i),nvar+3)
+           e=e-0.125d0*((bx1+bx2)**2+(by1+by2)**2+(bz1+bz2)**2)
 #endif
-           e   = e-0.5d0*d*(u**2+v**2+w**2)
+           e=e-0.5d0*d*(u**2+v**2+w**2)
 #if NENER>0
            do irad=0,nener-1
               e=e-uold(ind_cell(i),inener+irad)
            end do
 #endif
-           uold(ind_cell(i),1) = d
-           uold(ind_cell(i),2) = u
-           uold(ind_cell(i),3) = v
-           uold(ind_cell(i),4) = w
-           uold(ind_cell(i),5) = e/d
+           uold(ind_cell(i),1)=d
+           uold(ind_cell(i),2)=u
+           uold(ind_cell(i),3)=v
+           uold(ind_cell(i),4)=w
+           uold(ind_cell(i),5)=e/d
         end do
         do ivar=imetal,nvar
            do i=1,ngrid
-              d = uold(ind_cell(i),1)
-              w = uold(ind_cell(i),ivar)/d
-              uold(ind_cell(i),ivar) = w
+              d=uold(ind_cell(i),1)
+              w=uold(ind_cell(i),ivar)/d
+              uold(ind_cell(i),ivar)=w
            end do
         end do
      end do
@@ -226,24 +238,24 @@ subroutine star_formation(ilevel)
   !------------------------------------------------
   ! Compute number of new stars in each cell
   !------------------------------------------------
-  ntot = 0
-  idx3 = 0  ! index for PopIII stars
+  ntot=0
+  idx3=0  ! index for PopIII stars
   ! Loop over grids
-  ncache = active(ilevel)%ngrid
+  ncache=active(ilevel)%ngrid
   do igrid=1,ncache,nvector
-     ngrid = MIN(nvector,ncache-igrid+1)
+     ngrid=MIN(nvector,ncache-igrid+1)
      do i=1,ngrid
-        ind_grid(i) = active(ilevel)%igrid(igrid+i-1)
+        ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
      end do
      ! Star formation criterion ---> logical array ok(i)
      do ind=1,twotondim
-        iskip = ncoarse+(ind-1)*ngridmax
+        iskip=ncoarse+(ind-1)*ngridmax
         do i=1,ngrid
-           ind_cell(i) = iskip+ind_grid(i)
+           ind_cell(i)=iskip+ind_grid(i)
         end do
         ! Flag leaf cells
         do i=1,ngrid
-           ok(i) = (son(ind_cell(i))==0)
+           ok(i)=son(ind_cell(i))==0
         end do
 
         ! Geometrical criterion
@@ -254,8 +266,6 @@ subroutine star_formation(ilevel)
            end do
         endif
 
-! Joki August 2019: The below code isn't working until we
-!upgrade the code to include H2 chemistry
 !#ifdef RT
 !        ! Check H2 fraction
 !        if(H2crit_SF>1d-10 .and. isH2)then
@@ -273,13 +283,11 @@ subroutine star_formation(ilevel)
               if(d<=d0)ok(i)=.false.
               ! Temperature criterion
               if(ok(i))then
-                 nH    = d*scale_nH
-                 T2min = T2_star*(nH/nISM)**(g_star-1.0)
-                 !notice that uold is not primitive variable at this point
-                 T2    = uold(ind_cell(i),5) 
-                 T2    = (gamma-1)*T2*scale_T2 
-                 T2    = max(T2-T2min,T2_min_fix)
-                 if(T2.gt.T2thres_SF) ok(i)=.false.
+                 T2=uold(ind_cell(i),5)*scale_T2*(gamma-1.0d0)
+                 nH=max(uold(ind_cell(i),1),smallr)*scale_nH
+                 T_poly=T2_star*(nH/nISM)**(g_star-1.0d0)
+                 T2=T2-T_poly
+                 if(T2>T2thres_SF)ok(i)=.false.
               endif
            end do          
             
@@ -400,32 +408,32 @@ subroutine star_formation(ilevel)
                     trgv  = trgv + (ur-ul)**2
                     trgv  = trgv 
                     ! now compute sound speed squared = cs^2 
-                    c_s2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
+                    cs2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
 #if NENER>0
                     ! Add non-thermal pressure to sound speed calculation
                     do irad = 0,nener-1
-                          c_s2 = c_s2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+                          cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
                     end do
 #endif
                     ! prevent numerical crash due to negative temperature
-                    c_s2  = max(c_s2,smallc**2)
+                    cs2  = max(cs2,smallc**2)
                     ! Calculate "turbulent" Jeans length in cell units, lamjt 
                     ! (see e.g. Chandrasekhar 51, Bonazzola et al 87, Federrath & Klessen 2012 eq 36)
-                    lamjt = (onepi*trgv + sqrt(onepi*onepi*trgv*trgv + 36.0*onepi*c_s2*factG*d*dx_loc**2))/(6.0*factG*d*dx_loc**2)
+                    lamjt = (pi*trgv + sqrt(pi*pi*trgv*trgv + 36.0*pi*cs2*factG*d*dx_loc**2))/(6.0*factG*d*dx_loc**2)
                     if (lamjt > sf_lam) then ! Jeans length resolved: gas is stable 
                        ok(i) = .false. 
                     else ! Jeans length not resolved --> form stars to lower density and stabilise gas
                        ! corresponding virial parameter for homogeneous sphere <= 1.5 in turbulent dominated 
                        ! limit and <= 0.5 in pressure dominated limit (in good agreement with observations,
                        ! at least for massive (>= 10^5 M_sun) clouds see Kauffmann, Pillai, Goldsmith 2013, Fig.1)  
-                       alpha0 = 5d0/(onepi*factG*d)*(trgv + c_s2)/dx_loc**2
+                       alpha0 = 5d0/(pi*factG*d)*(trgv + cs2)/dx_loc**2
                        ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
                        ! e_cts is the unresolved (for us) proto-stellar feedback: i.e. the dense gas core-to-star efficiency
                        e_cts = 0.5  ! would be 1.0 without feedback (Federrath & Klessen 2012)
                        phi_t = 0.57 ; theta = 0.33 ! best fit values of the Padoan & Nordlund multi-scale sf model to GMC simulation data 
-                       sigs  = log(1.0+0.16*trgv/c_s2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
-                       scrit = log(0.067/theta**2*alpha0*trgv/c_s2) ! best fit from Padoan & Nordlund MS model again 
-                       sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
+                       sigs  = log(1.0+0.16*trgv/cs2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
+                       scrit = log(0.067/theta**2*alpha0*trgv/cs2) ! best fit from Padoan & Nordlund MS model again 
+                       sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
                        alpha_fk(i)=alpha0
                     endif
                  endif
@@ -477,20 +485,20 @@ subroutine star_formation(ilevel)
                     trgv  = trgv + (ur-ul)**2
                     trgv  = trgv
 
-                    c_s2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
+                    cs2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
 #if NENER>0
                     ! Add radiation pressure to sound speed calculation
                     do irad = 0,nener-1
-                          c_s2 = c_s2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+                          cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
                     end do
 #endif
-                    c_s2  = max(c_s2,smallc**2)
-                    alpha0 = 5d0/(onepi*factG*d)*(trgv + c_s2)/dx_loc**2
+                    cs2  = max(cs2,smallc**2)
+                    alpha0 = 5d0/(pi*factG*d)*(trgv + cs2)/dx_loc**2
                     e_cts = 0.5
                     phi_t = 0.57 ; theta = 0.33
-                    sigs  = log(1.0+0.16*trgv/c_s2)
-                    scrit = log(0.067/theta**2*alpha0*trgv/c_s2)
-                    sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
+                    sigs  = log(1.0+0.16*trgv/cs2)
+                    scrit = log(0.067/theta**2*alpha0*trgv/cs2)
+                    sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
                     alpha_fk(i)=alpha0
                  endif ! if d>d_gmc
               endif ! if leaf cell
@@ -662,36 +670,36 @@ subroutine star_formation(ilevel)
                     ur    = (darr(1)*varr(1) + d*varr(0))/(darr(1)+d)
                     trgv  = trgv + (ur-ul)**2
                     ! now compute sound speed squared = cs^2 
-                    c_s2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
+                    cs2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma ! Joki: not totally sure about gamma
                     ! prevent numerical crash due to negative temperature
 #if NENER>0
                     ! Add radiation pressure to sound speed calculation
                     do irad = 0,nener-1
-                          c_s2 = c_s2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+                          cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
                     end do
 #endif
-                    c_s2  = max(c_s2,smallc**2)
+                    cs2  = max(cs2,smallc**2)
                     ! Calculate "turbulent" Jeans length in cell units, lamjt 
                     ! (see e.g. Chandrasekhar 51, Bonazzola et al 87, Federrath & Klessen 2012 eq 36)
                     !rho_local = d
                     rho_local = rho(ind_cell(i)) ! be careful with dark matter particles
                       
-                    lamjt = (onepi*trgv + sqrt(onepi*onepi*trgv*trgv + 36.0*onepi*c_s2*factG*rho_local*dx_loc**2))/(6.0*factG*rho_local*dx_loc**2)
+                    lamjt = (pi*trgv + sqrt(pi*pi*trgv*trgv + 36.0*pi*cs2*factG*rho_local*dx_loc**2))/(6.0*factG*rho_local*dx_loc**2)
                     if (lamjt > sf_lam) then ! Jeans length resolved: gas is stable 
                        ok(i) = .false. 
                     else ! Jeans length not resolved --> form stars to lower density and stabilise gas
                        ! corresponding virial parameter for homogeneous sphere <= 1.5 in turbulent dominated 
                        ! limit and <= 0.5 in pressure dominated limit (in good agreement with observations,
                        ! at least for massive (>= 10^5 M_sun) clouds see Kauffmann, Pillai, Goldsmith 2013, Fig.1)  
-                       alpha0 = 5d0/(onepi*factG*rho_local)*(trgv + c_s2)/dx_loc**2
+                       alpha0 = 5d0/(pi*factG*rho_local)*(trgv + cs2)/dx_loc**2
                        alpha_fk(i) =  alpha0
                        ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
                        ! e_cts is the unresolved (for us) proto-stellar feedback: i.e. the dense gas core-to-star efficiency
                        e_cts = 0.5  ! would be 1.0 without feedback (Federrath & Klessen 2012)
                        phi_t = 0.57 ; theta = 0.33 ! best fit values of the Padoan & Nordlund multi-scale sf model to GMC simulation data 
-                       sigs  = log(1.0+0.16*trgv/c_s2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
-                       scrit = log(0.067/theta**2*alpha0*trgv/c_s2) ! best fit from Padoan & Nordlund MS model again 
-                       sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
+                       sigs  = log(1.0+0.16*trgv/cs2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
+                       scrit = log(0.067/theta**2*alpha0*trgv/cs2) ! best fit from Padoan & Nordlund MS model again 
+                       sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
                     endif
 
                  endif
@@ -741,27 +749,17 @@ subroutine star_formation(ilevel)
 
         ! Calculate number of new stars in each cell using Poisson statistics
         do i=1,ngrid
-           nstar(i) = 0
-           if (ok(i)) then
+           nstar(i)=0
+           if(ok(i))then
               ! Compute mean number of events
               d         = uold(ind_cell(i),1)
               mcell     = d*vol_loc
-              if(TRIM(star_maker)=='hopkins')then
-                 ! this is the free fall time of an homogeneous sphere 
-                 sfr_ff(i) = 1.0 
-                 tstar     = 0.5427*sqrt(1.0/(factG*d))
-              else if(TRIM(star_maker)=='federrath')then
-                 ! this is the free fall time of an homogeneous sphere 
-                 tstar     = 0.5427*sqrt(1.0/(factG*d))
-              else if(TRIM(star_maker)=='federrath3')then
-                 ! this is the free fall time of an homogeneous sphere 
-                 tstar     = 0.5427*sqrt(1.0/(factG*d))
-              else if(TRIM(star_maker)=='FK2')then
-                 ! this is the free fall time of an homogeneous sphere 
-                 tstar     = 0.5427*sqrt(1.0/(factG*d))
-              else
-                 sfr_ff(i) = 1.0 
-                 tstar     = t0*sqrt(d0/d) 
+              tstar     = .5427*sqrt(1.0/(factG*max(d,smallr)))
+              ! this is the free fall time of an homogeneous sphere 
+              sfr_ff(i) = 1.0 
+              if(TRIM(star_maker).ne.'hopkins' .and. TRIM(star_maker).ne.'federrath' &
+                   .and. TRIM(star_maker).ne.'federrath3' .and. TRIM(star_maker).ne.'FK2') then
+                 sfr_ff(i) = eps_star
               endif
 
 #ifdef POP3
@@ -784,9 +782,9 @@ subroutine star_formation(ilevel)
 #ifdef POP3
               endif
 #endif
-              ! If catastrophic star formation (massive star cluster) wants to occur, we need to limit the 
-              ! maximal mass of the star particle we want to create in a cell.
-              PoissMean = min(PoissMean,10.0)
+              !! If catastrophic star formation (massive star cluster) wants to occur, we need to limit the 
+              !! maximal mass of the star particle we want to create in a cell.
+              !PoissMean = min(PoissMean,10.0)
               ! Compute Poisson realisation
               call poissdev(localseed,PoissMean,nstar(i))
               ! Compute depleted gas mass
@@ -810,8 +808,8 @@ subroutine star_formation(ilevel)
 #endif
 
               ! Security to prevent more than 90% of gas depletion
-              if (mgas > 0.9*mcell) then
-                 nstar_corrected = int(0.9*mcell/mstar1)
+              if (mgas > 0.9d0*mcell) then
+                 nstar_corrected = int(0.9d0*mcell/mstar1)
                  mstar_lost      = mstar_lost+(nstar(i)-nstar_corrected)*mstar1
                  nstar(i)        = nstar_corrected
               endif
@@ -837,6 +835,7 @@ subroutine star_formation(ilevel)
 #endif
 
               ! Compute new stars local statistics
+              mstar_tot=mstar_tot+nstar(i)*mstar1
               if (nstar(i)>0) then
                  ntot = ntot+1
                  if(log_sf) then
@@ -846,12 +845,11 @@ subroutine star_formation(ilevel)
               else
                  nstar(i)=0
               endif
-              mstar_tot = mstar_tot+nstar(i)*mstar1
            endif
         enddo
         ! Store nstar in array flag2
         do i=1,ngrid
-           flag2(ind_cell(i)) = nstar(i)
+           flag2(ind_cell(i))=nstar(i)
         end do
      end do
   end do
@@ -864,7 +862,7 @@ subroutine star_formation(ilevel)
   call MPI_ALLREDUCE(numbp_free,numbp_free_tot,1,MPI_INTEGER,MPI_MIN,MPI_COMM_WORLD,info)
 #endif
 #ifdef WITHOUTMPI
-  numbp_free_tot = numbp_free
+  numbp_free_tot=numbp_free
 #endif
   if(.not. ok_free)then
      write(*,*)'No more free memory for particles'
@@ -880,23 +878,24 @@ subroutine star_formation(ilevel)
   ! Compute global stars statistics
   !---------------------------------
 #ifndef WITHOUTMPI
-  mlost = mstar_lost; mtot = mstar_tot
+  mlost=mstar_lost; mtot=mstar_tot
   call MPI_ALLREDUCE(ntot,ntot_all,1,MPI_INTEGER,MPI_SUM,MPI_COMM_WORLD,info)
   call MPI_ALLREDUCE(mtot,mtot_all,1,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
   call MPI_ALLREDUCE(mlost,mlost_all,1,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
-#else
-  ntot_all  = ntot
-  mtot_all  = mstar_tot
-  mlost_all = mstar_lost
 #endif
-  ntot_star_cpu = 0; ntot_star_all = 0
-  ntot_star_cpu(myid) = ntot
+#ifdef WITHOUTMPI
+  ntot_all=ntot
+  mtot_all=mstar_tot
+  mlost_all=mstar_lost
+#endif
+  ntot_star_cpu=0; ntot_star_all=0
+  ntot_star_cpu(myid)=ntot
 #ifndef WITHOUTMPI
   call MPI_ALLREDUCE(ntot_star_cpu,ntot_star_all,ncpu,MPI_INTEGER,MPI_SUM,MPI_COMM_WORLD,info)
-  ntot_star_cpu(1) = ntot_star_all(1)
+  ntot_star_cpu(1)=ntot_star_all(1)
 #endif
   do icpu=2,ncpu
-     ntot_star_cpu(icpu) = ntot_star_cpu(icpu-1)+ntot_star_all(icpu)
+     ntot_star_cpu(icpu)=ntot_star_cpu(icpu-1)+ntot_star_all(icpu)
   end do
   nstar_tot = nstar_tot+ntot_all
   if (myid==1) then
@@ -912,10 +911,10 @@ subroutine star_formation(ilevel)
   ! Create new star particles
   !------------------------------
   ! Starting identity number
-  if (myid==1) then
-     index_star = nstar_tot-ntot_all
+  if(myid==1)then
+     index_star=nstar_tot-ntot_all
   else
-     index_star = nstar_tot-ntot_all+ntot_star_cpu(myid-1)
+     index_star=nstar_tot-ntot_all+ntot_star_cpu(myid-1)
   end if
 
   ! Loop over grids
@@ -923,30 +922,30 @@ subroutine star_formation(ilevel)
   idx3   = 1  ! index for PopIII (ind_cell)
   ncache = active(ilevel)%ngrid
   do igrid=1,ncache,nvector
-     ngrid = MIN(nvector,ncache-igrid+1)
+     ngrid=MIN(nvector,ncache-igrid+1)
      do i=1,ngrid
-        ind_grid(i) = active(ilevel)%igrid(igrid+i-1)
+        ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
      end do
 
      ! Loop over cells
      do ind=1,twotondim
-        iskip = ncoarse+(ind-1)*ngridmax
+        iskip=ncoarse+(ind-1)*ngridmax
         do i=1,ngrid
-           ind_cell(i) = iskip+ind_grid(i)
+           ind_cell(i)=iskip+ind_grid(i)
         end do
 
         ! Flag cells with at least one new star
         do i=1,ngrid
-           ok(i) = flag2(ind_cell(i))>0
+           ok(i)=flag2(ind_cell(i))>0
         end do
 
         ! Gather new star arrays
-        nnew = 0
+        nnew=0
         do i=1,ngrid
-           if (ok(i)) then
-              nnew               = nnew+1
-              ind_grid_new(nnew) = ind_grid(i)
-              ind_cell_new(nnew) = ind_cell(i)
+           if (ok(i))then
+              nnew=nnew+1
+              ind_grid_new(nnew)=ind_grid(i)
+              ind_cell_new(nnew)=ind_cell(i)
            end if
         end do
 
@@ -956,17 +955,17 @@ subroutine star_formation(ilevel)
 
         ! Calculate new star particle and modify gas density
         do i=1,nnew
-           index_star = index_star+1
+           index_star=index_star+1
 
            ! Get gas variables
-           n = flag2(ind_cell_new(i))
-           d = uold(ind_cell_new(i),1)
-           u = uold(ind_cell_new(i),2)
-           v = uold(ind_cell_new(i),3)
-           w = uold(ind_cell_new(i),4)
-           x = (xg(ind_grid_new(i),1)+xc(ind,1)-skip_loc(1))*scale
-           y = (xg(ind_grid_new(i),2)+xc(ind,2)-skip_loc(2))*scale
-           z = (xg(ind_grid_new(i),3)+xc(ind,3)-skip_loc(3))*scale
+           n=flag2(ind_cell_new(i))
+           d=uold(ind_cell_new(i),1)
+           u=uold(ind_cell_new(i),2)
+           v=uold(ind_cell_new(i),3)
+           w=uold(ind_cell_new(i),4)
+           x=(xg(ind_grid_new(i),1)+xc(ind,1)-skip_loc(1))*scale
+           y=(xg(ind_grid_new(i),2)+xc(ind,2)-skip_loc(2))*scale
+           z=(xg(ind_grid_new(i),3)+xc(ind,3)-skip_loc(3))*scale
            if (metal) then
               zg = uold(ind_cell_new(i),imetal)
 #ifdef NCHEM
@@ -986,47 +985,21 @@ subroutine star_formation(ilevel)
 #endif
 
            ! Set star particle variables
-           tp(ind_part(i))     = birth_epoch     ! Birth epoch
-           mp(ind_part(i))     = n*mstar1        ! Mass
+           tp(ind_part(i)) = birth_epoch     ! Birth epoch
+           mp(ind_part(i)) = n*mstar1        ! Mass
            if(use_initial_mass) then
               mp0(ind_part(i)) = mp(ind_part(i)) ! Initial Mass
            endif
-           levelp(ind_part(i)) = ilevel          ! Level
-           idp(ind_part(i))    = -index_star     ! Star identity
-           if(write_stellar_densities) then
-              st_n_tp(ind_part(i))=d             ! Cell density
-              st_n_SN(ind_part(i))=0d0
-              st_e_SN(ind_part(i))=0d0
-           endif
+           levelp(ind_part(i)) = ilevel      ! Level
+           idp(ind_part(i))    = -index_star ! Star identity
+           typep(ind_part(i))%family = FAM_STAR
+           typep(ind_part(i))%tag = 0
            xp(ind_part(i),1)   = x
            xp(ind_part(i),2)   = y
            xp(ind_part(i),3)   = z
            vp(ind_part(i),1)   = u
            vp(ind_part(i),2)   = v
            vp(ind_part(i),3)   = w
-
-           ! Random kick, added by Joki, Jan 19th 2016 -------------------
-           if(SF_kick_kms .gt. 0d0) then
-              call ranf(localseed,RandNum)
-              v_kick(1) = (Randnum - 0.5) * 2.
-              call ranf(localseed,RandNum)
-              v_kick(2) = (Randnum - 0.5) * 2.
-              call ranf(localseed,RandNum)
-              v_kick(3) = (Randnum - 0.5) * 2.
-              v_kick_mag = sqrt(sum((v_kick(1:3))**2))
-              if(v_kick_mag .gt. 0d0) then
-                 v_kick = v_kick / v_kick_mag ! Normalize to unit length
-              endif
-              call ranf(localseed,RandNum)
-              ! 0-SF_kick km/s kick:
-              v_kick_mag = Randnum * SF_kick_kms*1d5 / scale_v 
-              v_kick = v_kick * v_kick_mag
-              vp(ind_part(i),1)   = vp(ind_part(i),1) + v_kick(1)
-              vp(ind_part(i),2)   = vp(ind_part(i),2) + v_kick(2)
-              vp(ind_part(i),3)   = vp(ind_part(i),3) + v_kick(3)
-           endif
-           ! End random kick ---------------------------------------------
-           
            if (metal) then
               zp(ind_part(i)) = zg  ! Initial star metallicity
 #ifdef NCHEM
@@ -1074,62 +1047,60 @@ subroutine star_formation(ilevel)
      ! End loop over cells
   end do
   ! End loop over grids
-  
+
   !---------------------------------------------------------
   ! Convert hydro variables back to conservative variables
   !---------------------------------------------------------
-  ncache = active(ilevel)%ngrid
+  ncache=active(ilevel)%ngrid
   do igrid=1,ncache,nvector
-     ngrid = MIN(nvector,ncache-igrid+1)
+     ngrid=MIN(nvector,ncache-igrid+1)
      do i=1,ngrid
-        ind_grid(i) = active(ilevel)%igrid(igrid+i-1)
+        ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
      end do
-     do ind=1,twotondim  
-        iskip = ncoarse+(ind-1)*ngridmax
+     do ind=1,twotondim
+        iskip=ncoarse+(ind-1)*ngridmax
         do i=1,ngrid
-           ind_cell(i) = iskip+ind_grid(i)
+           ind_cell(i)=iskip+ind_grid(i)
         end do
         do i=1,ngrid
-           d   = uold(ind_cell(i),1)
-           u   = uold(ind_cell(i),2)
-           v   = uold(ind_cell(i),3)
-           w   = uold(ind_cell(i),4)
-           e   = uold(ind_cell(i),5)*d
+           d=uold(ind_cell(i),1)
+           u=uold(ind_cell(i),2)
+           v=uold(ind_cell(i),3)
+           w=uold(ind_cell(i),4)
+           e=uold(ind_cell(i),5)*d
 #ifdef SOLVERmhd
-           bx1 = uold(ind_cell(i),6)
-           by1 = uold(ind_cell(i),7)
-           bz1 = uold(ind_cell(i),8)
-           bx2 = uold(ind_cell(i),nvar+1)
-           by2 = uold(ind_cell(i),nvar+2)
-           bz2 = uold(ind_cell(i),nvar+3)
-           e   = e+0.125d0*((bx1+bx2)**2+(by1+by2)**2+(bz1+bz2)**2)
+           bx1=uold(ind_cell(i),6)
+           by1=uold(ind_cell(i),7)
+           bz1=uold(ind_cell(i),8)
+           bx2=uold(ind_cell(i),nvar+1)
+           by2=uold(ind_cell(i),nvar+2)
+           bz2=uold(ind_cell(i),nvar+3)
+           e=e+0.125d0*((bx1+bx2)**2+(by1+by2)**2+(bz1+bz2)**2)
 #endif
-           e   = e+0.5d0*d*(u**2+v**2+w**2)
+           e=e+0.5d0*d*(u**2+v**2+w**2)
 #if NENER>0
            do irad=0,nener-1
               e=e+uold(ind_cell(i),inener+irad)
            end do
 #endif
-           uold(ind_cell(i),1) = d
-           uold(ind_cell(i),2) = d*u
-           uold(ind_cell(i),3) = d*v
-           uold(ind_cell(i),4) = d*w
-           uold(ind_cell(i),5) = e
+           uold(ind_cell(i),1)=d
+           uold(ind_cell(i),2)=d*u
+           uold(ind_cell(i),3)=d*v
+           uold(ind_cell(i),4)=d*w
+           uold(ind_cell(i),5)=e
         end do
         do ivar=imetal,nvar
            do i=1,ngrid
-              d = uold(ind_cell(i),1)
-              w = uold(ind_cell(i),ivar)
-              uold(ind_cell(i),ivar) = d*w
+              d=uold(ind_cell(i),1)
+              w=uold(ind_cell(i),ivar)
+              uold(ind_cell(i),ivar)=d*w
            end do
         end do
      end do
   end do
 
-#endif
-
-
 end subroutine star_formation 
+#endif
 !################################################################
 !################################################################
 !################################################################
@@ -1142,17 +1113,17 @@ subroutine getnbor(ind_cell,ind_father,ncell,ilevel)
   integer,dimension(1:nvector,0:twondim)::ind_father
   !-----------------------------------------------------------------
   ! This subroutine determines the 2*ndim neighboring cells
-  ! cells of the input cell (ind_cell). 
-  ! If for some reasons they don't exist, the routine returns 
+  ! cells of the input cell (ind_cell).
+  ! If for some reasons they don't exist, the routine returns
   ! the input cell.
   !-----------------------------------------------------------------
-  integer::i,idim,j,iok,ind
+  integer::i,j,iok,ind
   integer,dimension(1:nvector),save::ind_grid_father,pos
   integer,dimension(1:nvector,0:twondim),save::igridn,igridn_ok
   integer,dimension(1:nvector,1:twondim),save::icelln_ok
 
 
-  if(ilevel==1)then 
+  if(ilevel==1)then
      write(*,*) 'Warning: attempting to form stars on level 1 --> this is not allowed ...'
      return
   endif
@@ -1161,23 +1132,23 @@ subroutine getnbor(ind_cell,ind_father,ncell,ilevel)
   do i=1,ncell
      ind_father(i,0)=ind_cell(i)
   end do
-  
+
   ! Get father cell position in the grid
   do i=1,ncell
      pos(i)=(ind_father(i,0)-ncoarse-1)/ngridmax+1
   end do
-  
+
   ! Get father grid
   do i=1,ncell
      ind_grid_father(i)=ind_father(i,0)-ncoarse-(pos(i)-1)*ngridmax
   end do
-  
+
   ! Get neighboring father grids
   call getnborgrids(ind_grid_father,igridn,ncell)
-  
+
   ! Loop over position
   do ind=1,twotondim
-     
+
      ! Select father cells that sit at position ind
      do j=0,twondim
         iok=0
@@ -1188,10 +1159,10 @@ subroutine getnbor(ind_cell,ind_father,ncell,ilevel)
            end if
         end do
      end do
-     
+
      ! Get neighboring cells for selected cells
      if(iok>0)call getnborcells(igridn_ok,ind,icelln_ok,iok)
-     
+
      ! Update neighboring father cells for selected cells
      do j=1,twondim
         iok=0
@@ -1200,61 +1171,59 @@ subroutine getnbor(ind_cell,ind_father,ncell,ilevel)
               iok=iok+1
               if(icelln_ok(iok,j)>0)then
                  ind_father(i,j)=icelln_ok(iok,j)
-                 !write(*,*) 'index first if',ind_father(i,j) 
               else
                  ind_father(i,j)=ind_cell(i)
-                 !write(*,*) 'index second if',ind_father(i,j) 
               end if
            end if
         end do
      end do
-     
+
   end do
-     
-    
+
+
 end subroutine getnbor
 !##############################################################
 !##############################################################
 !##############################################################
 !##############################################################
-function erfc(x)
+function erfc_pre_f08(x)
 
 ! complementary error function
-  use amr_commons, ONLY: dp 
+  use amr_commons, ONLY: dp
   implicit none
-  real(dp) erfc
+  real(dp) erfc_pre_f08
   real(dp) x, y
-  real(kind=8) pv, ph 
+  real(kind=8) pv, ph
   real(kind=8) q0, q1, q2, q3, q4, q5, q6, q7
   real(kind=8) p0, p1, p2, p3, p4, p5, p6, p7
-  parameter(pv= 1.26974899965115684d+01, ph= 6.10399733098688199d+00) 
-  parameter(p0= 2.96316885199227378d-01, p1= 1.81581125134637070d-01) 
-  parameter(p2= 6.81866451424939493d-02, p3= 1.56907543161966709d-02) 
-  parameter(p4= 2.21290116681517573d-03, p5= 1.91395813098742864d-04) 
+  parameter(pv= 1.26974899965115684d+01, ph= 6.10399733098688199d+00)
+  parameter(p0= 2.96316885199227378d-01, p1= 1.81581125134637070d-01)
+  parameter(p2= 6.81866451424939493d-02, p3= 1.56907543161966709d-02)
+  parameter(p4= 2.21290116681517573d-03, p5= 1.91395813098742864d-04)
   parameter(p6= 9.71013284010551623d-06, p7= 1.66642447174307753d-07)
-  parameter(q0= 6.12158644495538758d-02, q1= 5.50942780056002085d-01) 
-  parameter(q2= 1.53039662058770397d+00, q3= 2.99957952311300634d+00) 
-  parameter(q4= 4.95867777128246701d+00, q5= 7.41471251099335407d+00) 
+  parameter(q0= 6.12158644495538758d-02, q1= 5.50942780056002085d-01)
+  parameter(q2= 1.53039662058770397d+00, q3= 2.99957952311300634d+00)
+  parameter(q4= 4.95867777128246701d+00, q5= 7.41471251099335407d+00)
   parameter(q6= 1.04765104356545238d+01, q7= 1.48455557345597957d+01)
-  
+
   y = x*x
-  y = exp(-y)*x*(p7/(y+q7)+p6/(y+q6) + p5/(y+q5)+p4/(y+q4)+p3/(y+q3) &   
+  y = exp(-y)*x*(p7/(y+q7)+p6/(y+q6) + p5/(y+q5)+p4/(y+q4)+p3/(y+q3) &
        &       + p2/(y+q2)+p1/(y+q1)+p0/(y+q0))
-  if (x < ph) y = y+2d0/(exp(pv*x)+1.0)
-  erfc = y
-  
+  if (x < ph) y = y+2.0d0/(exp(pv*x)+1.0d0)
+  erfc_pre_f08 = y
+
   return
   
-end function erfc
+end function erfc_pre_f08
 !##############################################################
 !##############################################################
 !##############################################################
-subroutine MaxwellianCDF(x,ywant,fn,df)
+subroutine MaxwellianCDF(xx,ywant,fn,df)
    implicit none
-   real(kind=8)::x, fn, df, ywant
+   real(kind=8)::xx, fn, df, ywant
    real(kind=8)::pi=3.14159265358979323
-   fn = derf(x) - 2d0/dsqrt(pi)*x*dexp(-x*x) - ywant
-   df = dsqrt(8d0/pi)*x*x*dexp(-x*x)
+   fn = derf(xx) - 2d0/dsqrt(pi)*xx*dexp(-xx*xx) - ywant
+   df = dsqrt(8d0/pi)*xx*xx*dexp(-xx*xx)
 end subroutine MaxwellianCDF
 !##############################################################
 !##############################################################

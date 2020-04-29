@@ -8,7 +8,7 @@ MODULE gadgetreadfilemod
 !
 !
 !
-! Data type corresponding to gadget file header 
+! Data type corresponding to gadget file header
   TYPE gadgetheadertype
      INTEGER*4, DIMENSION(6) :: npart
      REAL*8, DIMENSION(6) :: mass
@@ -41,12 +41,12 @@ CONTAINS
 !
 ! Read and return the gadget file header for the specified file
 !
-  
-    use amr_commons,only:myid,IOGROUPSIZE,ncpu
-    IMPLICIT NONE
+
 #ifndef WITHOUTMPI
-  include 'mpif.h'  
+    use amr_commons,only:myid,IOGROUPSIZE,ncpu
 #endif
+    use mpi_mod
+  implicit none
 ! Input parameters
     CHARACTER(LEN=*), INTENT(IN) :: basename
     INTEGER, INTENT(IN):: ifile
@@ -56,9 +56,10 @@ CONTAINS
 ! Internal variables
     CHARACTER(LEN=256) :: filename
     CHARACTER(LEN=6) :: fileno
-     integer,parameter::tag=1104
+    integer,parameter::tag=1104
+#ifndef WITHOUTMPI
     integer::dummy_io,info2
-
+#endif
     filename = TRIM(basename)
     INQUIRE(file=filename, exist=ok)
     if (.not.ok) then
@@ -81,7 +82,7 @@ CONTAINS
           RETURN
        end if
     end if
-       
+
     ! Wait for the token
 #ifndef WITHOUTMPI
     if(IOGROUPSIZE>0) then
@@ -102,7 +103,7 @@ CONTAINS
          header%flag_entropy_instead_u, header%flag_doubleprecision, &
          header%flag_ic_info, header%lpt_scalingfactor
     CLOSE(1)
-    
+
     ! Send the token
 #ifndef WITHOUTMPI
     if(IOGROUPSIZE>0) then
@@ -124,11 +125,12 @@ CONTAINS
 ! Read and return all data from the specified file. Output arrays must
 ! already be allocated. Use readheader to get particle numbers to do this.
 !
-    use amr_commons,only:myid,IOGROUPSIZE,ncpu
-    IMPLICIT NONE
 #ifndef WITHOUTMPI
-    include 'mpif.h'  
+    use amr_commons,only:myid,IOGROUPSIZE,ncpu
 #endif
+    use mpi_mod
+
+    IMPLICIT NONE
 ! Input parameters
     CHARACTER(LEN=*), INTENT(IN) :: basename
     INTEGER, INTENT(IN) :: ifile
@@ -147,8 +149,9 @@ CONTAINS
     INTEGER :: np
     logical::ok
      integer,parameter::tag=1105
+#ifndef WITHOUTMPI
     integer::dummy_io,info2
-
+#endif
     !     Generate the number to go on the end of the filename
     IF(ifile.LT.10)THEN
        WRITE(fileno,'(".",1i1.1)')ifile
@@ -170,7 +173,7 @@ CONTAINS
         write(*,*) 'No file '//filename
         RETURN
     end if
-    
+
     ! Wait for the token (this token might be moved to init_part for best performance)
 #ifndef WITHOUTMPI
      if(IOGROUPSIZE>0) then
@@ -217,11 +220,12 @@ CONTAINS
 ! Read and return all data from the specified file. Output arrays must
 ! already be allocated. Use readheader to get particle numbers to do this.
 !
-    use amr_commons,only:myid,IOGROUPSIZE,ncpu
-    IMPLICIT NONE
 #ifndef WITHOUTMPI
-    include 'mpif.h'  
+    use amr_commons,only:myid,IOGROUPSIZE,ncpu
 #endif
+    use mpi_mod
+
+    IMPLICIT NONE
 ! Input parameters
     CHARACTER(LEN=*), INTENT(IN) :: basename
     INTEGER, INTENT(IN) :: ifile
@@ -239,8 +243,9 @@ CONTAINS
     CHARACTER(LEN=6) :: fileno
     INTEGER :: np
     integer,parameter::tag=1106
+#ifndef WITHOUTMPI
     integer::dummy_io,info2
-
+#endif
     !     Generate the number to go on the end of the filename
     IF(ifile.LT.10)THEN
        WRITE(fileno,'(".",1i1.1)')ifile
@@ -294,4 +299,3 @@ CONTAINS
 
     END SUBROUTINE gadgetwritefile
 END MODULE gadgetreadfilemod
-

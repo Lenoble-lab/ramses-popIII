@@ -12,7 +12,7 @@
 !  if1,if2     => (const)  first and last index of output array,
 !  jf1,jf2     => (const)  edge centered,
 !  kf1,kf2     => (const)  for active cells only.
-!  dx,dy,dz    => (const)  (dx,dy,dz)
+!  dx          => (const)  cell width
 !  dt          => (const)  time step
 !  ngrid       => (const)  number of sub-grids
 !  ndim        => (const)  number of dimensions
@@ -24,18 +24,15 @@
 !
 !  This routine was written by Yohan Dubois & Benoit Commerçon
 ! ----------------------------------------------------------------
-subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
+subroutine cond_split_semi(uin,flux,dx,dt,ngrid,compute,fdx)
   use amr_parameters
   use const             
   use hydro_parameters
-  use pm_commons, ONLY: localseed,iseed
-  use amr_commons, ONLY:ncpu,myid
-  use cooling_module,ONLY:kB,mH,clight
 !  use radiation_parameters
   implicit none 
 
-  integer ::ngrid,compute,itemp
-  real(dp)::dx,dy,dz,dt
+  integer ::ngrid,compute
+  real(dp)::dx,dt
 
   ! Input states
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2,1:nvar+3)::uin
@@ -51,18 +48,14 @@ subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::Temp,Temp2,dens
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::ffdx
 
-  real(dp)::Temp_K,bx,by,bz,kpar,dTdx,dTdy,dTdz,fx
-
   ! Local scalar variables
-  integer::i,j,k,l,ivar
+  integer::i,j,k,l
   integer::ilo,ihi,jlo,jhi,klo,khi
 
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(dp)::mu,scale_TK,kappa_coef
-  real(dp)::eps,Tp_loc,rho
+  real(dp)::Tp_loc
 
-  real(dp)::n_e,flux_sat,scale_jsat
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::jsat
+  real(dp)::scale_jsat
   integer ::ind_Teold
 
   ind_Teold = 3 ! Stored in a different index than in other routines (nvar+3)
@@ -108,7 +101,7 @@ subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
      !================================
 
      ! Compute the heat flux in X direction  
-     call cmpXheatflx_trans(Temp,dens,bf,kspitzer,Xflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+     call cmpXheatflx_trans(Temp,bf,kspitzer,Xflux,dx,dt,ngrid)
      do k=klo,khi
         do j=jlo,jhi
            do i=if1,if2
@@ -120,7 +113,7 @@ subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
      enddo
 #if NDIM>1
      ! Compute the heat flux in Y direction
-     call cmpYheatflx_trans(Temp,dens,bf,kspitzer,Yflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+     call cmpYheatflx_trans(Temp,bf,kspitzer,Yflux,dx,dt,ngrid)
      do k=klo,khi
         do j=jf1,jf2
            do i=ilo,ihi
@@ -133,7 +126,7 @@ subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
 #endif
 #if NDIM>2
      ! Compute the heat flux in Z direction
-     call cmpZheatflx_trans(Temp,dens,bf,kspitzer,Zflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+     call cmpZheatflx_trans(Temp,bf,kspitzer,Zflux,dx,dt,ngrid)
      do k=kf1,kf2
         do j=jlo,jhi
            do i=ilo,ihi
@@ -152,7 +145,7 @@ subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
      !============================
 
      ! Compute the heat flux in X direction  
-     call cmpXheatflx_norm(Temp,dens,bf,kspitzer,Xflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+     call cmpXheatflx_norm(Temp,bf,kspitzer,Xflux,dx,dt,ngrid,compute,ffdx)
      do k=klo,khi
         do j=jlo,jhi
            do i=if1,if2
@@ -164,7 +157,7 @@ subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
      enddo
 #if NDIM>1
      ! Compute the heat flux in Y direction
-     call cmpYheatflx_norm(Temp,dens,bf,kspitzer,Yflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+     call cmpYheatflx_norm(Temp,bf,kspitzer,Yflux,dx,dt,ngrid,compute)
      do k=klo,khi
         do j=jf1,jf2
            do i=ilo,ihi
@@ -177,7 +170,7 @@ subroutine cond_split_semi(uin,flux,dx,dy,dz,dt,ngrid,compute,fdx,itemp)
 #endif
 #if NDIM>2
      ! Compute the heat flux in Z direction
-     call cmpZheatflx_norm(Temp,dens,bf,kspitzer,Zflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+     call cmpZheatflx_norm(Temp,bf,kspitzer,Zflux,dx,dt,ngrid,compute)
      do k=kf1,kf2
         do j=jlo,jhi
            do i=ilo,ihi
@@ -196,14 +189,14 @@ end subroutine cond_split_semi
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpXheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+subroutine cmpXheatflx_trans(Temp,bf,kspitzer,myflux,dx,dt,ngrid)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
-  integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  integer ::ngrid
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -212,22 +205,22 @@ subroutine cmpXheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,comp
   !real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::xloc
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::kspitzer
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp2,dens
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp
 
-  real(dp)::Bnorm,fx,oneovertwodx,oneoverfourdx 
+  real(dp)::fx,oneovertwodx,oneoverfourdx 
   real(dp)::Bnorm2_1,Bnorm2_2,Bnorm2_3,Bnorm2_4
-  real(dp)::dTdx1,dTdx2,dTdx3,dTdx4,famr
   real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
   real(dp)::dTdz1,dTdz2,dTdz3,dTdz4
   real(dp)::bx1,bx2,bx3,bx4
   real(dp)::by1,by2,by3,by4
   real(dp)::bz1,bz2,bz3,bz4
   real(dp)::fx1,fx2,fx3,fx4
-  real(dp)::kparx1,kparx2,kparx3,kparx4,oneminuskperp,dmean,tmean,maxflux
-
+  real(dp)::kparx1,kparx2,kparx3,kparx4,oneminuskperp
+#if NDIM==2
+  real(dp)::Bnorm
+#endif
   ! Local scalar variables
-  integer::i,j,k,l,ivar
+  integer::i,j,k,l
   integer::jlo,jhi,klo,khi
 
   jlo=MIN(1,ju1+2); jhi=MAX(1,ju2-2)
@@ -363,14 +356,14 @@ end subroutine cmpXheatflx_trans
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpYheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+subroutine cmpYheatflx_trans(Temp,bf,kspitzer,myflux,dx,dt,ngrid)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
-  integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  integer ::ngrid
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -378,10 +371,9 @@ subroutine cmpYheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,comp
   ! Primitive variables
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::kspitzer
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp2,dens
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp
 
-  real(dp)::Bnorm,fy,oneovertwodx,oneoverfourdx,famr
+  real(dp)::fy,oneovertwodx,oneoverfourdx
   real(dp)::Bnorm2_1,Bnorm2_2,Bnorm2_3,Bnorm2_4
   real(dp)::dTdx1,dTdx2,dTdx3,dTdx4
   real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
@@ -390,11 +382,13 @@ subroutine cmpYheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,comp
   real(dp)::by1,by2,by3,by4
   real(dp)::bz1,bz2,bz3,bz4
   real(dp)::fy1,fy2,fy3,fy4
-  real(dp)::kpary1,kpary2,kpary3,kpary4,oneminuskperp,dmean,tmean,maxflux
-
+  real(dp)::kpary1,kpary2,kpary3,kpary4,oneminuskperp
+#if NDIM==2
+  real(dp)::Bnorm
+#endif
   ! Local scalar variables
-  integer::i,j,k,l,ivar
-  integer::ilo,ihi,jlo,jhi,klo,khi
+  integer::i,j,k,l
+  integer::ilo,ihi,klo,khi
 
   oneovertwodx =0.50d0/dx
   oneoverfourdx=0.25d0/dx
@@ -532,14 +526,14 @@ end subroutine cmpYheatflx_trans
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpZheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+subroutine cmpZheatflx_trans(Temp,bf,kspitzer,myflux,dx,dt,ngrid)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
-  integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  integer ::ngrid
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -547,10 +541,9 @@ subroutine cmpZheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,comp
   ! Primitive variables
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::kspitzer
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp2,dens
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp
 
-  real(dp)::Bnorm,fz,oneovertwodx,oneoverfourdx,famr
+  real(dp)::fz,oneovertwodx,oneoverfourdx
   real(dp)::Bnorm2_1,Bnorm2_2,Bnorm2_3,Bnorm2_4
   real(dp)::dTdx1,dTdx2,dTdx3,dTdx4
   real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
@@ -559,11 +552,11 @@ subroutine cmpZheatflx_trans(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,comp
   real(dp)::by1,by2,by3,by4
   real(dp)::bz1,bz2,bz3,bz4
   real(dp)::fz1,fz2,fz3,fz4
-  real(dp)::kparz1,kparz2,kparz3,kparz4,oneminuskperp,dmean,tmean,maxflux
+  real(dp)::kparz1,kparz2,kparz3,kparz4,oneminuskperp
 
   ! Local scalar variables
-  integer::i,j,k,l,ivar
-  integer::ilo,ihi,jlo,jhi,klo,khi
+  integer::i,j,k,l
+  integer::ilo,ihi,jlo,jhi
 
   oneovertwodx =0.50d0/dx
   oneoverfourdx=0.25d0/dx
@@ -664,14 +657,14 @@ end subroutine cmpZheatflx_trans
 !###########################################################
 !###########################################################
 !###########################################################
-subroutine cmpXheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+subroutine cmpXheatflx_norm(Temp,bf,kspitzer,myflux,dx,dt,ngrid,compute,ffdx)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
   integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -680,22 +673,21 @@ subroutine cmpXheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compu
   !real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::xloc
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::kspitzer
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp2,dens
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
 
-  real(dp)::Bnorm,fx,oneoverdx,oneovertwodx,oneoverfourdx 
+  real(dp)::famr,fx,oneoverdx,oneovertwodx,oneoverfourdx 
   real(dp)::Bnorm2_1,Bnorm2_2,Bnorm2_3,Bnorm2_4
-  real(dp)::dTdx1,dTdx2,dTdx3,dTdx4,famr
-  real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
-  real(dp)::dTdz1,dTdz2,dTdz3,dTdz4
+  real(dp)::dTdx1
   real(dp)::bx1,bx2,bx3,bx4,bx
   real(dp)::by1,by2,by3,by4
   real(dp)::bz1,bz2,bz3,bz4
-  real(dp)::fx1,fx2,fx3,fx4
-  real(dp)::kparx1,kparx2,kparx3,kparx4,oneminuskperp,dmean,tmean,maxflux
-
+  real(dp)::kparx1,oneminuskperp
+#if NDIM==2
+  real(dp)::Bnorm
+#endif
   ! Local scalar variables
-  integer::i,j,k,l,ivar
+  integer::i,j,k,l
   integer::jlo,jhi,klo,khi
 
   jlo=MIN(1,ju1+2); jhi=MAX(1,ju2-2)
@@ -710,6 +702,7 @@ subroutine cmpXheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compu
   do j=jlo,jhi
   do i=if1,if2
      do l = 1, ngrid
+        famr=max(ffdx(l,i,j,k),ffdx(l,i-1,j,k))
 #if NDIM==1
 !!$        1-------
 
@@ -720,7 +713,6 @@ subroutine cmpXheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compu
         else 
            fx=kparx1/dx
         endif
-        famr=max(ffdx(l,i,j,k),ffdx(l,i-1,j,k))
         fx=fx/famr
 
 #endif
@@ -833,14 +825,14 @@ end subroutine cmpXheatflx_norm
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpYheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+subroutine cmpYheatflx_norm(Temp,bf,kspitzer,myflux,dx,dt,ngrid,compute)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
   integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -848,23 +840,21 @@ subroutine cmpYheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compu
   ! Primitive variables
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::kspitzer
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp2,dens
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp
 
-  real(dp)::Bnorm,fy,oneoverdx,oneovertwodx,oneoverfourdx,famr
+  real(dp)::fy,oneoverdx,oneovertwodx,oneoverfourdx
   real(dp)::Bnorm2_1,Bnorm2_2,Bnorm2_3,Bnorm2_4
-  real(dp)::dTdx1,dTdx2,dTdx3,dTdx4
-  real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
-  real(dp)::dTdz1,dTdz2,dTdz3,dTdz4
+  real(dp)::dTdy1
   real(dp)::bx1,bx2,bx3,bx4
   real(dp)::by1,by2,by3,by4,by
   real(dp)::bz1,bz2,bz3,bz4
-  real(dp)::fy1,fy2,fy3,fy4
-  real(dp)::kpary1,kpary2,kpary3,kpary4,oneminuskperp,dmean,tmean,maxflux
-
+  real(dp)::kpary1,oneminuskperp
+#if NDIM==2
+  real(dp)::Bnorm
+#endif
   ! Local scalar variables
-  integer::i,j,k,l,ivar
-  integer::ilo,ihi,jlo,jhi,klo,khi
+  integer::i,j,k,l
+  integer::ilo,ihi,klo,khi
 
   oneoverdx    =1.00d0/dx
   oneovertwodx =0.50d0/dx
@@ -987,14 +977,14 @@ end subroutine cmpYheatflx_norm
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpZheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compute,ffdx,Temp2)
+subroutine cmpZheatflx_norm(Temp,bf,kspitzer,myflux,dx,dt,ngrid,compute)
   use amr_parameters
   use const             
   use hydro_parameters
   implicit none 
 
   integer ::ngrid,compute
-  real(dp)::dx,dy,dz,dt
+  real(dp)::dx,dt
 
   ! Output fluxes
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2)::myflux
@@ -1002,23 +992,19 @@ subroutine cmpZheatflx_norm(Temp,dens,bf,kspitzer,myflux,dx,dy,dz,dt,ngrid,compu
   ! Primitive variables
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::kspitzer
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp2,dens
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp
 
-  real(dp)::Bnorm,fz,oneoverdx,oneovertwodx,oneoverfourdx,famr
+  real(dp)::fz,oneoverdx,oneovertwodx,oneoverfourdx
   real(dp)::Bnorm2_1,Bnorm2_2,Bnorm2_3,Bnorm2_4
-  real(dp)::dTdx1,dTdx2,dTdx3,dTdx4
-  real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
-  real(dp)::dTdz1,dTdz2,dTdz3,dTdz4
+  real(dp)::dTdz1
   real(dp)::bx1,bx2,bx3,bx4
   real(dp)::by1,by2,by3,by4
   real(dp)::bz1,bz2,bz3,bz4,bz
-  real(dp)::fz1,fz2,fz3,fz4
-  real(dp)::kparz1,kparz2,kparz3,kparz4,oneminuskperp,dmean,tmean,maxflux
+  real(dp)::kparz1,oneminuskperp
 
   ! Local scalar variables
-  integer::i,j,k,l,ivar
-  integer::ilo,ihi,jlo,jhi,klo,khi
+  integer::i,j,k,l
+  integer::ilo,ihi,jlo,jhi
 
   oneoverdx    =1.00d0/dx
   oneovertwodx =0.50d0/dx

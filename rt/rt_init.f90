@@ -14,18 +14,30 @@ SUBROUTINE rt_init
   use SED_module
   use UV_module
   implicit none
-  integer:: i, ilevel, ivar, nvar_count
+  integer:: i, nvar_count
 !-------------------------------------------------------------------------
   if(verbose)write(*,*)'Entering init_rt'
   ! Count the number of variables and check if ok:
   nvar_count = ichem-1     ! # of non-rt vars: rho u v w p (z) (delay) (x)
   if(rt_isIRtrap) &
      iIRtrapVar = inener  ! Trapped rad. stored in nonthermal pressure var
+  if(heat_unresolved_HII .eq. 2) then
+     ! Using NENER for unresolved HII region heating
+     iHIIheat=inener
+     if(rt_isIRtrap) iHIIheat=inener+1
+     if(nener.lt.iHIIheat-inener+1) then
+        if(myid==1) then
+           write(*,*) 'Need more NENER FOR HEATING HII REGIONS'
+           write(*,*) 'STOPPING'
+        endif
+        call clean_stop
+     endif
+  endif
   iIons=nvar_count+1         !      Starting index of ionisation fractions
-  nvar_count = nvar_count+3  !                                # hydro vars
+  nvar_count = nvar_count+NIONS  !                            # hydro vars
 
-  if(nvar_count .gt. nvar) then 
-     if(myid==1) then 
+  if(nvar_count .gt. nvar) then
+     if(myid==1) then
         write(*,*) 'rt_init(): Something wrong with NVAR.'
         write(*,*) 'Should have NVAR=2+ndim+1*metal+1*dcool+1*aton+IRtrap+nIons'
         write(*,*) 'Have NVAR=',nvar
@@ -37,7 +49,6 @@ SUBROUTINE rt_init
 
   if(rt_star .or. sedprops_update .ge. 0) &
      call init_SED_table    ! init stellar energy distribution properties
-
   if(rt .and. .not. hydro) then
      if(myid==1) then
         write(*,*) 'hydro must be turned on when running radiative transfer.'
@@ -47,12 +58,13 @@ SUBROUTINE rt_init
   endif
   if(rt_star) use_proper_time=.true.    ! Need proper birth time for stars
   if(rt) neq_chem=.true.        ! Equilibrium cooling doesn't work with RT
-  
+
   ! To maximize efficiency, rt advection and rt timestepping is turned off
   ! until needed.
-  if(rt .and. .not.rt_otsa) rt_advect=.true.                              
-  if(rt .and. rt_nsource .gt. 0) rt_advect=.true.                         
+  if(rt .and. .not.rt_otsa) rt_advect=.true.
+  if(rt .and. rt_nsource .gt. 0) rt_advect=.true.
   if(rt .and. rt_nregion .gt. 0) rt_advect=.true.
+  if(rt .and. rt_AGN ) rt_advect=.true.
   ! UV propagation is checked in set_model
   ! Star feedback is checked in amr_step
 
@@ -64,17 +76,17 @@ SUBROUTINE rt_init
   end do
   if(trim(rt_flux_scheme).eq.'hll') rt_use_hll=.true.
   if(rt_use_hll) call read_hll_eigenvalues
-
   tot_cool_loopcnt=0 ; max_cool_loopcnt=0 ; n_cool_cells=0
   loopCodes=0
-  tot_nPhot=0.d0 ;  step_nPhot=0.d0; step_nStar=0.d0; step_mStar=0.d0
+  tot_nPhot=0d0 ;  step_nPhot=0d0; step_nStar=0d0; step_mStar=0d0
+
 END SUBROUTINE rt_init
 
 !*************************************************************************
 SUBROUTINE update_rt_c
 
 ! Update the speed of light for radiative transfer, in code units.
-! This cannot be just a constant, since scale_v changes with time in 
+! This cannot be just a constant, since scale_v changes with time in
 ! cosmological simulations.
 !-------------------------------------------------------------------------
   use rt_parameters
@@ -136,7 +148,7 @@ SUBROUTINE read_rt_params(nml_ok)
   use SED_module
   implicit none
   logical::nml_ok
-  integer::i
+  integer::iCount,ilevel
 !-------------------------------------------------------------------------
   namelist/rt_params/rt_star, rt_esc_frac, rt_flux_scheme, rt_smooth     &
        & ,rt_is_outflow_bound, rt_TConst, rt_courant_factor              &
@@ -145,9 +157,11 @@ SUBROUTINE read_rt_params(nml_ok)
        & ,SED_isEgy, rt_output_coolstats, hll_evals_file                 &
        & ,upload_equilibrium_x, X, Y, rt_is_init_xion                    &
        & ,rt_err_grad_n, rt_floor_n, rt_err_grad_xHII, rt_floor_xHII     &
-       & ,rt_err_grad_xHI, rt_floor_xHI, rt_refine_aexp                  &
-       & ,is_mu_H2,rt_isIR, is_kIR_T, rt_T_rad, rt_vc, rt_pressBoost     &
-       & ,rt_isoPress, rt_isIRtrap, rt_tracemassbins, rt_tracemetalbins  &
+       & ,rt_err_grad_xHI, rt_floor_xHI, rt_refine_aexp, is_mu_H2,isHe   &
+       & ,isH2, rt_isIR, is_kIR_T, rt_T_rad, rt_vc, rt_pressBoost        &
+       & ,rt_isoPress, rt_isIRtrap, iPEH_group, heat_unresolved_HII      &
+       & ,cosmic_rays                                                    &
+       & ,rt_tracemassbins, rt_tracemetalbins                            &
        & ,rt_traceagebins, showIonizationFraction                        &
        ! RT regions (for initialization)                                 &
        & ,rt_nregion, rt_region_type                                     &
@@ -162,7 +176,9 @@ SUBROUTINE read_rt_params(nml_ok)
        & ,rt_exp_source, rt_src_group,   rt_src_trace_group              &
        & ,rt_n_source, rt_u_source, rt_v_source, rt_w_source             &
        ! RT boundary (for boundary conditions)                           &
-       & ,rt_n_bound,rt_u_bound,rt_v_bound,rt_w_bound
+       & ,rt_n_bound,rt_u_bound,rt_v_bound,rt_w_bound                    &
+       & ,rt_AGN
+
 
   ! Set default initialisation of ionisation states:
   ! -Off if restarting, but can set to true (for postprocessing)
@@ -185,20 +201,20 @@ SUBROUTINE read_rt_params(nml_ok)
        .or. rt_err_grad_xHI .gt. 0.) rt_refine=.true.
 
   ! Shift lightspeed fractions from level 1 and up to levelmin and up
-  do i=nlevelmax,levelmin,-1 
-     rt_c_fraction(i)=rt_c_fraction(i-levelmin+1)
+  do ilevel=nlevelmax,levelmin,-1 
+     rt_c_fraction(ilevel)=rt_c_fraction(ilevel-levelmin+1)
   end do
-  do i=1,levelmin-1          ! Just a dummy lightspeed for non-leaf levels
-     rt_c_fraction(i)=1.0
+  do ilevel=1,levelmin-1     ! Just a dummy lightspeed for non-leaf levels
+     rt_c_fraction(ilevel)=1.0
   end do
-  do i=nlevelmax,levelmin,-1 !     Set the light speed(s) according to f_c
-     rt_c_cgs(i) = c_cgs * rt_c_fraction(i)
+  do ilevel=nlevelmax,levelmin,-1 !Set the light speed(s) according to f_c
+     rt_c_cgs(ilevel) = c_cgs * rt_c_fraction(ilevel)
   end do
 
   ! Using level-variable speed of light?
   rt_vsla=.false.
-  do i=levelmin,nlevelmax-1
-     if(rt_c_fraction(i) .ne. rt_c_fraction(nlevelmax)) then
+  do ilevel=levelmin,nlevelmax-1
+     if(rt_c_fraction(ilevel) .ne. rt_c_fraction(nlevelmax)) then
         rt_vsla=.true.
         if(myid==1)write(*,*) 'Using a level-variable speed of light, with f_c= '
         if(myid==1)write(*,112) rt_c_fraction(levelmin:nlevelmax)
@@ -207,13 +223,60 @@ SUBROUTINE read_rt_params(nml_ok)
   end do
   
   !call update_rt_c
-  if(rt_Tconst .ge. 0.d0) rt_isTconst=.true. 
-  call read_rt_groups(nml_ok)
+
+  ! Trapped IR pressure closure as in Rosdahl & Teyssier 2015, eq 43:
+  ! NOTE: Because of gamma_rad, IR trapping and the variable speed of light
+  ! are mutually incompatible. For those two to work together at the same time
+  ! gamma_rad must be level-dependent, i.e. gamma_rad(iNENER,iLevel)
+  if(rt_isIRtrap) gamma_rad(1) = rt_c_fraction(nlevelmax) / 3d0 + 1d0
+
+  if(rt_Tconst .ge. 0d0) rt_isTconst=.true.
+
+  ! Set number of used ionisation fractions, indexes of ionization
+  ! fractions, and ionization energies, and check if we have enough
+  ! ionization variables (NIONS)
+  if(rt .or. neq_chem) then
+     iCount=0
+     if(isH2) then
+        iCount=iCount+1
+        ixHI=iCount    ; ionEvs(ixHI)=ionEv_HI
+     endif
+     iCount=iCount+1    ; ixHII=iCount   ; ionEvs(ixHII)=ionEv_HII
+     if(isHe) then
+        iCount=iCount+1 ; ixHeII=iCount  ; ionEvs(ixHeII)=ionEv_HeII
+        iCount=iCount+1 ; ixHeIII=iCount ; ionEvs(ixHeIII)=ionEv_HeIII
+     endif
+     nIonsUsed = iCount
+     if(nIonsUsed .gt. NIONS) then
+        if(myid==1) then
+           write(*,*) 'Not enough variables for ionization fractions'
+           write(*,*) 'Have NIONS=',NIONS
+           write(*,*) 'STOPPING!'
+        endif
+        nml_ok=.false.
+     endif
+     if(nIonsUsed .lt. NIONS) then
+        if(myid==1) then
+           write(*,*) 'Too many variables for ionization fractions'
+           write(*,*) 'Have NIONS=',NIONS
+           write(*,*) 'Need NIONS=',nIonsUsed
+           write(*,*) 'Probably no harm, so still continuing...'
+        endif
+     endif
+     if(myid==1) then
+        write(*,*) 'Number of ionization fractions is:',nIonsUsed
+        write(*,*) 'The indexes are iHI, iHII, iHeII, iHeIII ='              &
+             , ixHI, ixHII, ixHeII, ixHeIII
+     endif
+  endif
+
+  call read_rt_groups()
+  
 112 format (20(1pe12.3))
 END SUBROUTINE read_rt_params
 
 !*************************************************************************
-SUBROUTINE read_rt_groups(nml_ok)
+SUBROUTINE read_rt_groups()
 
 ! Read rt_groups namelist
 !-------------------------------------------------------------------------
@@ -222,47 +285,94 @@ SUBROUTINE read_rt_groups(nml_ok)
   use rt_cooling_module
   use SED_module
   implicit none
-  logical::nml_ok
-  integer::i
+  integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0
 !-------------------------------------------------------------------------
   namelist/rt_groups/group_csn, group_cse, group_egy, spec2group         &
-       & , groupL0, groupL1, kappaAbs, kappaSc
+       & , groupL0, groupL1, kappaAbs, kappaSc, group_egy_AGNfrac
   if(myid==1) then
      write(*,'(" Working with ",I2," photon groups and  "                &
-          ,I2, " ion species")') nGroups, nIons
+          & ,I2, " ion species")') nGroups, nIons
      write(*,*) ''
   endif
-   
+
   if(nGroups .le. 0) then
      rt = .false.
      return
   endif
 #if NGROUPS>0
-  !   Use ionization energies for HI, HeI, HeII as default group intervals
-  groupL0(1:min(nGroups,3))=ionEvs(1:min(nGroups,3))!Lower interval bounds
-  groupL1(1:min(nGroups,2))=ionEvs(2:min(nGroups+1,3)) !      Upper bounds
-  groupL1(min(nGroups,3))=0.                        ! Upper bound=infinity
+  !  Use H2, HI, HeI, HeII ionization energies  as default group intervals
+  groupL0(1:min(nGroups,nIons))=ionEvs(1:min(nGroups,nIons))! Lower bounds
+  groupL1(1:min(nGroups,nIons-1))=ionEvs(2:min(nGroups+1,nIons)) !   Upper
+  groupL1(min(nGroups,nIons))=0.                    ! Upper bound=infinity
 
-  ! Default groups are all blackbodies at E5 Kelvin
-  group_csn(1,:)=(/3.007d-18, 0d0, 0d0/)   ! Avg photoion. c-section (cm2)
-  group_cse(1,:)=(/2.781d-18, 0d0, 0d0/)   !     Weighted  c-section (cm2)
-  group_egy(1)  =18.85                     !        Avg photon Energy (eV)
-#endif
-#if NGROUPS>1
-  if(nGroups .ge. 2) group_csn(2,:)=(/5.687d-19, 4.478d-18, 0d0/)
-  if(nGroups .ge. 2) group_cse(2,:)=(/5.042d-19, 4.130d-18, 0d0/)
-  if(nGroups .ge. 2) group_egy(2)  = 35.079
-#endif
-#if NGROUPS>2
-  if(nGroups .ge. 3) group_csn(3,:)=(/7.889d-20, 1.197d-18, 1.055d-18/)
-  if(nGroups .ge. 3) group_cse(3,:)=(/7.456d-20, 1.142d-18, 1.001d-18/)
-  if(nGroups .ge. 3) group_egy(3)  =65.666
+  i=0
+  if(isH2) then ! Set index for H2 dissociating group
+     i=i+1 ; igroup_HI=i
+  endif
+  if(i .lt. nGroups) then ! Set index for HI ionizing group
+     i=i+1 ; igroup_HII=i
+  endif
+  if(i .lt. nGroups .and. isHe) then ! Set index for HeI ionizing group
+     i=i+1 ; igroup_HeII=i
+  endif
+  if(i .lt. nGroups .and. isHe) then ! Set index for HeII ionizing group
+     i=i+1 ; igroup_HeIII=i
+  endif
+
+  ! Default groups are all blackbodies at 10^5 Kelvin:
+  group_csn=0d0 ; group_cse=0d0 ; group_egy=0d0         ! Default all zero
+  if(igroup_HI .gt. 0) then
+     if(ixHI .gt. 0) then                                ! H2 dissociation
+        group_csn(igroup_HI,ixHI)=2.1d-19
+        group_cse(igroup_HI,ixHI)=2.1d-19
+     endif  
+     group_egy(igroup_HI)=12.44
+  endif
+  if(igroup_HII .gt. 0) then
+     if(ixHI .gt. 0) then                   ! H2 ionization by HI photons
+        group_csn(igroup_HII,ixHI)=5.0d-18
+        group_cse(igroup_HII,ixHI)=5.3d-18
+     endif
+     group_csn(igroup_HII,ixHII)=3.007d-18                ! HI ionization
+     group_cse(igroup_HII,ixHII)=2.781d-18
+     group_egy(igroup_HII)=18.85
+  endif
+  if(igroup_HeII .gt. 0) then
+     if(ixHI .gt. 0) then                  ! H2 ionization by HeI photons
+        group_csn(igroup_HeII,ixHI)=2.9d-18
+        group_cse(igroup_HeII,ixHI)=2.8d-18
+     endif
+     group_csn(igroup_HeII,ixHII)=5.687d-19! HI ionization by HeI photons
+     group_cse(igroup_HeII,ixHII)=5.042d-19
+     if(ixHeII .gt. 0) then                              ! HeI ionization
+        group_csn(igroup_HeII,ixHeII)=4.478d-18   
+        group_cse(igroup_HeII,ixHeII)=4.130d-18
+     endif
+     group_egy(igroup_HeII)=35.079
+  endif
+  if(igroup_HeIII .gt. 0) then
+     if(ixHI .gt. 0) then                 ! H2 ionization by HeII photons
+        group_csn(igroup_HeIII,ixHI)=4.1d-19 
+        group_cse(igroup_HeIII,ixHI)=4.1d-19
+     endif
+     group_csn(igroup_HeIII,ixHII)=7.889d-20  ! HI ioniz. by HeII photons
+     group_cse(igroup_HeIII,ixHII)=7.456d-20
+     if(ixHeII .gt. 0) then                  ! HeI ioniz. by HeII photons
+        group_csn(igroup_HeIII,ixHeII)=1.197d-18 
+        group_cse(igroup_HeIII,ixHeII)=1.142d-18
+     endif
+     if(ixHeIII .gt. 0) then                            ! HeII ionization
+        group_csn(igroup_HeIII,ixHeIII)=1.055d-18     
+        group_cse(igroup_HeIII,ixHeIII)=1.001d-18
+     endif
+     group_egy(igroup_HeIII)=65.666
+  endif
 #endif
 
   do i=1,min(nIons,nGroups)
      spec2group(i)=i                   ! Species contributions to groups
   end do
-  
+
   ! Read namelist file
   rewind(1)
   read(1,NML=rt_groups,END=101)
@@ -275,15 +385,28 @@ SUBROUTINE read_rt_groups(nml_ok)
      print*,'========================================================='
   endif
 
+  if(isH2) then
+     do i=1,nGroups
+        if((groupL0(i) .ge. 11.2) .and. (groupL1(i) .le. 13.6)          &
+           .and. (groupL0(i) .le. 13.6) .and. (groupL1(i) .ge. 11.2))then
+           ssh2(i) = 4d2 ! H2 self-shielding factor
+           isLW(i) = 1d0 ! Index for LW groups
+        endif
+    enddo
+  endif
+
+  do i=nlevelmax,levelmin,-1
+     call updateRTGroups_CoolConstants(i)
+  enddo
   call write_group_props(.false.,6)
 END SUBROUTINE read_rt_groups
 
 !************************************************************************
 SUBROUTINE add_rt_sources(ilevel,dt)
 
-! Inject radiation from RT source regions (from the RT namelist). Since 
+! Inject radiation from RT source regions (from the RT namelist). Since
 ! the light sources are continuously emitting radiation, this is called
-! continuously during code execution, rather than just during 
+! continuously during code execution, rather than just during
 ! initialization.
 !
 ! ilevel => amr level at which to inject the radiation
@@ -298,13 +421,13 @@ SUBROUTINE add_rt_sources(ilevel,dt)
   integer::i,igrid,ncache,iskip,ngrid
   integer::ind,idim,ivar,ix,iy,iz,nx_loc
   integer ,dimension(1:nvector),save::ind_grid,ind_cell
-  real*8::dx,dx_loc,scale
+  real(kind=8)::dx,dx_loc,scale
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
   real(dp),dimension(1:nvector,1:ndim),save::xx
   real(rtdp),dimension(1:nvector,1:nrtvartrace),save::uu
 !------------------------------------------------------------------------
-  call add_UV_background(ilevel,dt)
+  call add_UV_background(ilevel)
   if(numbtot(1,ilevel)==0)return    ! no grids at this level
   if(rt_nsource .le. 0) return      ! no rt sources
   if(verbose)write(*,111)ilevel
@@ -380,15 +503,14 @@ SUBROUTINE add_rt_sources(ilevel,dt)
 END SUBROUTINE add_rt_sources
 
 !************************************************************************
-SUBROUTINE add_UV_background(ilevel,dt)
+SUBROUTINE add_UV_background(ilevel)
 
-! Inject radiation from RT source regions (from the RT namelist). Since 
+! Inject radiation from RT source regions (from the RT namelist). Since
 ! the light sources are continuously emitting radiation, this is called
-! continuously during code execution, rather than just during 
+! continuously during code execution, rather than just during
 ! initialization.
 !
 ! ilevel => amr level at which to inject the radiation
-! dt     => timestep for injection (since injected values are per time)
 !------------------------------------------------------------------------
   use UV_module, ONLY: UV_fluxes_cgs, nUVgroups, iUVgroups
   use amr_commons
@@ -396,14 +518,10 @@ SUBROUTINE add_UV_background(ilevel,dt)
   use hydro_commons
   use rt_hydro_commons
   implicit none
-  integer::ilevel
-  real(dp)::dt
-  integer::i,igrid,ncache,iskip,ngrid,j
-  integer::ind,ivar,ind_group,ic,ig
+  integer::ilevel,i,igrid,ncache,iskip,ngrid,j,ind,ic,ig
   integer ,dimension(1:nvector),save::ind_grid
-  real(dp),dimension(1:3)::skip_loc
-  real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,efactor,nH
-  real(dp)::scale_Np,scale_Fp
+  real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,scale_np  &
+            ,scale_fp,efactor,nH
 !------------------------------------------------------------------------
   if(numbtot(1,ilevel)==0)return     ! no grids at this level
   if(.not. rt_isDiffuseUVsrc) return ! no propagated UV background
@@ -460,14 +578,14 @@ SUBROUTINE rt_sources_vsweep(x,uu,dx,dt,nn,ilevel)
   implicit none
   integer ::nn
   real(dp)::dt
-  real*8::dx,dx_cgs,dt_cgs
+  real(kind=8)::dx,dx_cgs,dt_cgs
   real(rtdp),dimension(1:nvector,1:nrtvartrace)::uu
   real(dp),dimension(1:nvector,1:ndim)::x
   integer::i,k,group_ind,ilevel
-  real*8::vol,r,xn,yn,zn,en
+  real(kind=8)::vol,r,xn,yn,zn,en
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,nptot
   real(dp)::scale_np,scale_fp
-  real*8,dimension(1:ntraceGroups)::npfrac
+  real(kind=8),dimension(1:ntraceGroups)::npfrac
   integer::hindex,hstart,hfin
 !------------------------------------------------------------------------
   ! Initialize everything to zero

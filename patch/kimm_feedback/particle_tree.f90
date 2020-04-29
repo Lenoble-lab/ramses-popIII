@@ -1,6 +1,5 @@
 ! Patch change:
 ! - communication of mp0 between cpus
-! Joki added st_n_tp and st_n_sn variables (oct 2013)
 !################################################################
 !################################################################
 !################################################################
@@ -8,18 +7,19 @@
 subroutine init_tree
   use pm_commons
   use amr_commons
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
 #endif
   !------------------------------------------------------
-  ! This subroutine build the particle linked list at the 
+  ! This subroutine build the particle linked list at the
   ! coarse level for ALL the particles in the box.
   ! This routine should be used only as initial set up for
   ! the particle tree.
   !------------------------------------------------------
   integer::ipart,idim,i,nxny,ilevel
-  integer::npart1,info,icpu,nx_loc
+  integer::npart1,icpu,nx_loc
   logical::error
   real(dp),dimension(1:3)::xbound
   integer,dimension(1:nvector),save::ix,iy,iz
@@ -84,7 +84,7 @@ subroutine init_tree
         end do
      endif
   end do
- 
+
   !----------------------------------
   ! Reset all linked lists at level 1
   !----------------------------------
@@ -147,12 +147,12 @@ subroutine init_tree
      call merge_tree_fine(ilevel)
   end do
 
-  if (sink) then
-     ! Reorganising the sink/cloud particles should only happen with sinks...
+#if NDIM==3
+  if(sink)then
      call kill_entire_cloud(1)
-
      call create_cloud_from_sink
   endif
+#endif
 
   ! Sort particles down to levelmin
   do ilevel=1,levelmin-1
@@ -174,7 +174,7 @@ subroutine make_tree_fine(ilevel)
   integer::ilevel
   !-----------------------------------------------------------------------
   ! This subroutine checks if particles have moved from their parent grid
-  ! to one of the 3**ndim neighboring sister grids. The particle is then 
+  ! to one of the 3**ndim neighboring sister grids. The particle is then
   ! disconnected from the parent grid linked list, and connected to the
   ! corresponding sister grid linked list. If the sister grid does
   ! not exist, the particle is left to its original parent grid.
@@ -193,7 +193,7 @@ subroutine make_tree_fine(ilevel)
   if(verbose)write(*,111)ilevel
 
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel    
+  dx=0.5D0**ilevel
   xbound(1:3)=(/dble(nx),dble(ny),dble(nz)/)
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
@@ -210,7 +210,7 @@ subroutine make_tree_fine(ilevel)
      ! Loop over grids
      do jgrid=1,numbl(icpu,ilevel)
         npart1=numbp(igrid)  ! Number of particles in the grid
-        if(npart1>0)then        
+        if(npart1>0)then
            ig=ig+1
            ind_grid(ig)=igrid
            ipart=headp(igrid)
@@ -287,7 +287,7 @@ subroutine check_tree(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   real(dp),dimension(1:3)::skip_loc
 
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel    
+  dx=0.5D0**ilevel
   xbound(1:3)=(/dble(nx),dble(ny),dble(nz)/)
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
@@ -315,11 +315,13 @@ subroutine check_tree(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   ok(1:np)=.false.
   do idim=1,ndim
      do j=1,np
-        i=int((xp(ind_part(j),idim)/scale+skip_loc(idim)-x0(ind_grid_part(j),idim))/dx/2.0D0)
+        i=floor((xp(ind_part(j),idim)/scale+skip_loc(idim)-x0(ind_grid_part(j),idim))/dx/2.0D0)
         if(i<0.or.i>2)error=.true.
+        i=MAX(i,0)
+        i=MIN(i,2)
         ind_son(j)=ind_son(j)+i*3**(idim-1)
         ! Check if particle has escaped from its parent grid
-        ok(j)=ok(j).or.i.ne.1 
+        ok(j)=ok(j).or.i.ne.1
      end do
   end do
   if(error)then
@@ -327,9 +329,10 @@ subroutine check_tree(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      write(*,*)'A particle has moved outside allowed boundaries'
      do idim=1,ndim
         do j=1,np
-           i=int((xp(ind_part(j),idim)/scale+skip_loc(idim)-x0(ind_grid_part(j),idim))/dx/2.0D0)
+           i=floor((xp(ind_part(j),idim)/scale+skip_loc(idim)-x0(ind_grid_part(j),idim))/dx/2.0D0)
            if(i<0.or.i>2)then
-              write(*,*)xp(ind_part(j),idim),x0(ind_grid_part(j),idim)
+              write(*,*)xp(ind_part(j),1:ndim)
+              write(*,*)x0(ind_grid_part(j),1:ndim)*scale
            endif
         end do
      end do
@@ -383,11 +386,11 @@ subroutine kill_tree_fine(ilevel)
   implicit none
   integer::ilevel
   !------------------------------------------------------------------------
-  ! This routine sorts particle between ilevel grids and their 
-  ! ilevel+1 children grids. Particles are disconnected from their parent 
-  ! grid linked list and connected to their corresponding child grid linked 
-  ! list. If the  child grid does not exist, the particle is left to its 
-  ! original parent grid. 
+  ! This routine sorts particle between ilevel grids and their
+  ! ilevel+1 children grids. Particles are disconnected from their parent
+  ! grid linked list and connected to their corresponding child grid linked
+  ! list. If the  child grid does not exist, the particle is left to its
+  ! original parent grid.
   !------------------------------------------------------------------------
   integer::igrid,jgrid,ipart,jpart,next_part
   integer::i,ig,ip,npart1,icpu
@@ -422,7 +425,7 @@ subroutine kill_tree_fine(ilevel)
      ! Loop over grids
      do jgrid=1,numbl(icpu,ilevel)
         npart1=numbp(igrid)  ! Number of particles in the grid
-        if(npart1>0)then        
+        if(npart1>0)then
            ig=ig+1
            ind_grid(ig)=igrid
            ipart=headp(igrid)
@@ -436,7 +439,7 @@ subroutine kill_tree_fine(ilevel)
               end if
               ip=ip+1
               ind_part(ip)=ipart
-              ind_grid_part(ip)=ig   
+              ind_grid_part(ip)=ig
               if(ip==nvector)then
                  call kill_tree(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
                  ip=0
@@ -450,7 +453,7 @@ subroutine kill_tree_fine(ilevel)
      end do
      ! End loop over grids
      if(ip>0)call kill_tree(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
-  end do 
+  end do
   ! End loop over cpus
 
 111 format('   Entering kill_tree_fine for level ',I2)
@@ -481,7 +484,7 @@ subroutine kill_tree(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   real(dp),dimension(1:3)::skip_loc
 
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel   
+  dx=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
   if(ndim>0)skip_loc(1)=dble(icoarse_min)
@@ -501,10 +504,10 @@ subroutine kill_tree(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   do idim=1,ndim
      do j=1,np
         xxx=(xp(ind_part(j),idim)/scale+skip_loc(idim)-x0(ind_grid_part(j),idim))/dx
-        ok(j)=ok(j) .and. (xxx >= 0.d0 .and. xxx < 2.0d0)
+        ok(j)=ok(j) .and. (xxx >= 0d0 .and. xxx < 2.0d0)
      end do
   end do
-  
+
   ! Determines in which son particles sit
   ind_son(1:np)=0
   do idim=1,ndim
@@ -512,7 +515,7 @@ subroutine kill_tree(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         i=int((xp(ind_part(j),idim)/scale+skip_loc(idim)-x0(ind_grid_part(j),idim))/dx)
         ind_son(j)=ind_son(j)+i*2**(idim-1)
      end do
-  end do 
+  end do
   do j=1,np
      ind_son(j)=ncoarse+ind_son(j)*ngridmax+ind_grid(ind_grid_part(j))
   end do
@@ -629,26 +632,24 @@ end subroutine merge_tree_fine
 subroutine virtual_tree_fine(ilevel)
   use pm_commons
   use amr_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer::ilevel
   !-----------------------------------------------------------------------
   ! This subroutine move particles across processors boundaries.
   !-----------------------------------------------------------------------
-  integer::igrid,ipart,jpart,ncache_tot,next_part
-  integer::ip,ipcom,npart1,icpu,ncache
+#ifndef WITHOUTMPI
+  integer::ip,ipcom,npart1,next_part,ncache,ncache_tot
+  integer::icpu,igrid,ipart,jpart
   integer::info,buf_count,tagf=102,tagu=102
   integer::countsend,countrecv
-#ifndef WITHOUTMPI
   integer,dimension(MPI_STATUS_SIZE,2*ncpu)::statuses
   integer,dimension(2*ncpu)::reqsend,reqrecv
   integer,dimension(ncpu)::sendbuf,recvbuf
-#endif
-  integer,dimension(1:nvector),save::ind_part,ind_list,ind_com
   logical::ok_free
   integer::particle_data_width
+  integer,dimension(1:nvector),save::ind_part,ind_list,ind_com
+#endif
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
@@ -676,8 +677,6 @@ subroutine virtual_tree_fine(ilevel)
      else
         particle_data_width=twondim+2
      endif
-     if(write_stellar_densities) &
-          particle_data_width = particle_data_width + 3
      if(use_initial_mass) particle_data_width = particle_data_width + 1
 #ifdef NTRACEGROUPS
      particle_data_width = particle_data_width + 1
@@ -687,13 +686,13 @@ subroutine virtual_tree_fine(ilevel)
 #ifdef OUTPUT_PARTICLE_POTENTIAL
   particle_data_width=particle_data_width+1
 #endif
-  
+
   ! Allocate communication buffer in emission
   do icpu=1,ncpu
      ncache=reception(icpu,ilevel)%npart
      if(ncache>0)then
         ! Allocate reception buffer
-        allocate(reception(icpu,ilevel)%fp(1:ncache,1:3))
+        allocate(reception(icpu,ilevel)%fp(1:ncache,1:4))
         allocate(reception(icpu,ilevel)%up(1:ncache,1:particle_data_width))
      end if
   end do
@@ -737,7 +736,7 @@ subroutine virtual_tree_fine(ilevel)
      ncache=emission(icpu,ilevel)%npart
      if(ncache>0)then
         ! Allocate reception buffer
-        allocate(emission(icpu,ilevel)%fp(1:ncache,1:3))
+        allocate(emission(icpu,ilevel)%fp(1:ncache,1:4))
         allocate(emission(icpu,ilevel)%up(1:ncache,1:particle_data_width))
      end if
   end do
@@ -747,7 +746,7 @@ subroutine virtual_tree_fine(ilevel)
   do icpu=1,ncpu
      ncache=emission(icpu,ilevel)%npart
      if(ncache>0)then
-        buf_count=ncache*3
+        buf_count=ncache*4
         countrecv=countrecv+1
 #ifndef LONGINT
         call MPI_IRECV(emission(icpu,ilevel)%fp,buf_count, &
@@ -771,7 +770,7 @@ subroutine virtual_tree_fine(ilevel)
   do icpu=1,ncpu
      ncache=reception(icpu,ilevel)%npart
      if(ncache>0)then
-        buf_count=ncache*3
+        buf_count=ncache*4
         countsend=countsend+1
 #ifndef LONGINT
         call MPI_ISEND(reception(icpu,ilevel)%fp,buf_count, &
@@ -808,7 +807,7 @@ subroutine virtual_tree_fine(ilevel)
   if(.not. ok_free)then
      write(*,*)'No more free memory for particles'
      write(*,*)'Increase npartmax'
-     write(*,*)numbp_free,ncache_tot, ilevel
+     write(*,*)numbp_free,ncache_tot
      write(*,*)myid
      write(*,*)emission(1:ncpu,ilevel)%npart
      write(*,*)'============================'
@@ -864,8 +863,9 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
   do i=1,np
      reception(icpu,ilevel)%fp(ind_com(i),2)=levelp(ind_part(i))
      reception(icpu,ilevel)%fp(ind_com(i),3)=idp   (ind_part(i))
+     reception(icpu,ilevel)%fp(ind_com(i),4)=part2int(typep(ind_part(i)))
   end do
-  
+
   ! Gather particle position and velocity
   do idim=1,ndim
      do i=1,np
@@ -873,7 +873,7 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
         reception(icpu,ilevel)%up(ind_com(i),idim+ndim)=vp(ind_part(i),idim)
      end do
   end do
-  
+
   current_property = twondim+1
   ! Gather particle mass
   do i=1,np
@@ -888,7 +888,7 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
   end do
   current_property = current_property+1
 #endif
-  
+
   ! Gather particle birth epoch
   if(star.or.sink)then
      do i=1,np
@@ -901,14 +901,6 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
         end do
         current_property = current_property+1
      end if
-     if(write_stellar_densities) then
-        do i=1,np
-           reception(icpu,ilevel)%up(ind_com(i),current_property)  =st_n_tp(ind_part(i))
-           reception(icpu,ilevel)%up(ind_com(i),current_property+1)=st_n_SN(ind_part(i))
-           reception(icpu,ilevel)%up(ind_com(i),current_property+2)=st_e_SN(ind_part(i))
-        end do
-        current_property = current_property+3
-     endif
      if(use_initial_mass)then
         do i=1,np
            reception(icpu,ilevel)%up(ind_com(i),current_property)=mp0(ind_part(i))
@@ -923,13 +915,10 @@ subroutine fill_comm(ind_part,ind_com,ind_list,np,ilevel,icpu)
 #endif
   end if
 
-  ! following line is not strictly necessary, but in case one adds extra data later
-  ! current_property = current_property + 2 
-  
   ! Remove particles from parent linked list
   call remove_list(ind_part,ind_list,ok,np)
   call add_free(ind_part,np)
-  
+
 end subroutine fill_comm
 !################################################################
 !################################################################
@@ -941,7 +930,7 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
   implicit none
   integer::np,icpu,ilevel
   integer,dimension(1:nvector)::ind_com
-  
+
   integer::i,idim,igrid
   integer,dimension(1:nvector),save::ind_list,ind_part
   logical,dimension(1:nvector),save::ok=.true.
@@ -949,7 +938,7 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
 
   ! Compute parent grid index
   do i=1,np
-     igrid=emission(icpu,ilevel)%fp(ind_com(i),1)
+     igrid=int(emission(icpu,ilevel)%fp(ind_com(i),1), 4)
      ind_list(i)=emission(icpu,ilevel)%igrid(igrid)
   end do
 
@@ -959,8 +948,9 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
 
   ! Scatter particle level and identity
   do i=1,np
-     levelp(ind_part(i))=emission(icpu,ilevel)%fp(ind_com(i),2)
-     idp   (ind_part(i))=emission(icpu,ilevel)%fp(ind_com(i),3)
+     levelp(ind_part(i))=int(emission(icpu,ilevel)%fp(ind_com(i),2), 4)
+     idp   (ind_part(i))=int(emission(icpu,ilevel)%fp(ind_com(i),3))
+     typep(ind_part(i)) =int2part(int(emission(icpu,ilevel)%fp(ind_com(i),4), 4))
   end do
 
   ! Scatter particle position and velocity
@@ -987,7 +977,7 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
   current_property = current_property+1
 #endif
 
-  ! Scatter particle birth eopch
+  ! Scatter particle birth epoch
   if(star.or.sink)then
      do i=1,np
         tp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
@@ -999,14 +989,6 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
         end do
         current_property = current_property+1
      end if
-     if(write_stellar_densities) then
-        do i=1,np
-           st_n_tp(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
-           st_n_SN(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property+1)
-           st_e_SN(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property+2)
-        end do
-        current_property=current_property+3
-     endif
      if(use_initial_mass)then
         do i=1,np
            mp0(ind_part(i))=emission(icpu,ilevel)%up(ind_com(i),current_property)
@@ -1020,10 +1002,6 @@ subroutine empty_comm(ind_com,np,ilevel,icpu)
      current_property = current_property+1
 #endif
   end if
-
-  ! As with the gather routine, we leave this in case extra properties are
-  ! added later:
-  ! current_property = current_property+2
 
 end subroutine empty_comm
 !################################################################

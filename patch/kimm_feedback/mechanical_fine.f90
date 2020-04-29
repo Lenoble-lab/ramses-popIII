@@ -5,7 +5,6 @@ subroutine mechanical_feedback_fine(ilevel,icount)
   use pm_commons
   use amr_commons
   use mechanical_commons
-  use hydro_commons,only:uold
 #ifdef RT
   use rt_parameters,only:group_egy
   use SED_module,only:nSEDgroups,inp_SED_table
@@ -29,7 +28,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
   !         This is necessary to estimate the Stromgren sphere
   !------------------------------------------------------------------------
   integer::igrid,jgrid,ipart,jpart,next_part
-  integer::npart1,npart2,icpu,icount,idim,ip,ich
+  integer::npart1,npart2,icpu,icount,idim,ip
   integer::ind,ind_son,ind_cell,ilevel,iskip,info
   integer::nSNc,nSNc_mpi
   integer,dimension(1:nvector),save::ind_grid,ind_pos_cell
@@ -43,16 +42,19 @@ subroutine mechanical_feedback_fine(ilevel,icount)
   real(dp),dimension(1:nvector),save::nSNe, mSNe, mZSNe, nphSNe
   real(dp),dimension(1:nvector,1:3),save::pSNe
   real(dp),dimension(1:nvector,1:nchem),save::mchSNe
+#if NCHEM>0  
+  integer::ich
   real(dp),dimension(1:twotondim,1:nchem),save::mch8 ! SNe
+#endif
   real(dp)::mejecta,Zejecta,mfrac_snII,M_SN_var,snII_freq
   real(dp),parameter::msun2g=2d33
-  real(dp),parameter::myr2s=3.1536000d+13
-  real(dp)::ttsta,ttend
+  real(dp),parameter::myr2s=3.15576000d+13
+  real(dp)::ttsta
   logical::ok,done_star
 #ifdef RT
   real(dp),allocatable,dimension(:)::L_star
   real(dp)::Z_star,age,L_star_ion
-  integer::iph,igroup
+  integer::igroup
   Z_star=z_ave
   allocate(L_star(1:nSEDgroups))
 #endif
@@ -121,8 +123,11 @@ subroutine mechanical_feedback_fine(ilevel,icount)
  
            ipart=headp(igrid)
 
-           m8=0d0;mz8=0d0;p8=0d0;n8=0d0;nph8=0d0;mch8=0d0
-    
+           m8=0d0;mz8=0d0;p8=0d0;n8=0d0;nph8=0d0
+#if NCHEM>0  
+           mch8=0d0
+#endif
+           
            ! Loop over particles
            do jpart=1,npart1
               ! Save next particle   <--- Very important !!!
@@ -136,7 +141,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
                  nsnII_star=0d0
 
                  ! active star particles?
-                 ok = idp(ipart).lt.0
+                 ok = is_star(typep(ipart)) .and. idp(ipart).lt.0
 
                  if(ok)then
                     ! initial mass
@@ -210,10 +215,11 @@ subroutine mechanical_feedback_fine(ilevel,icount)
                     if(metal)then
                        mz8(ind_son) = mz8(ind_son) + mejecta*Zejecta
                     endif
+#if NCHEM>0  
                     do ich=1,nchem
                        mch8(ind_son,ich) = mch8(ind_son,ich) + mejecta*Zejecta_chem_II(ich)
                     end do 
-
+#endif
                     ! subtract the mass return
                     mp(ipart)=mp(ipart)-mejecta
                   
@@ -226,12 +232,6 @@ subroutine mechanical_feedback_fine(ilevel,icount)
                        idp(ipart)=abs(idp(ipart))
                     endif
                   
-                    ! Record-keeping of local density at SN events (joki):
-                    if(write_stellar_densities) then
-                       st_n_SN(ipart) = uold(ind_cell,1)                                     
-                       st_e_SN(ipart) = nsnII_star  ! eta_sn/(10.*2d33) * mp(ipart) * scale_d * scale_l**3 ! fixed by Taysun 
-                    endif
- 
 #ifdef RT
                     ! Enhanced momentum due to pre-processing of the ISM due to radiation
                     if(rt.and.mechanical_geen) then
@@ -270,16 +270,17 @@ subroutine mechanical_feedback_fine(ilevel,icount)
                  pSNe(ip,2)=p8(ind,2)
                  pSNe(ip,3)=p8(ind,3)
                  nphSNe(ip)=nph8(ind)  ! mechanical_geen
+#if NCHEM>0  
                  do ich=1,nchem
                     mchSNe(ip,ich)=mch8(ind,ich)
                  end do
-   
+#endif   
                  ! statistics
                  nSNc=nSNc+1
                  nsnII_tot = nsnII_tot + nsnII_star
  
                  if(ip==nvector)then
-                    call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,dteff,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
+                    call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
                     ip=0
                  endif 
               endif
@@ -291,7 +292,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
      end do ! End loop over grids
     
      if (ip>0) then
-        call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,dteff,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
+        call mech_fine(ind_grid,ind_pos_cell,ip,ilevel,nSNe,mSNe,pSNe,mZSNe,nphSNe,mchSNe)
         ip=0
      endif
 
@@ -300,7 +301,7 @@ subroutine mechanical_feedback_fine(ilevel,icount)
 
 #ifndef WITHOUTMPI
   nSNc_mpi=0; nsnII_mpi=0d0
-  ! Deal with the stars around the bounary of each cpu (need MPI)
+  ! Deal with the stars around the boundary of each cpu (need MPI)
   call mech_fine_mpi(ilevel)
   call MPI_ALLREDUCE(nSNc,nSNc_mpi,1,MPI_INTEGER,MPI_SUM,MPI_COMM_WORLD,info)
   call MPI_ALLREDUCE(nsnII_tot,nsnII_mpi,1,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
@@ -322,7 +323,7 @@ end subroutine mechanical_feedback_fine
 !################################################################
 !################################################################
 !################################################################
-subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphSN,mchSN)
+subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchSN)
   use amr_commons
   use pm_commons
   use hydro_commons
@@ -333,14 +334,18 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
   real(dp),dimension(1:nvector)::nSN,mSN,mZSN,floadSN,nphSN
   real(dp),dimension(1:nvector)::mloadSN,mZloadSN,eloadSN
   real(dp),dimension(1:nvector,1:3)::pSN,ploadSN
-  real(dp),dimension(1:nvector,1:nchem)::mchSN,mchloadSN
+  real(dp),dimension(1:nvector,1:nchem)::mchSN
+#if NCHEM>0  
+  real(dp),dimension(1:nvector,1:nchem)::mchloadSN
+  real(dp),dimension(1:nchem)::chload,z_ch
+#endif
   !-----------------------------------------------------------------------
   ! This routine is called by subroutine mechanical_feedback_fine 
   !-----------------------------------------------------------------------
   integer::i,j,nwco,nwco_here,idim,icell,igrid,ista,iend,ilevel2
   integer,dimension(1:nvector)::icellv
-  integer::ind_cell,ncell,irad,ii,ich
-  real(dp)::d,u,v,w,e,z,eth,ekk,emag,Tk,d0,u0,v0,w0,dteff
+  integer::ind_cell,ncell,ii
+  real(dp)::d,u,v,w,e,z,eth,ekk,emag,Tk,d0,u0,v0,w0
   real(dp)::dx,dx_loc,scale,vol_loc,nH_cen,fleftSN
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp)::scale_msun,msun2g=2d33,scale_erg
@@ -352,10 +357,10 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
   real(dp)::d_nei,Z_nei,Z_neisol,dm_ejecta,vol_nei
   real(dp)::mload,vload,Zload=0d0,f_esn2
   real(dp)::num_sn,nH_nei,Zdepen=1d0,f_w_cell,f_w_crit
-  real(dp)::t_rad,r_rad,r_shell,m_cen!,ekk_ej
-  real(dp)::uavg,vavg,wavg,ul,vl,wl,ur,vr,wr
-  real(dp)::d1,d2,d3,d4,d5,d6,dtot,pvar(1:nvarMHD)
-  real(dp)::vturb,vth,Mach,sig_s2,dratio,mload_cen
+  real(dp)::m_cen!,ekk_ej
+  real(dp)::ul,vl,wl,ur,vr,wr
+  real(dp)::pvar(1:nvarMHD)
+  real(dp)::vturb,vth,Mach,sig_s2,dratio
   ! For stars affecting across the boundary of a cpu
   integer, dimension(1:nSNnei),save::icpuSNnei
   integer ,dimension(1:nvector,0:twondim):: ind_nbor
@@ -364,11 +369,16 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
   real(dp)::dx_loc_pc,psn_tr,chi_tr,psn_thor98,psn_geen15,fthor
   real(dp)::km2cm=1d5,M_SN_var,boost_geen_ad=0d0,p_hydro,vload_rad,f_wrt_snow
   ! chemical abundance
-  real(dp),dimension(1:nchem)::chload,z_ch
   ! fractional abundances ; for ionisation fraction and ref, etc
   real(dp),dimension(1:NVAR),save::fractions ! not compatible with delayed cooling
   integer::i_fractions
-
+#if NENER>0
+  integer::irad
+#endif
+#if NCHEM>0
+  integer::ich
+#endif
+  
   ! starting index for passive variables except for imetal and chem
   i_fractions = imetal+nchem+1
 
@@ -516,9 +526,11 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
      dm_ejecta = f_LOAD*mSN(i)/dble(nSNnei)  ! per solid angle
      mload     = f_LOAD*mSN(i) + uold(icell,1)*vol_loc*floadSN(i)  ! total SN ejecta + host cell
      if(metal) Zload = (f_LOAD*mZSN(i) + uold(icell,imetal)*vol_loc*floadSN(i))/mload
+#if NCHEM>0
      do ich=1,nchem
         chload(ich) = (f_LOAD*mchSN(i,ich) + uold(icell,ichem+ich-1)*vol_loc*floadSN(i))/mload
-     end do 
+     end do
+#endif
  
      do j=1,nSNnei
         call get_icell_from_pos (xc2(1:3,i)+xSNnei(1:3,j)*dx, ilevel+1, igrid, icell,ilevel2)
@@ -641,11 +653,12 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
         mZloadSN(i) = mZSN(i)*f_LOAD + d*z*vol_loc*floadSN(i)
      endif
 
+#if NCHEM>0
      do ich=1,nchem
         z_ch(ich) = uold(icell,ichem+ich-1)/d
         mchloadSN(i,ich) = mchSN(i,ich)*f_LOAD + d*z_ch(ich)*vol_loc*floadSN(i)
      end do 
-
+#endif
      ! original momentum by star + gas entrained from the SN cell
      ploadSN(i,1) = pSN(i,1)*f_LOAD + vol_loc*d*u*floadSN(i)
      ploadSN(i,2) = pSN(i,2)*f_LOAD + vol_loc*d*v*floadSN(i)
@@ -660,9 +673,11 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
      if(metal)then
         uold(icell,imetal) = mZSN(i)/vol_loc*f_LEFT + d*z*fleftSN
      endif
+#if NCHEM>0
      do ich=1,nchem
         uold(icell,ichem+ich-1) = mchSN(i,ich)/vol_loc*f_LEFT + d*z_ch(ich)*fleftSN
      end do
+#endif
      do ii=i_fractions,nvar
         uold(icell,ii) = fractions(ii) * uold(icell,1)
      end do
@@ -789,9 +804,11 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
            if(metal)then
                pvar(imetal)=pvar(imetal)+mzloadSN(i)/dble(nSNnei)/vol_nei
            end if
+#if NCHEM>0
            do ich=1,nchem
-               pvar(ichem+ich-1)=pvar(ichem+ich-1)+mchloadSN(i,ich)/dble(nSNnei)/vol_nei
+              pvar(ichem+ich-1)=pvar(ichem+ich-1)+mchloadSN(i,ich)/dble(nSNnei)/vol_nei
            end do
+#endif
            do ii=i_fractions,nvar
                pvar(ii)=fractions(ii)*pvar(1)
            end do
@@ -834,9 +851,11 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,dteff,nSN,mSN,pSN,mZSN,nphS
         floadSN_comm (ista:iend  )=floadSN(i)
         eloadSN_comm (ista:iend  )=eloadSN(i)
         if(metal) mZloadSN_comm(ista:iend  )=mZloadSN(i)
+#if NCHEM>0
         do ich=1,nchem
             mchloadSN_comm(ista:iend,ich)=mchloadSN(i,ich)
-        end do
+         end do
+#endif
         if(mechanical_geen.and.rt) rSt_comm (ista:iend)=rStrom(i)
         ncomm_SN=ncomm_SN+nwco
      endif
@@ -853,9 +872,6 @@ subroutine mech_fine_mpi(ilevel)
   use mechanical_commons
   use pm_commons
   use hydro_commons
-#ifdef RT
-  use rt_parameters, ONLY:iIons,nIons
-#endif
   implicit none
   integer::ilevel
 #ifndef WITHOUTMPI
@@ -871,23 +887,28 @@ subroutine mech_fine_mpi(ilevel)
   real(dp)::dx,dx_loc,scale,vol_loc
   real(dp)::mloadSN_i,zloadSN_i,ploadSN_i(1:3),mSN_i,xSN_i(1:3),fload_i
   real(dp)::f_esn2,d_nei,Z_nei,Z_neisol,f_w_cell,f_w_crit,nH_nei,dratio
-  real(dp)::num_sn,vload,Tk,Zdepen=1d0,vol_nei,dm_ejecta
+  real(dp)::num_sn,vload,Zdepen=1d0,vol_nei,dm_ejecta
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp)::scale_msun,msun2g=2d33,scale_erg, pvar(1:nvarMHD),etot0
-  real(dp)::skip_loc(1:3),d,u,v,w,ekk,eth,emag,d0,u0,v0,w0,eth0,ekk0,Tk0,T2min!,ekk_ej
-  integer::igrid,icell,ilevel2,irad,ii,ich
+  real(dp)::skip_loc(1:3),d,u,v,w,ekk,emag,d0,u0,v0,w0,eth0,ekk0,Tk0,T2min!,ekk_ej
+  integer::igrid,icell,ilevel2,ii
   real(dp),dimension(1:twotondim,1:ndim),save::xc
   logical,allocatable,dimension(:,:)::snowplough 
-#ifdef RT
-  real(dp),dimension(1:nIons),save::xion
-#endif
+#if NCHEM>0
   real(dp),dimension(1:nchem),save::chloadSN_i
+  integer::ich
+#endif
+#if NENER>0
+  integer::irad
+#endif
   real(dp)::rSt_i,dx_loc_pc,psn_tr,chi_tr,psn_thor98,psn_geen15,fthor
   real(dp)::km2cm=1d5,M_SN_var,boost_geen_ad=0d0,p_hydro,vload_rad,f_wrt_snow
   ! fractional abundances ; for ionisation fraction and ref, etc
   real(dp),dimension(1:NVAR),save::fractions ! not compatible with delayed cooling
-  integer::i_fractions,idim
-
+  integer::i_fractions
+#ifdef SOLVERmhd
+  integer::idim
+#endif
   if(ndim.ne.3) return
 
   ! starting index for passive variables except for imetal and chem
@@ -993,9 +1014,11 @@ subroutine mech_fine_mpi(ilevel)
               SNsend(11 ,ncc)=nSN_comm     (i)
               if(metal)SNsend(12,ncc)=mZloadSN_comm(i)
               if(mechanical_geen.and.rt)SNsend(13,ncc)=rSt_comm(i)
+#if NCHEM>0
               do ich=1,nchem
                  SNsend(13+ich,ncc)=mchloadSN_comm(i,ich)
               end do
+#endif
            endif
         end do ! i
 
@@ -1156,10 +1179,12 @@ subroutine mech_fine_mpi(ilevel)
      mloadSN_i  = SNrecv(5,i)
      ploadSN_i(1:3)=SNrecv(6:8,i)
      if(metal) ZloadSN_i = SNrecv(12,i)/mloadSN_i
+#if NCHEM>0
      do ich=1,nchem
         chloadSN_i(ich) = SNrecv(13+ich,i)/mloadSN_i
      end do
-
+#endif
+     
      do j=1,nSNnei
  
         call get_icell_from_pos (xSN_i(1:3)+xSNnei(1:3,j)*dx, ilevel+1, igrid, icell, ilevel2)
@@ -1231,9 +1256,11 @@ subroutine mech_fine_mpi(ilevel)
            if(metal)then
               pvar(imetal)=pvar(imetal)+mloadSN_i/dble(nSNnei)*ZloadSN_i/vol_nei
            end if
+#if NCHEM>0
            do ich=1,nchem
               pvar(ichem+ich-1)=pvar(ichem+ich-1)+mloadSN_i/dble(nSNnei)*chloadSN_i(ich)/vol_nei
            end do
+#endif
            do ii=i_fractions,nvar
               pvar(ii)=fractions(ii)*pvar(1)
            end do
@@ -1265,14 +1292,14 @@ end subroutine mech_fine_mpi
 !################################################################
 !################################################################
 subroutine get_number_of_sn2(birth_time,dteff,zp_star,id_star,mass0,mass_t,nsn,done_star)
-  use amr_commons, ONLY:dp,M_SNII,eta_sn,sn2_real_delay
+  use amr_commons, ONLY:dp,M_SNII,eta_sn
   use random
   implicit none
   real(kind=dp)::birth_time,zp_star,mass0,mass_t,dteff ! birth_time in code, mass in Msun
   real(kind=dp)::nsn
   integer::nsn_tot,nsn_sofar,nsn_age2
   integer::i,localseed,id_star   ! necessary for the random number
-  real(kind=dp)::age1,age2,tMyr,xdum,ydum,logzpsun
+  real(kind=dp)::age1,age2,xdum,ydum,logzpsun
   real(kind=dp)::co0,co1,co2
   ! fit to the cumulative number fraction for Kroupa IMF
   ! ~kimm/soft/starburst99/output_hires_new/snrate.pro 
@@ -1352,7 +1379,7 @@ subroutine get_number_of_sn2_bpass(birth_time,dteff,zp_star,id_star,mass0,mass_t
   logical:: done_star
   integer::nsn_tot,nsn_age2,nsn_sofar,isn,ix,iZ(1)
   integer::localseed,id_star   ! necessary for the random number
-  real(kind=dp)::age1,age2,log_yr,yr_sn,xran,yran,ydum,logzp,max_yr_sn
+  real(kind=dp)::age1,age2,log_yr,yr_sn,xran,yran,logzp,max_yr_sn
   real(kind=dp),external::ran1 
 
   if(variable_yield_SNII)then
@@ -1388,7 +1415,7 @@ subroutine get_number_of_sn2_bpass(birth_time,dteff,zp_star,id_star,mass0,mass_t
   do while (isn.lt.nsn_tot) 
      xran = ran1(localseed)
      log_yr = xran* (logmax_yr_bpass2 - logmin_yr_bpass2) + logmin_yr_bpass2
-     ix = (log_yr - logmin_yr_bpass2)/binsize_yr_bpass2 + 1
+     ix = int((log_yr - logmin_yr_bpass2)/binsize_yr_bpass2) + 1
      ix = min(max(1,ix),nt_bpass2)
      yran = ran1(localseed)*snr_bpass2_max(iZ(1))
      if (yran.le.snr_bpass2(ix,iZ(1)))then
@@ -1633,7 +1660,9 @@ end subroutine get_icell_from_pos
 subroutine SNII_yield (zp_star, ej_m, ej_Z, ej_chem)
   use amr_commons, ONLY:dp
   use mechanical_commons, ONLY:nchem,chem_list
-  use hydro_parameters, ONLY:ichem 
+#if NCHEM>0
+  use hydro_parameters, ONLY:ichem
+#endif
   implicit none
   real(dp)::zp_star,ej_m,ej_Z,ej_chem(1:nchem)
 !-----------------------------------------------------------------
@@ -1644,11 +1673,15 @@ subroutine SNII_yield (zp_star, ej_m, ej_Z, ej_chem)
 !-----------------------------------------------------------------
   real(dp),dimension(1:5)::log_SNII_m, log_Zgrid, log_SNII_Z
   real(dp),dimension(1:5)::log_SNII_H,log_SNII_He,log_SNII_C,log_SNII_N,log_SNII_O
-  real(dp),dimension(1:5)::log_SNII_Mg,log_SNII_Si,log_SNII_S,log_SNII_Fe, dum1d
+  real(dp),dimension(1:5)::log_SNII_Mg,log_SNII_Si,log_SNII_S,log_SNII_Fe
   real(dp)::log_Zstar,fz
-  integer::nz_SN=5, izg, ich
+  integer::nz_SN=5, izg
+#if NCHEM>0  
+  integer::ich
   character(len=2)::element_name
-
+  real(dp),dimension(1:5)::dum1d
+#endif
+  
   ! These are the numbers calculated from Starburst99 (Kroupa with 50Msun cut-off)
   ! (check library/make_stellar_winds.pro)
   log_SNII_m = (/-0.85591807,-0.93501857,-0.96138483,-1.0083450,-1.0544419/)
@@ -1679,7 +1712,8 @@ subroutine SNII_yield (zp_star, ej_m, ej_Z, ej_chem)
 
   ej_Z = log_SNII_Z(izg)*fz + log_SNII_Z(izg+1)*(1d0-fz)
   ej_Z = 10d0**ej_Z
- 
+
+#if NCHEM>0  
   do ich=1,nchem
       element_name=chem_list(ich)
       select case (element_name)
@@ -1704,10 +1738,10 @@ subroutine SNII_yield (zp_star, ej_m, ej_Z, ej_chem)
          case default
             dum1d = 0d0
       end select
-
      ej_chem(ich) = dum1d(izg)*fz + dum1d(izg+1)*(1d0-fz)
      ej_chem(ich) = 10d0**ej_chem(ich)
   end do
+#endif
 
 end subroutine SNII_yield
 !################################################################

@@ -1,20 +1,17 @@
 !=======================================================================
 real(kind=8) function wallclock()
+  use mpi_mod
   implicit none
 #ifdef WITHOUTMPI
   integer,      save :: tstart
   integer            :: tcur
   integer            :: count_rate
 #else
-  integer            :: info
   real(kind=8), save :: tstart
   real(kind=8)       :: tcur
 #endif
   logical,      save :: first_call=.true.
-  real(kind=8), save :: norm, offset=0.
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
+  real(kind=8), save :: norm, offset=0
   !---------------------------------------------------------------------
   if (first_call) then
 #ifdef WITHOUTMPI
@@ -55,16 +52,15 @@ subroutine findit (label)
   ntimer = ntimer+1
   itimer = ntimer
   labels(itimer) = label
-  time(itimer) = 0.
+  time(itimer) = 0
 end subroutine
 end module
 !=======================================================================
 subroutine timer (label, cmd)
   use timer_m
   implicit none
-  character(len=*) label, cmd
-  real(kind=8) wallclock, current
-  integer ierr
+  character(len=*)::label,cmd
+  real(kind=8)::wallclock,current
 !-----------------------------------------------------------------------
   current = wallclock()                                                 ! current time
   if (itimer > 0) then                                                  ! if timer is active ..
@@ -82,44 +78,47 @@ subroutine output_timer(write_file, filename)
   use amr_parameters
   use amr_commons
   use timer_m
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
-  real(kind=8) :: total, gtotal, avtime, rmstime
+  real(kind=8) :: gtotal, avtime, rmstime
   real(kind=8), dimension(ncpu) :: vtime
   integer,      dimension(ncpu) :: all_ntimer
   logical,      dimension(ncpu) :: gprint_timer
-  integer      :: imn, imx, mpi_err, icpu, i
-  logical      :: o, print_timer, write_file
+  integer      :: imn, imx, mpi_err, icpu
+  logical      :: print_timer
+#endif
+  real(kind=8) :: total
+  integer      :: i
+  logical      :: id_is_one, write_file
   integer      :: ilun=11
   character(LEN=80)::filename, fileloc !Optional for writing timing info
 !-----------------------------------------------------------------------
-  o = myid == 1
+  id_is_one = myid == 1
   total = 1e-9
-  if (.not. write_file) ilun=6
-  if (o .and. write_file) then
+  if (.not. write_file) ilun=6 ! 6 = std output
+  if (id_is_one .and. write_file) then
      fileloc=TRIM(filename) ! Open file for timing info
      open(unit=ilun,file=fileloc,form='formatted')
   endif
-     
-  if (o .and. ncpu==1) write (ilun,'(/a,i7,a)') '     seconds         %    STEP (rank=',myid,')'
+
+  if (id_is_one .and. ncpu==1) write (ilun,'(/a,i7,a)') '     seconds         %    STEP (rank=',myid,')'
   do i = 1,ntimer
      total = total + time(i)
   end do
   if (ncpu==1) then
      do i = 1,ntimer
-        if (o .and. time(i)/total > 0.001) write (ilun,'(f12.3,4x,f6.1,4x,a24)') &
+        if (id_is_one .and. time(i)/total > 0.001) write (ilun,'(f12.3,4x,f6.1,4x,a24)') &
           time(i), 100.*time(i)/total,labels(i)
      end do
-     if (o) write (ilun,'(f12.3,4x,f6.1,4x,a)') total, 100., 'TOTAL'
+     if (id_is_one) write (ilun,'(f12.3,4x,f6.1,4x,a)') total, 100., 'TOTAL'
   end if
 #ifndef WITHOUTMPI
   if (ncpu > 1) then
      ! Check that timers are consistent across ranks
      call MPI_BARRIER(MPI_COMM_WORLD,mpi_err)
      call MPI_GATHER(ntimer,1,MPI_INTEGER,all_ntimer,1,MPI_INTEGER,0,MPI_COMM_WORLD,mpi_err)
-     if (o) then
+     if (id_is_one) then
         if (maxval(all_ntimer) .ne. minval(all_ntimer)) then
            write (ilun,*)
            write (ilun,*) '--------------------------------------------------------------------'
@@ -156,12 +155,12 @@ subroutine output_timer(write_file, filename)
      call MPI_ALLREDUCE(total,gtotal,1,MPI_REAL8,MPI_SUM,MPI_COMM_WORLD,mpi_err)
      gtotal = gtotal / ncpu
 
-     if (o) write (ilun,*) '--------------------------------------------------------------------'
-     if (o) write (ilun,'(/a)') '     minimum       average       maximum' // &
+     if (id_is_one) write (ilun,*) '--------------------------------------------------------------------'
+     if (id_is_one) write (ilun,'(/a)') '     minimum       average       maximum' // &
                   '  standard dev        std/av       %   rmn   rmx  TIMER'
      do i = 1,ntimer
         call MPI_GATHER(real(time(i),kind=8),1,MPI_REAL8,vtime,1,MPI_REAL8,0,MPI_COMM_WORLD,mpi_err)
-        if (o) then
+        if (id_is_one) then
            if (maxval(vtime)/gtotal > 0.001) then
               avtime  = sum(vtime) / ncpu ! average time used
               imn     = minloc(vtime,1)
@@ -172,21 +171,20 @@ subroutine output_timer(write_file, filename)
            endif
         endif
      end do
-     if (o) write (ilun,'(f12.3,4x,f6.1,4x,a)') total, 100., 'TOTAL'
-     if (o) close(ilun)
+     if (id_is_one) write (ilun,'(f12.3,4x,f6.1,4x,a)') total, 100., 'TOTAL'
   endif
 #endif
+  if (id_is_one) close(ilun)
 end subroutine
 !=======================================================================
 subroutine reset_timer
    use timer_m
+   use mpi_mod
    implicit none
-#ifndef WITHOUTMPI
-   include 'mpif.h'
-#endif
+
 !-----------------------------------------------------------------------
    do itimer = 1,ntimer
-      time(itimer)=0.0
+      time(itimer)=0
    end do
 end subroutine
 !=======================================================================
@@ -195,16 +193,19 @@ subroutine update_time(ilevel)
   use pm_commons
   use hydro_commons
   use cooling_module
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif  
+  real(kind=8)::ttend
+  real(kind=8),save::ttstart=0
+#endif
   integer::ilevel
 
   real(dp)::dt,econs,mcons
-  real(kind=8)::ttend
-  real(kind=8),save::ttstart=0
-  integer::i,itest,info
+#ifdef SOLVERmhd
+  real(dp)::sqrt_aexp_prev
+#endif
+  integer::i,itest
 
   ! Local constants
   dt=dtnew(ilevel)
@@ -251,7 +252,7 @@ subroutine update_time(ilevel)
 
      if(mod(nstep_coarse,ncontrol)==0.or.output_done)then
         if(myid==1)then
-           
+
            !-------------------------------
            ! Output AMR structure to screen
            !-------------------------------
@@ -259,7 +260,7 @@ subroutine update_time(ilevel)
            do i=1,nlevelmax
               if(numbtot(1,i)>0)write(*,999)i,numbtot(1:4,i)
            end do
-           
+
            !----------------------------------------------
            ! Output mass and energy conservation to screen
            !----------------------------------------------
@@ -296,7 +297,7 @@ subroutine update_time(ilevel)
            write(*,*)'Total elapsed time:',ttend-ttstart
 #endif
         endif
-        call clean_stop
+        call clean_end
      end if
 
   end if
@@ -324,6 +325,10 @@ subroutine update_time(ilevel)
   t=t+dt
   nstep=nstep+1
   if(cosmo)then
+#ifdef SOLVERmhd
+     ! Keep for magnetic field expansion
+     sqrt_aexp_prev = SQRT(aexp)
+#endif
      ! Find neighboring times
      i=1
      do while(tau_frw(i)>t.and.i<n_frw)
@@ -336,9 +341,15 @@ subroutine update_time(ilevel)
           & hexp_frw(i-1)*(t-tau_frw(i  ))/(tau_frw(i-1)-tau_frw(i  ))
      texp =    t_frw(i  )*(t-tau_frw(i-1))/(tau_frw(i  )-tau_frw(i-1))+ &
           &    t_frw(i-1)*(t-tau_frw(i  ))/(tau_frw(i-1)-tau_frw(i  ))
+
+#ifdef SOLVERmhd
+     do i=1,ilevel
+       call update_cosmomag(i,SQRT(aexp)/sqrt_aexp_prev)
+     end do
+#endif
   else
-     aexp = 1.0
-     hexp = 0.0
+     aexp = 1
+     hexp = 0
      texp = t
   end if
 
@@ -349,160 +360,9 @@ subroutine update_time(ilevel)
 888 format(' Fine step=',i7,' t=',1pe12.5,' dt=',1pe10.3, &
          & ' a=',1pe10.3,' mem=',0pF4.1,'% ',0pF4.1,'%')
 999 format(' Level ',I2,' has ',I10,' grids (',3(I8,','),')')
- 
+
 end subroutine update_time
-  
-subroutine clean_stop
-  use amr_commons
-  implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
-  integer::info
-  character(LEN=80)::str
 
-  call output_timer(.false., str)
-
-#ifndef WITHOUTMPI
-  call MPI_FINALIZE(info)
-#endif
-  stop
-end subroutine clean_stop
-
-subroutine writemem(usedmem)
-  real::usedmem
-  integer::getpagesize
-
-#ifdef NOSYSTEM
-!  call PXFSYSCONF(_SC_PAGESIZE,ipagesize,ierror)
-  ipagesize=4096
-#else
-!  ipagesize = getpagesize()
-  ipagesize=4096
-#endif
-  usedmem=dble(usedmem)*dble(ipagesize)
-
-  if(usedmem>1024.**3.)then
-     write(*,999)usedmem/1024.**3.
-  else if (usedmem>1024.**2.) then
-     write(*,998)usedmem/1024.**2
-  else if (usedmem>1024.) then
-     write(*,997)usedmem/1024.
-  endif
-
-997 format(' Used memory:',F8.3,' kb')
-998 format(' Used memory:',F8.3,' Mb')
-999 format(' Used memory:',F8.3,' Gb')
-
-end subroutine writemem
-
-subroutine getmem(outmem)
-  use amr_commons,only:myid,IOGROUPSIZE,ncpu
-  implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'  
-#endif
-  real(kind=4)::outmem
-  character(len=300) :: dir, dir2,  cmd, file
-  integer::read_status
-  integer,parameter::tag=1134
-  integer::dummy_io,info2
-  integer::nmem,ind,j
-  logical::file_exists
-  
-  file='/proc/self/stat'
-#ifndef WITHOUTMPI
-  if(IOGROUPSIZE>0) then
-     if (mod(myid-1,IOGROUPSIZE)/=0) then
-        call MPI_RECV(dummy_io,1,MPI_INTEGER,myid-1-1,tag,&
-             & MPI_COMM_WORLD,MPI_STATUS_IGNORE,info2)
-     end if
-  endif
-#endif
-
-  inquire(file=file, exist=file_exists)
-  if (file_exists) then
-     open(unit=1,file=file,form='formatted')
-     read(1,'(A300)',IOSTAT=read_status)dir
-     close(1)
-  else
-     read_status=-1000
-  endif
-
-  ! Send the token
-#ifndef WITHOUTMPI
-  if(IOGROUPSIZE>0) then
-     if(mod(myid,IOGROUPSIZE)/=0 .and.(myid.lt.ncpu))then
-        dummy_io=1
-        call MPI_SEND(dummy_io,1,MPI_INTEGER,myid-1+1,tag, &
-             & MPI_COMM_WORLD,info2)
-     end if
-  endif
-#endif
-
-
-  if (read_status < 0)then
-     outmem=0.
-     if (myid==1 .and. read_status .ne. -1000)write(*,*)'Problem in checking free memory'
-  else
-     ind=300
-     j=0
-     do while (j<23)
-        ind=index(dir,' ')
-        dir2=dir(ind+1:300)
-        j=j+1
-        dir=dir2
-     end do
-     ind=index(dir,' ')
-     dir2=dir(1:ind)
-     read(dir2,'(I12)')nmem
-     outmem=real(nmem,kind=4)
-  end if
-
-end subroutine getmem
-
-subroutine cmpmem(outmem)
-  use amr_commons
-  use hydro_commons
-  implicit none
-
-  real::outmem,outmem_int,outmem_dp,outmem_qdp
-  outmem_int=0.0
-  outmem_dp=0.0
-  outmem_qdp=0.0
-
-  outmem_dp =outmem_dp +ngridmax*ndim      ! xg
-  outmem_int=outmem_int+ngridmax*twondim   ! nbor
-  outmem_int=outmem_int+ngridmax           ! father
-  outmem_int=outmem_int+ngridmax           ! next
-  outmem_int=outmem_int+ngridmax           ! prev
-  outmem_int=outmem_int+ngridmax*twotondim ! son 
-  outmem_int=outmem_int+ngridmax*twotondim ! flag1
-  outmem_int=outmem_int+ngridmax*twotondim ! flag2
-  outmem_int=outmem_int+ngridmax*twotondim ! cpu_map1
-  outmem_int=outmem_int+ngridmax*twotondim ! cpu_map2
-  outmem_qdp=outmem_qdp+ngridmax*twotondim ! hilbert_key
-
-  ! Add communicator variable here
-
-  if(hydro)then
-     
-  outmem_dp =outmem_dp +ngridmax*twotondim*nvar ! uold
-  outmem_dp =outmem_dp +ngridmax*twotondim*nvar ! unew
-
-  if(pressure_fix)then
-
-  outmem_dp =outmem_dp +ngridmax*twotondim ! uold
-  outmem_dp =outmem_dp +ngridmax*twotondim ! uold
-
-  endif
-
-  endif
-
-  write(*,*)'Estimated memory=',(outmem_dp*8.+outmem_int*4.+outmem_qdp*8.)/1024./1024.
-
-
-end subroutine cmpmem
 !------------------------------------------------------------------------
 SUBROUTINE getProperTime(tau,tproper)
 ! Calculate proper time tproper corresponding to conformal time tau (both
@@ -512,7 +372,7 @@ SUBROUTINE getProperTime(tau,tproper)
   implicit none
   real(dp)::tau, tproper
   integer::i
-  if(.not. cosmo .or. tau .eq. 0.d0) then ! this might happen quite often
+  if(.not. cosmo .or. tau .eq. 0d0) then ! this might happen quite often
      tproper = tau
      return
   endif
@@ -525,28 +385,28 @@ SUBROUTINE getProperTime(tau,tproper)
 END SUBROUTINE getProperTime
 !------------------------------------------------------------------------
 SUBROUTINE getAgeGyr(t_birth_proper, age)
-! Calculate proper time passed, in Gyrs, since proper time t_birth_proper 
+! Calculate proper time passed, in Gyrs, since proper time t_birth_proper
 ! (given in code units) until the current time.
 !------------------------------------------------------------------------
   use amr_commons
   use pm_commons
+  use constants,only: Gyr2sec
   implicit none
   real(dp):: t_birth_proper, age
-  real(dp), parameter:: yr = 3.15569d+07
   real(dp),save:: scale_t_Gyr
   logical,save::scale_init=.false.
   real(dp):: scale_nH, scale_T2, scale_l, scale_d, scale_t, scale_v
-  if( .not. scale_init) then 
+  if( .not. scale_init) then
      ! The timescale has not been initialized
      call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-     scale_t_Gyr = (scale_t/aexp**2)/yr/1.e9
+     scale_t_Gyr = (scale_t/aexp**2)/Gyr2sec
      scale_init=.true.
   endif
   age = (texp - t_birth_proper) * scale_t_Gyr
 END SUBROUTINE getAgeGyr
 !------------------------------------------------------------------------
 SUBROUTINE getAgeSec(t_birth_proper, age)
-! Calculate proper time passed, in sec, since proper time t_birth_proper 
+! Calculate proper time passed, in sec, since proper time t_birth_proper
 ! (given in code units) until the current time.
 !------------------------------------------------------------------------
   use amr_commons
@@ -556,7 +416,7 @@ SUBROUTINE getAgeSec(t_birth_proper, age)
   real(dp),save:: scale_t_sec
   logical::scale_init=.false.
   real(dp):: scale_nH, scale_T2, scale_l, scale_d, scale_t, scale_v
-  if( .not. scale_init) then 
+  if( .not. scale_init) then
      ! The timescale has not been initialized
      call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
      scale_t_sec = (scale_t/aexp**2)
@@ -565,9 +425,3 @@ SUBROUTINE getAgeSec(t_birth_proper, age)
   age = (texp - t_birth_proper) * scale_t_sec
 END SUBROUTINE getAgeSec
 !------------------------------------------------------------------------
-
-
-
-
-
-

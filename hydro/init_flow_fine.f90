@@ -2,13 +2,13 @@
 !################################################################
 !################################################################
 !################################################################
-subroutine init_flow  
+subroutine init_flow
   use amr_commons
   use hydro_commons, ONLY: nvar, uold
   implicit none
 
   integer::ilevel,ivar
-  
+
   if(verbose)write(*,*)'Entering init_flow'
   do ilevel=nlevelmax,1,-1
      if(ilevel>=levelmin)call init_flow_fine(ilevel)
@@ -29,16 +29,17 @@ subroutine init_flow_fine(ilevel)
   use amr_commons
   use hydro_commons
   use cooling_module
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info,info2,dummy_io
 #endif
   integer::ilevel
-  
+
   integer::i,icell,igrid,ncache,iskip,ngrid,ilun
   integer::ind,idim,ivar,ix,iy,iz,nx_loc
   integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
-  integer::buf_count,info,nvar_in
+  integer::buf_count
   integer ,dimension(1:nvector),save::ind_grid,ind_cell
 
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
@@ -57,7 +58,6 @@ subroutine init_flow_fine(ilevel)
   character(LEN=5)::nchar,ncharvar
 
   integer,parameter::tag=1107
-  integer::dummy_io,info2
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
@@ -67,7 +67,7 @@ subroutine init_flow_fine(ilevel)
 
   ! Mesh size at level ilevel in coarse cell units
   dx=0.5D0**ilevel
-  
+
   ! Set position of cell centers relative to grid center
   do ind=1,twotondim
      iz=(ind-1)/4
@@ -77,7 +77,7 @@ subroutine init_flow_fine(ilevel)
      if(ndim>1)xc(ind,2)=(dble(iy)-0.5D0)*dx
      if(ndim>2)xc(ind,3)=(dble(iz)-0.5D0)*dx
   end do
-  
+
   ! Local constants
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
@@ -110,7 +110,7 @@ subroutine init_flow_fine(ilevel)
      i1_min=n1(ilevel)+1; i1_max=0
      i2_min=n2(ilevel)+1; i2_max=0
      i3_min=n3(ilevel)+1; i3_max=0
-     do ind=1,twotondim           
+     do ind=1,twotondim
         do i=1,ncache
            igrid=active(ilevel)%igrid(i)
            xx1=xg(igrid,1)+xc(ind,1)-skip_loc(1)
@@ -182,10 +182,10 @@ subroutine init_flow_fine(ilevel)
 
         INQUIRE(file=filename,exist=ok_file3)
         if(ok_file3)then
-           ! Reading the existing file   
+           ! Reading the existing file
            if(myid==1)write(*,*)'Reading file '//TRIM(filename)
            if(multiple)then
-              ilun=ncpu+myid+10
+              ilun=ncpu+myid+103
 
               ! Wait for the token
 #ifndef WITHOUTMPI
@@ -230,7 +230,7 @@ subroutine init_flow_fine(ilevel)
                  if(myid==1)then
                     read(10) ((init_plane(i1,i2),i1=1,n1(ilevel)),i2=1,n2(ilevel))
                  else
-                    init_plane=0.0
+                    init_plane=0
                  endif
                  buf_count=n1(ilevel)*n2(ilevel)
 #ifndef WITHOUTMPI
@@ -253,9 +253,9 @@ subroutine init_flow_fine(ilevel)
            if(ncache>0)then
               init_array=0d0
               ! Default value for metals
-              if(cosmo.and.ivar==imetal.and.metal)init_array=z_ave*0.02 ! from solar units
+              if(cosmo.and.ivar==imetal.and.metal)init_array=z_ave*0.02d0 ! from solar units
               ! Default value for ionization fraction
-              if(cosmo)xval=sqrt(omega_m)/(h0/100.*omega_b) ! From the book of Peebles p. 173
+              if(cosmo)xval=sqrt(omega_m)/(h0/100*omega_b) ! From the book of Peebles p. 173
               if(cosmo.and.ivar==ixion.and.aton)init_array=1.2d-5*xval
            endif
         endif
@@ -266,11 +266,11 @@ subroutine init_flow_fine(ilevel)
         if(cosmo)then
            ! Compute approximate average temperature in K
            if(.not. cooling)T2_start=1.356d-2/aexp**2
-           if(ivar==1)init_array=(1.0+dfact(ilevel)*init_array)*omega_b/omega_m
+           if(ivar==1)init_array=(1.0d0+dfact(ilevel)*init_array)*omega_b/omega_m
            if(ivar==2)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
            if(ivar==3)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
            if(ivar==4)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
-           if(ivar==ndim+2)init_array=(1.0+init_array)*T2_start/scale_T2
+           if(ivar==ndim+2)init_array=(1.0d0+init_array)*T2_start/scale_T2
         endif
 
         ! Loop over cells
@@ -302,7 +302,7 @@ subroutine init_flow_fine(ilevel)
 
      ! Deallocate initial conditions array
      if(ncache>0)deallocate(init_array)
-     deallocate(init_plane) 
+     deallocate(init_plane)
 
      !----------------------------------------------------------------
      ! For cosmology runs: compute pressure, prevent negative density
@@ -323,7 +323,7 @@ subroutine init_flow_fine(ilevel)
               end do
               ! Prevent negative density
               do i=1,ngrid
-                 rr=max(uold(ind_cell(i),1),0.1*omega_b/omega_m)
+                 rr=max(uold(ind_cell(i),1),0.1d0*omega_b/omega_m)
                  uold(ind_cell(i),1)=rr
               end do
               ! Compute pressure from temperature and density
@@ -345,8 +345,8 @@ subroutine init_flow_fine(ilevel)
         do i=1,ngrid
            ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
         end do
-        vy=0.0
-        vz=0.0
+        vy=0
+        vz=0
         ! Loop over cells
         do ind=1,twotondim
            ! Gather cell indices
@@ -366,7 +366,7 @@ subroutine init_flow_fine(ilevel)
 #endif
               pp=uold(ind_cell(i),ndim+2)
               ek=0.5d0*(vx**2+vy**2+vz**2)
-              ei=pp/(gamma-1.0)
+              ei=pp/(gamma-1.0d0)
               vv(i)=ei+rr*ek
            end do
            ! Scatter to corresponding conservative variable
@@ -396,7 +396,7 @@ subroutine init_flow_fine(ilevel)
 #endif
         end do
         ! End loop over cells
-        
+
      end do
      ! End loop over grids
 
@@ -444,7 +444,7 @@ subroutine init_flow_fine(ilevel)
      ! End loop over grids
 
   end if
-  
+
 111 format('   Entering init_flow_fine for level ',I2)
 
 end subroutine init_flow_fine
@@ -461,8 +461,11 @@ subroutine region_condinit(x,q,dx,nn)
   real(dp),dimension(1:nvector,1:nvar)::q
   real(dp),dimension(1:nvector,1:ndim)::x
 
-  integer::i,ivar,k
+  integer::i,k
   real(dp)::vol,r,xn,yn,zn,en
+#if NVAR > NDIM + 2 || NENER > 0
+  integer::ivar
+#endif
 
   ! Set some (tiny) default values in case n_region=0
   q(1:nn,1)=smallr
@@ -482,7 +485,7 @@ subroutine region_condinit(x,q,dx,nn)
 
   ! Loop over initial conditions regions
   do k=1,nregion
-     
+
      ! For "square" regions only:
      if(region_type(k) .eq. 'square')then
         ! Exponent of choosen norm
@@ -499,7 +502,7 @@ subroutine region_condinit(x,q,dx,nn)
 #endif
            ! Compute cell "radius" relative to region center
            if(exp_region(k)<10)then
-              r=(xn**en+yn**en+zn**en)**(1.0/en)
+              r=(xn**en+yn**en+zn**en)**(1.0d0/en)
            else
               r=max(xn,yn,zn)
            end if
@@ -528,23 +531,23 @@ subroutine region_condinit(x,q,dx,nn)
            end if
         end do
      end if
-     
+
      ! For "point" regions only:
      if(region_type(k) .eq. 'point')then
         ! Volume elements
         vol=dx**ndim
         ! Compute CIC weights relative to region center
         do i=1,nn
-           xn=1.0; yn=1.0; zn=1.0
-           xn=max(1.0-abs(x(i,1)-x_center(k))/dx,0.0_dp)
+           xn=1; yn=1; zn=1
+           xn=max(1d0-abs(x(i,1)-x_center(k))/dx, 0.0_dp)
 #if NDIM>1
-           yn=max(1.0-abs(x(i,2)-y_center(k))/dx,0.0_dp)
+           yn=max(1d0-abs(x(i,2)-y_center(k))/dx, 0.0_dp)
 #endif
 #if NDIM>2
-           zn=max(1.0-abs(x(i,3)-z_center(k))/dx,0.0_dp)
+           zn=max(1d0-abs(x(i,3)-z_center(k))/dx, 0.0_dp)
 #endif
            r=xn*yn*zn
-           ! If cell lies within CIC cloud, 
+           ! If cell lies within CIC cloud,
            ! ADD to primitive variables the region values
            q(i,1)=q(i,1)+d_region(k)*r/vol
            q(i,2)=q(i,2)+u_region(k)*r

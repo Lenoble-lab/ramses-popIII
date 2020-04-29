@@ -12,19 +12,20 @@ CONTAINS
 !************************************************************************
 SUBROUTINE read_hll_eigenvalues()
 
-! Read M1 eigenvalues for hll method from file 'hll_evals.list' 
-! into              in the 3*4 flux tensor  
+! Read M1 eigenvalues for hll method from file 'hll_evals.list'
+! into              in the 3*4 flux tensor
 !------------------------------------------------------------------------
-  use amr_commons,only:myid,IOGROUPSIZE,ncpu
+  use amr_commons,only:myid
   use rt_parameters,only:hll_evals_file
+  use mpi_mod
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  use amr_commons,only:IOGROUPSIZE,ncpu
+  integer::dummy_io,info2
 #endif
   integer::i,j,ii,jj
   real(dp)::dummy
   logical::ok
   integer,parameter::tag=1128
-  integer::dummy_io,info2
 
 !------------------------------------------------------------------------
   if(myid==1) write(*,*) 'Reading HLL eigenvalues from file'
@@ -32,7 +33,7 @@ SUBROUTINE read_hll_eigenvalues()
           call get_environment_variable('RAMSES_HLLFILE', hll_evals_file)
   inquire(file=TRIM(hll_evals_file), exist=ok)
   if(.not. ok)then
-     if(myid.eq.1) then 
+     if(myid.eq.1) then
         write(*,*)'Cannot read hll eigenvalues file...'
         write(*,*)'File '//TRIM(hll_evals_file)//' not found'
         write(*,*)'You need to set the RAMSES_HLLFILE envvar' // &
@@ -40,7 +41,7 @@ SUBROUTINE read_hll_eigenvalues()
      endif
      call clean_stop
   end if
-  
+
   ! Wait for the token
 #ifndef WITHOUTMPI
   if(IOGROUPSIZE>0) then
@@ -50,7 +51,7 @@ SUBROUTINE read_hll_eigenvalues()
      end if
   endif
 #endif
-  
+
 
   open(unit=10,file=TRIM(hll_evals_file),status='old',form='formatted')
   read(10,*)i
@@ -90,7 +91,7 @@ SUBROUTINE cmp_eigenvals(uin, iP0, ngrid, lmin, lmax, ilevel)
 !
 !  other vars
 !  iu1,iu2     |first and last index of input array,
-!  ju1,ju2     |cell centered,    
+!  ju1,ju2     |cell centered,
 !  ku1,ku2     |including buffer cells.
 !------------------------------------------------------------------------
   real(dp), dimension(nvector, iu1:iu2, ju1:ju2, ku1:ku2, nrtvar),      &
@@ -111,25 +112,25 @@ SUBROUTINE cmp_eigenvals(uin, iP0, ngrid, lmin, lmax, ilevel)
      if(ndim.gt.2 .and. mod(k,3).eq.0) nedge=nedge+1
      if(nedge.ge.2) cycle
 
-  do n=1,ngrid                                     ! Loop buffer of grids 
+  do n=1,ngrid                                     ! Loop buffer of grids
      ! calculate eigenvals
      np = uin(n, i, j, k, iP0)              !              Photon density
      f =  uin(n, i, j, k, iP0+1:iP0+nDim)   !   Ph fluxes, all directions
      ff=sqrt(sum(f(:)**2))                  !              Flux magnitude
-     
+
      if(ff.gt.0.)then
         costheta=f/ff
      else
-        costheta=0.d0
+        costheta=0d0
      endif
-     if(np>0.d0)then
+     if(np>0d0)then
         ff=ff/rt_c(ilevel)/np
      else
         ff=0.0d0
      endif
-     ff=max(min(ff,1.0),0.0)
+     ff=max(min(ff,1d0),0d0)
      do id=1, ndim
-        costheta(id)=max(min(costheta(id),1.0),-1.0)
+        costheta(id)=max(min(costheta(id),1d0),-1d0)
      end do
      do id=1, ndim
         call inp_eigenvals(ff,costheta(id), lmin(n, i, j, k, id),&
@@ -155,20 +156,20 @@ SUBROUTINE inp_eigenvals(ff, omega, lmin, lmax)
  use amr_commons
  real(dp), intent(in):: ff,omega
  real(dp):: lmin, lmax
- real(dp)::dd1,dd2,de1,de2,lff,ltt,theta,pi
+ real(dp)::theta,pi,dd1,dd2,de1,de2,lff,ltt
  integer::ii,jj
 !------------------------------------------------------------------------
  theta=ACOS(omega)
- pi=ACOS(-1.0)
- lff=ff*100.d0
- ltt=theta/pi*100.d0
+ pi=ACOS(-1.0d0)
+ lff=ff*100.
+ ltt=theta/pi*100.
 
  ii  = MIN(int(lff),99)
  jj  = MIN(int(ltt),99)
  dd1 = lff-float(ii)
  dd2 = ltt-float(jj)
- de1 = 1.d0-dd1
- de2 = 1.d0-dd2
+ de1 = 1.0-dd1
+ de2 = 1.0-dd2
 
  lmin=0.0
  lmin=lmin+de1*de2*lambda1(ii,jj)
@@ -212,9 +213,9 @@ subroutine cmp_flux_tensors(uin, iP0, nGrid, F, ilevel)
   ! the 2X2X2 center cells, so by skipping the 'corners' we are reduced
   ! to half of the 4X4X4 cells.
 
-  do k = kfrt1, kf2                        
+  do k = kfrt1, kf2
   do j = jfrt1, jf2
-  do i = ifrt1, if2      
+  do i = ifrt1, if2
 
      nedge=0                 ! Check if we're at a corner and if so, cycle
      if(mod(i,3).eq.0) nedge=nedge+1
@@ -226,25 +227,25 @@ subroutine cmp_flux_tensors(uin, iP0, nGrid, F, ilevel)
 
         Np =   uin(n, i, j, k, iP0)      !          Photon density in cell
         pflux= uin(n, i, j, k, iP0+1:iP0+ndim)  !       Photon flux vector
-        if(Np .lt. 0.d0) then
+        if(Np .lt. 0d0) then
           write(*,*)'negative photon density in cmp_eddington. -EXITING-'
           call clean_stop
         endif
-        F(n,i,j,k,1,1:nDim)= pflux            !   First col is photon flux  
+        F(n,i,j,k,1,1:nDim)= pflux            !   First col is photon flux
         ! Rest is Eddington tensor...initalize it to zero
-        F(n,i,j,k,2:ndim+1,1:nDim) = 0.d0   
+        F(n,i,j,k,2:ndim+1,1:nDim) = 0d0   
         Np_c_sq = Np * rt_c2(ilevel) * Np
-        if(Np_c_sq .eq. 0.d0) cycle           !Zero density => no pressure
+        if(Np_c_sq .eq. 0d0) cycle            !Zero density => no pressure
         
         pflux_sq = sum(pflux**2)              !  Sq. photon flux magnitude
-        u(:) = 0.0                            !           Flux unit vector
-        if(pflux_sq .gt. 0.d0) u(:) = pflux/sqrt(pflux_sq)  
+        u(:) = 0d0                            !           Flux unit vector
+        if(pflux_sq .gt. 0d0) u(:) = pflux/sqrt(pflux_sq)
         pflux_sq = pflux_sq/Np_c_sq           !      Reduced flux, squared
-        chi = max(4.d0-3.d0*pflux_sq, 0.d0)   !           Eddington factor
-        chi = (3.d0+ 4.d0*pflux_sq)/(5.d0 + 2.d0*sqrt(chi))
+        chi = max(4d0-3d0*pflux_sq, 0d0)      !           Eddington factor
+        chi = (3d0+ 4d0*pflux_sq)/(5d0 + 2d0*sqrt(chi))
 
-        iterm = (1.d0-chi)/2.d0               !    Identity term in tensor
-        oterm = (3.d0*chi-1.d0)/2.d0          !         Outer product term
+        iterm = (1d0-chi)/2d0                 !    Identity term in tensor
+        oterm = (3d0*chi-1d0)/2d0             !         Outer product term
         do p = 1, ndim
            do q = 1, ndim
               F(n,i,j,k,p+1,q) = oterm * u(p) * u(q)
@@ -257,7 +258,7 @@ subroutine cmp_flux_tensors(uin, iP0, nGrid, F, ilevel)
   enddo
   enddo
   enddo
-  
+
 end subroutine cmp_flux_tensors
 
 !************************************************************************
@@ -272,18 +273,17 @@ FUNCTION cmp_face(fdn, fup, udn, uup, lminus, lplus, ilevel)
 ! lminus => minimum intercell eigenvalue
 ! lplus  => maximum intercell eigenvalue
 ! returns      flux vector for the given state variables, i.e. line nr dim
-!              in the 3*4 flux function tensor  
+!              in the 3*4 flux function tensor
 !------------------------------------------------------------------------
-  real(dp),dimension(nDim+1)::cmp_face
-  real(dp),dimension(nDim+1)::fdn, fup, udn, uup
+  real(dp),dimension(nDim+1)::fdn, fup, udn, uup, cmp_face
   real(dp)::lminus, lplus
   real(dp)::div
   integer::ilevel
 !------------------------------------------------------------------------
   if(rt_use_hll) then
      div=lplus-lminus
-     !if(div .le. 1.d-20) then
-     !   cmp_face=0.d0
+     !if(div .le. 1d-20) then
+     !   cmp_face=0d0
      !   print *,'eigenvalue problem: ',lminus,lplus
      !   return
      !endif
@@ -291,7 +291,7 @@ FUNCTION cmp_face(fdn, fup, udn, uup, lminus, lplus, ilevel)
           &   (lplus*fdn-lminus*fup+lplus*lminus*rt_c(ilevel)*(uup-udn)) &
           & / div
   else
-     cmp_face = ( fdn + fup - rt_c(ilevel)*( uup-udn )) / 2.d0
+     cmp_face = ( fdn + fup - rt_c(ilevel)*( uup-udn )) / 2d0
   endif
   return
 END FUNCTION cmp_face
@@ -306,7 +306,7 @@ SUBROUTINE cmp_rt_faces(uin,iFlx,dx,dy,dz,dt,iP0,ngrid,ilevel)
 !      dN/dt = - nabla(F),
 !      dF/dt = - nabla(c^2*P),
 !  where N is photon density, F is photon flux, c the light speed and P
-!  the Eddington pressure tensor. A flux at index i,j,k represents 
+!  the Eddington pressure tensor. A flux at index i,j,k represents
 !  flux across the lower faces of that cell, i.e. at i-1/2 etc.
 !
 !  inputs/outputs
@@ -320,7 +320,7 @@ SUBROUTINE cmp_rt_faces(uin,iFlx,dx,dy,dz,dt,iP0,ngrid,ilevel)
 !
 !  other vars
 !  iu1,iu2     |First and last index of input array,
-!  ju1,ju2     |cell centered,    
+!  ju1,ju2     |cell centered,
 !  ku1,ku2     |including buffer cells (6x6x6).
 !  if1,if2     |First and last index of output array,
 !  jf1,jf2     |edge centered, for active
@@ -339,8 +339,8 @@ SUBROUTINE cmp_rt_faces(uin,iFlx,dx,dy,dz,dt,iP0,ngrid,ilevel)
   real(dp),save, &                                     ! Cell eigenvalues
            dimension(nvector,iu1:iu2,ju1:ju2,ku1:ku2, ndim)::  lmin, lmax
   ! Upwards and downwards fluxes and states of the group
-  real(dp),dimension(nDim+1),save:: fdn, fup, udn, uup 
-  real(dp):: lminus, lplus                      ! Intercell eigenvalues
+  real(dp),dimension(nDim+1),save:: fdn, fup, udn, uup
+  real(dp):: lminus, lplus                        ! Intercell eigenvalues
   real(dp)::dtdx
   integer ::i, j, k, n
 !------------------------------------------------------------------------
@@ -355,16 +355,16 @@ SUBROUTINE cmp_rt_faces(uin,iFlx,dx,dy,dz,dt,iP0,ngrid,ilevel)
   ! Solve for 1D flux in X direction
   !----------------------------------------------------------------------
   dtdx=dt/dx
-  do i=if1,if2                                 ! 
+  do i=if1,if2                                 !
   do j=jf1,jf2                                 !        each cell in grid
-  do k=kf1,kf2                                 !  
+  do k=kf1,kf2                                 !
      do n=1,ngrid                              ! <- buffer of grids
-           fdn = cFlx(n,  i-1, j, k, :, 1    )    ! 
+           fdn = cFlx(n,  i-1, j, k, :, 1    )    !
            fup = cFlx(n,  i,   j, k, :, 1    )   !  upwards and downwards
            udn = uin( n,  i-1, j, k, iP0:iP1 )   !  conditions
-           uup = uin( n,  i,   j, k, iP0:iP1 )    ! 
-           lminus=MIN(lmin(n,i-1,j,k,1), lmin(n,i,j,k,1), 0.d0)
-           lplus =MAX(lmax(n,i-1,j,k,1), lmax(n,i,j,k,1), 0.d0)
+           uup = uin( n,  i,   j, k, iP0:iP1 )    !
+           lminus=MIN(lmin(n,i-1,j,k,1), lmin(n,i,j,k,1), 0d0)
+           lplus =MAX(lmax(n,i-1,j,k,1), lmax(n,i,j,k,1), 0d0)
            iFlx(n, i, j, k, iP0:iP1, 1)=&
                 cmp_face( fdn, fup, udn, uup, lminus, lplus, ilevel)*dtdx
       end do
@@ -384,8 +384,8 @@ SUBROUTINE cmp_rt_faces(uin,iFlx,dx,dy,dz,dt,iP0,ngrid,ilevel)
            fup = cFlx(n,  i, j,   k, :, 2    )
            udn = uin( n,  i, j-1, k, iP0:iP1 )
            uup = uin( n,  i, j,   k, iP0:iP1 )
-           lminus=MIN(lmin(n,i,j-1,k,2), lmin(n,i,j,k,2), 0.d0)
-           lplus =MAX(lmax(n,i,j-1,k,2), lmax(n,i,j,k,2), 0.d0)
+           lminus=MIN(lmin(n,i,j-1,k,2), lmin(n,i,j,k,2), 0d0)
+           lplus =MAX(lmax(n,i,j-1,k,2), lmax(n,i,j,k,2), 0d0)
            iFlx(n,i,j,k,iP0:iP1,2)=&
                 cmp_face( fdn, fup, udn, uup, lminus, lplus, ilevel)*dtdx
      end do
@@ -406,8 +406,8 @@ SUBROUTINE cmp_rt_faces(uin,iFlx,dx,dy,dz,dt,iP0,ngrid,ilevel)
            fup = cFlx(n,  i, j, k,   :, 3    )
            udn = uin( n,  i, j, k-1, iP0:iP1 )
            uup = uin( n,  i, j, k,   iP0:iP1 )
-           lminus=MIN(lmin(n,i,j,k-1,3), lmin(n,i,j,k,3), 0.d0)
-           lplus =MAX(lmax(n,i,j,k-1,3), lmax(n,i,j,k,3), 0.d0)
+           lminus=MIN(lmin(n,i,j,k-1,3), lmin(n,i,j,k,3), 0d0)
+           lplus =MAX(lmax(n,i,j,k-1,3), lmax(n,i,j,k,3), 0d0)
            iFlx(n,i,j,k,iP0:iP1,3)=&
                 cmp_face( fdn, fup, udn, uup, lminus, lplus, ilevel)*dtdx
       end do

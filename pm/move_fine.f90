@@ -1,17 +1,15 @@
 subroutine move_fine(ilevel)
   use amr_commons
   use pm_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h' 
-#endif
   integer::ilevel
   !----------------------------------------------------------------------
-  ! Update particle position and time-centred velocity at level ilevel. 
+  ! Update particle position and time-centred velocity at level ilevel.
   ! If particle sits entirely in level ilevel, then use fine grid force
   ! for CIC interpolation. Otherwise, use coarse grid (ilevel-1) force.
   !----------------------------------------------------------------------
-  integer::igrid,jgrid,ipart,jpart,next_part,ig,ip,npart1,info
+  integer::igrid,jgrid,ipart,jpart,next_part,ig,ip,npart1
   integer,dimension(1:nvector),save::ind_grid,ind_part,ind_grid_part
 
   if(numbtot(1,ilevel)==0)return
@@ -24,7 +22,7 @@ subroutine move_fine(ilevel)
   igrid=headl(myid,ilevel)
   do jgrid=1,numbl(myid,ilevel)
      npart1=numbp(igrid)  ! Number of particles in the grid
-     if(npart1>0)then        
+     if(npart1>0)then
         ig=ig+1
         ind_grid(ig)=igrid
         ipart=headp(igrid)
@@ -38,7 +36,7 @@ subroutine move_fine(ilevel)
            end if
            ip=ip+1
            ind_part(ip)=ipart
-           ind_grid_part(ip)=ig   
+           ind_grid_part(ip)=ig
            if(ip==nvector)then
               call move1(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
               ip=0
@@ -63,17 +61,15 @@ end subroutine move_fine
 subroutine move_fine_static(ilevel)
   use amr_commons
   use pm_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h' 
-#endif
   integer::ilevel
   !----------------------------------------------------------------------
-  ! Update particle position and time-centred velocity at level ilevel. 
+  ! Update particle position and time-centred velocity at level ilevel.
   ! If particle sits entirely in level ilevel, then use fine grid force
   ! for CIC interpolation. Otherwise, use coarse grid (ilevel-1) force.
   !----------------------------------------------------------------------
-  integer::igrid,jgrid,ipart,jpart,next_part,ig,ip,npart1,npart2,info
+  integer::igrid,jgrid,ipart,jpart,next_part,ig,ip,npart1,npart2
   integer,dimension(1:nvector),save::ind_grid,ind_part,ind_grid_part
 
   if(numbtot(1,ilevel)==0)return
@@ -87,7 +83,7 @@ subroutine move_fine_static(ilevel)
   do jgrid=1,numbl(myid,ilevel)
      npart1=numbp(igrid)  ! Number of particles in the grid
      npart2=0
-     
+
      ! Count particles
      if(npart1>0)then
         ipart=headp(igrid)
@@ -96,20 +92,23 @@ subroutine move_fine_static(ilevel)
            ! Save next particle   <--- Very important !!!
            next_part=nextp(ipart)
            if(star) then
-              if((.not.static_dm.and.tp(ipart).eq.0).or.(.not.static_stars.and.tp(ipart).ne.0)) then
+              if ( (.not. static_DM .and. is_DM(typep(ipart))) .or. &
+                   & (.not. static_stars .and. is_not_DM(typep(ipart)) )  ) then                 
+                 ! FIXME: there should be a static_sink as well
+                 ! FIXME: what about debris?
                  npart2=npart2+1
               endif
            else
-              if(.not.static_dm) then
+              if(.not.static_DM) then
                  npart2=npart2+1
               endif
            endif
            ipart=next_part  ! Go to next particle
         end do
      endif
-     
+
      ! Gather star particles
-     if(npart2>0)then        
+     if(npart2>0)then
         ig=ig+1
         ind_grid(ig)=igrid
         ipart=headp(igrid)
@@ -119,14 +118,17 @@ subroutine move_fine_static(ilevel)
            next_part=nextp(ipart)
            ! Select particles
            if(star) then
-              if((.not.static_dm.and.tp(ipart).eq.0).or.(.not.static_stars.and.tp(ipart).ne.0)) then
+              if ( (.not. static_DM .and. is_DM(typep(ipart))) .or. &
+                   & (.not. static_stars .and. is_not_DM(typep(ipart)) )  ) then
+                 ! FIXME: there should be a static_sink as well
+                 ! FIXME: what about debris?
                  if(ig==0)then
                     ig=1
                     ind_grid(ig)=igrid
                  end if
                  ip=ip+1
                  ind_part(ip)=ipart
-                 ind_grid_part(ip)=ig   
+                 ind_grid_part(ip)=ig
               endif
            else
               if(.not.static_dm) then
@@ -136,7 +138,7 @@ subroutine move_fine_static(ilevel)
                  end if
                  ip=ip+1
                  ind_part(ip)=ipart
-                 ind_grid_part(ip)=ig   
+                 ind_grid_part(ip)=ig
               endif
            endif
            if(ip==nvector)then
@@ -178,7 +180,7 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   !------------------------------------------------------------
   logical::error
   integer::i,j,ind,idim,nx_loc,isink
-  real(dp)::dx,length,dx_loc,scale,vol_loc,r2
+  real(dp)::dx,dx_loc,scale,vol_loc
   ! Grid-based arrays
   integer ,dimension(1:nvector),save::father_cell
   real(dp),dimension(1:nvector,1:ndim),save::x0
@@ -193,7 +195,7 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   real(dp),dimension(1:3)::skip_loc
 
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
+  dx=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
   if(ndim>0)skip_loc(1)=dble(icoarse_min)
@@ -209,7 +211,7 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         x0(i,idim)=xg(ind_grid(i),idim)-3.0D0*dx
      end do
   end do
-  
+
   ! Gather neighboring father cells (should be present anytime !)
   do i=1,ng
      father_cell(i)=father(ind_grid(i))
@@ -257,7 +259,7 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   do idim=1,ndim
      do j=1,np
         dd(j,idim)=x(j,idim)+0.5D0
-        id(j,idim)=dd(j,idim)
+        id(j,idim)=int(dd(j,idim))
         dd(j,idim)=dd(j,idim)-id(j,idim)
         dg(j,idim)=1.0D0-dd(j,idim)
         ig(j,idim)=id(j,idim)-1
@@ -324,7 +326,7 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      do j=1,np
         if(.not.ok(j))then
            dd(j,idim)=x(j,idim)+0.5D0
-           id(j,idim)=dd(j,idim)
+           id(j,idim)=int(dd(j,idim))
            dd(j,idim)=dd(j,idim)-id(j,idim)
            dg(j,idim)=1.0D0-dd(j,idim)
            ig(j,idim)=id(j,idim)-1
@@ -384,11 +386,11 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         icell(j,5)=1+icg(j,1)+3*icg(j,2)+9*icd(j,3)
         icell(j,6)=1+icd(j,1)+3*icg(j,2)+9*icd(j,3)
         icell(j,7)=1+icg(j,1)+3*icd(j,2)+9*icd(j,3)
-        icell(j,8)=1+icd(j,1)+3*icd(j,2)+9*icd(j,3)   
+        icell(j,8)=1+icd(j,1)+3*icd(j,2)+9*icd(j,3)
      end if
   end do
 #endif
-        
+
   ! Compute parent cell adresses
   do ind=1,twotondim
      do j=1,np
@@ -427,7 +429,7 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      vol(j,8)=dd(j,1)*dd(j,2)*dd(j,3)
   end do
 #endif
-  
+
   ! Gather 3-force
   ff(1:np,1:ndim)=0.0D0
   if(tracer.and.hydro)then
@@ -472,8 +474,8 @@ subroutine move1(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      ! Overwrite cloud particle velocity with sink velocity
      do idim=1,ndim
         do j=1,np
-           isink=-idp(ind_part(j))
-           if(isink>0)then
+           if( is_cloud(typep(ind_part(j))) ) then
+              isink=-idp(ind_part(j))
               new_vp(j,idim)=vsnew(isink,idim,ilevel)
            end if
         end do

@@ -3,17 +3,22 @@ subroutine init_time
   use hydro_commons
   use pm_commons
   use cooling_module
+#ifdef grackle
+  use grackle_parameters
+#endif
 #ifdef RT
   use rt_cooling_module
 #endif
+  use mpi_mod
   implicit none
   integer::i,Nmodel
-  real(kind=8)::T2_sim  
+  real(kind=8)::T2_sim
 #ifdef grackle
-  integer:: iresult, initialize_grackle, UVbackground
-  real(kind=8)::density_units,length_units,time_units,velocity_units,temperature_units,a_units=1.0,a_value=1.0
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   logical::file_exists
+#ifndef WITHOUTMPI
+  integer::info
+#endif
 #endif
 
   if(nrestart==0)then
@@ -25,8 +30,8 @@ subroutine init_time
         if(initfile(levelmin).ne.' '.and.filetype.eq.'grafic')then
            call init_file
         endif
-        t=0.0
-        aexp=1.0
+        t=0
+        aexp=1
      end if
   end if
 
@@ -40,74 +45,210 @@ subroutine init_time
      ! Compute Friedman model look up table
      if(myid==1)write(*,*)'Computing Friedman model'
      call friedman(dble(omega_m),dble(omega_l),dble(omega_k), &
-          & 1.d-6,dble(aexp_ini), &
+          & 1d-6,dble(aexp_ini), &
           & aexp_frw,hexp_frw,tau_frw,t_frw,n_frw)
 
-     ! Compute initial conformal time                                    
-     ! Find neighboring expansion factors                                  
-     i=1                                                                   
-     do while(aexp_frw(i)>aexp.and.i<n_frw)                                
-        i=i+1                                                              
-     end do                                                                
-     ! Interploate time                                                    
-     if(nrestart==0)then                                                   
-        t=tau_frw(i)*(aexp-aexp_frw(i-1))/(aexp_frw(i)-aexp_frw(i-1))+ &   
-             & tau_frw(i-1)*(aexp-aexp_frw(i))/(aexp_frw(i-1)-aexp_frw(i)) 
-        aexp=aexp_frw(i)*(t-tau_frw(i-1))/(tau_frw(i)-tau_frw(i-1))+ &     
-             & aexp_frw(i-1)*(t-tau_frw(i))/(tau_frw(i-1)-tau_frw(i))      
-        hexp=hexp_frw(i)*(t-tau_frw(i-1))/(tau_frw(i)-tau_frw(i-1))+ &     
-             & hexp_frw(i-1)*(t-tau_frw(i))/(tau_frw(i-1)-tau_frw(i))      
-     end if                                                                
-     texp=t_frw(i)*(t-tau_frw(i-1))/(tau_frw(i)-tau_frw(i-1))+ &           
-          & t_frw(i-1)*(t-tau_frw(i))/(tau_frw(i-1)-tau_frw(i))            
-  else                                                                     
-     texp=t                                                                
-  end if                                                                   
+     ! Compute initial conformal time
+     ! Find neighboring expansion factors
+     i=1
+     do while(aexp_frw(i)>aexp.and.i<n_frw)
+        i=i+1
+     end do
+     ! Interploate time
+     if(nrestart==0)then
+        t=tau_frw(i)*(aexp-aexp_frw(i-1))/(aexp_frw(i)-aexp_frw(i-1))+ &
+             & tau_frw(i-1)*(aexp-aexp_frw(i))/(aexp_frw(i-1)-aexp_frw(i))
+        aexp=aexp_frw(i)*(t-tau_frw(i-1))/(tau_frw(i)-tau_frw(i-1))+ &
+             & aexp_frw(i-1)*(t-tau_frw(i))/(tau_frw(i-1)-tau_frw(i))
+        hexp=hexp_frw(i)*(t-tau_frw(i-1))/(tau_frw(i)-tau_frw(i-1))+ &
+             & hexp_frw(i-1)*(t-tau_frw(i))/(tau_frw(i-1)-tau_frw(i))
+     end if
+     texp=t_frw(i)*(t-tau_frw(i-1))/(tau_frw(i)-tau_frw(i-1))+ &
+          & t_frw(i-1)*(t-tau_frw(i))/(tau_frw(i-1)-tau_frw(i))
+  else
+     texp=t
+  end if
 
   ! Initialize cooling model
 #ifdef grackle
-  if(myid==1)write(*,*)'Grackle: Computing cooling model'
-  INQUIRE(FILE=grackle_data_file,EXIST=file_exists) 
-  if(.not.file_exists) then 
-     if(myid==1) write(*,*) TRIM(grackle_data_file)," not found"
-     call clean_stop
-  endif
-  UVbackground = grackle_UVbackground
-  if(cosmo) then
-     grackle_comoving_coordinates = 1
-     a_value = aexp
-     ! Reonization redshift has to be later than starting redshift
-     z_reion=min(1./(1.1*aexp_ini)-1.,z_reion)
-     ! Turn on UV background only after z_reion
-     if(1.D0/aexp-1.D0.lt.z_reion) then
-        UVbackground = 1
-        grackle_UVbackground_on = .true.
-     else
-        UVbackground = 0
-        grackle_UVbackground_on = .false.
+  if(use_grackle==1)then
+     if(myid==1)then
+        write(*,'(A50)')"__________________________________________________"
+        write(*,*)'Grackle - Computing cooling model'
+        write(*,*)'Grackle - Loading ',TRIM(grackle_data_file)
+        write(*,'(A50)')"__________________________________________________"
      endif
-     ! Approximate initial temperature
-     T2_start=1.356d-2/aexp_ini**2
-     if(nrestart==0)then
-        if(myid==1)write(*,*)'Starting with T/mu (K) = ',T2_start
+     INQUIRE(FILE=grackle_data_file,EXIST=file_exists)
+     if(.not.file_exists) then
+        if(myid==1) write(*,*) grackle_data_file," not found"
+        call clean_stop
+     endif
+
+     iresult = set_default_chemistry_parameters(my_grackle_data)
+     if(iresult.eq.0)then
+         write(*,*) 'Grackle - error in initialize_chemistry_data'
+#ifndef WITHOUTMPI
+         call MPI_ABORT(MPI_COMM_WORLD,1,info)
+#else
+         stop
+#endif
+     endif
+     my_grackle_data%use_grackle = use_grackle
+     my_grackle_data%with_radiative_cooling = grackle_with_radiative_cooling
+     my_grackle_data%primordial_chemistry = grackle_primordial_chemistry
+     my_grackle_data%metal_cooling = grackle_metal_cooling
+     my_grackle_data%UVbackground = grackle_UVbackground
+     my_grackle_data%cmb_temperature_floor = grackle_cmb_temperature_floor
+     my_grackle_data%h2_on_dust = grackle_h2_on_dust
+     my_grackle_data%photoelectric_heating = grackle_photoelectric_heating
+     my_grackle_data%use_volumetric_heating_rate = grackle_use_volumetric_heating_rate
+     my_grackle_data%use_specific_heating_rate = grackle_use_specific_heating_rate
+     my_grackle_data%three_body_rate = grackle_three_body_rate
+     my_grackle_data%cie_cooling = grackle_cie_cooling
+     my_grackle_data%h2_optical_depth_approximation = grackle_h2_optical_depth_approximation
+     my_grackle_data%ih2co = grackle_ih2co
+     my_grackle_data%ipiht = grackle_ipiht
+     my_grackle_data%NumberOfTemperatureBins = grackle_NumberOfTemperatureBins
+     my_grackle_data%CaseBRecombination = grackle_CaseBRecombination
+     my_grackle_data%Compton_xray_heating = grackle_Compton_xray_heating
+     my_grackle_data%LWbackground_sawtooth_suppression = grackle_LWbackground_sawtooth_suppression
+     my_grackle_data%NumberOfDustTemperatureBins = grackle_NumberOfDustTemperatureBins
+     my_grackle_data%use_radiative_transfer = grackle_use_radiative_transfer
+     my_grackle_data%radiative_transfer_coupled_rate_solver = grackle_radiative_transfer_coupled_rate_solver
+     my_grackle_data%radiative_transfer_intermediate_step = grackle_radiative_transfer_intermediate_step
+     my_grackle_data%radiative_transfer_hydrogen_only = grackle_radiative_transfer_hydrogen_only
+     my_grackle_data%self_shielding_method = grackle_self_shielding_method
+     my_grackle_data%Gamma = grackle_Gamma
+     my_grackle_data%photoelectric_heating_rate = grackle_photoelectric_heating_rate
+     my_grackle_data%HydrogenFractionByMass = grackle_HydrogenFractionByMass
+     my_grackle_data%DeuteriumToHydrogenRatio = grackle_DeuteriumToHydrogenRatio
+     my_grackle_data%SolarMetalFractionByMass = grackle_SolarMetalFractionByMass
+     my_grackle_data%TemperatureStart = grackle_TemperatureStart
+     my_grackle_data%TemperatureEnd = grackle_TemperatureEnd
+     my_grackle_data%DustTemperatureStart = grackle_DustTemperatureStart
+     my_grackle_data%DustTemperatureEnd = grackle_DustTemperatureEnd
+     my_grackle_data%LWbackground_intensity = grackle_LWbackground_intensity
+     my_grackle_data%UVbackground_redshift_on = grackle_UVbackground_redshift_on
+     my_grackle_data%UVbackground_redshift_off = grackle_UVbackground_redshift_off
+     my_grackle_data%UVbackground_redshift_fullon = grackle_UVbackground_redshift_fullon
+     my_grackle_data%UVbackground_redshift_drop = grackle_UVbackground_redshift_drop
+     my_grackle_data%cloudy_electron_fraction_factor = grackle_cloudy_electron_fraction_factor
+     grackle_data_file = TRIM(grackle_data_file)//C_NULL_CHAR
+     my_grackle_data%grackle_data_file = C_LOC(grackle_data_file(1:1))
+
+     ! Grackle units
+     call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+     my_grackle_units%comoving_coordinates = 0
+     my_grackle_units%density_units = scale_d
+     my_grackle_units%length_units = scale_l
+     my_grackle_units%time_units = scale_t
+     my_grackle_units%velocity_units = scale_v
+     my_grackle_units%a_units = 1.0d0
+     !Set initial expansion factor (for internal units).
+     !Set expansion factor to 1 for non-cosmological simulation
+     ! Safety for GRACKLE initialisation
+     my_grackle_units%a_value = aexp_ini
+
+     if(cosmo) then
+        my_grackle_units%comoving_coordinates = 1
+        ! Reonization redshift has to be later than starting redshift
+        z_reion=min(1d0/(1.1d0*aexp_ini)-1d0,z_reion)
+        ! Approximate initial temperature
+        T2_start=1.356d-2/aexp_ini**2
+        if(nrestart==0)then
+           if(myid==1)write(*,*)'Starting with T/mu (K) = ',T2_start
+        end if
+     endif
+
+     ! Initialize the Grackle data
+     iresult = initialize_chemistry_data(my_grackle_units)
+     ! Enforce UVbackground starting redshift in grackle
+     my_grackle_data%UVbackground_redshift_on = grackle_UVbackground_redshift_on
+     my_grackle_data%UVbackground_redshift_fullon = grackle_UVbackground_redshift_fullon
+     if(iresult.eq.0)then
+         write(*,*) 'Grackle - error in initialize_chemistry_data'
+#ifndef WITHOUTMPI
+         call MPI_ABORT(MPI_COMM_WORLD,1,info)
+#else
+         stop
+#endif
+     endif
+     my_grackle_fields%grid_dimension = C_LOC(gr_dimension)
+     my_grackle_fields%grid_start = C_LOC(gr_start)
+     my_grackle_fields%grid_end = C_LOC(gr_end)
+     ! Point to grackle fields
+     my_grackle_fields%density = C_LOC(gr_density)
+     my_grackle_fields%HI_density = C_LOC(gr_HI_density)
+     my_grackle_fields%HII_density = C_LOC(gr_HII_density)
+     my_grackle_fields%HM_density = C_LOC(gr_HM_density)
+     my_grackle_fields%HeI_density = C_LOC(gr_HeI_density)
+     my_grackle_fields%HeII_density = C_LOC(gr_HeII_density)
+     my_grackle_fields%HeIII_density = C_LOC(gr_HeIII_density)
+     my_grackle_fields%H2I_density = C_LOC(gr_H2I_density)
+     my_grackle_fields%H2II_density = C_LOC(gr_H2II_density)
+     my_grackle_fields%DI_density = C_LOC(gr_DI_density)
+     my_grackle_fields%DII_density = C_LOC(gr_DII_density)
+     my_grackle_fields%HDI_density = C_LOC(gr_HDI_density)
+     my_grackle_fields%e_density = C_LOC(gr_e_density)
+     my_grackle_fields%metal_density = C_LOC(gr_metal_density)
+     my_grackle_fields%internal_energy = C_LOC(gr_energy)
+     my_grackle_fields%x_velocity = C_LOC(gr_x_velocity)
+     my_grackle_fields%y_velocity = C_LOC(gr_y_velocity)
+     my_grackle_fields%z_velocity = C_LOC(gr_z_velocity)
+     my_grackle_fields%volumetric_heating_rate = C_LOC(gr_volumetric_heating_rate)
+     my_grackle_fields%specific_heating_rate = C_LOC(gr_specific_heating_rate)
+     my_grackle_fields%RT_HI_ionization_rate = C_LOC(gr_RT_HI_ionization_rate)
+     my_grackle_fields%RT_HeI_ionization_rate = C_LOC(gr_RT_HeI_ionization_rate)
+     my_grackle_fields%RT_HeII_ionization_rate = C_LOC(gr_RT_HeII_ionization_rate)
+     my_grackle_fields%RT_H2_dissociation_rate = C_LOC(gr_RT_H2_dissociation_rate)
+     my_grackle_fields%RT_heating_rate = C_LOC(gr_RT_heating_rate)
+     do i=1,nvector
+        gr_x_velocity(i) = 0d0
+        gr_y_velocity(i) = 0d0
+        gr_z_velocity(i) = 0d0
+        gr_HII_density(i) = 0d0
+        gr_HM_density(i) = 0d0
+        gr_HeII_density(i) = 0d0
+        gr_HeIII_density(i) = 0d0
+        gr_H2I_density(i) = 0d0
+        gr_H2II_density(i) = 0d0
+        gr_DII_density(i) = 0d0
+        gr_HDI_density(i) = 0d0
+        gr_e_density(i) = 0d0
+        gr_volumetric_heating_rate(i) = 0d0
+        gr_specific_heating_rate(i) = 0d0
+        gr_RT_HI_ionization_rate(i) = 0d0
+        gr_RT_HeI_ionization_rate(i) = 0d0
+        gr_RT_HeII_ionization_rate(i) = 0d0
+        gr_RT_H2_dissociation_rate(i) = 0d0
+        gr_RT_heating_rate(i) = 0d0
+     enddo
+  else
+     if(cooling.and..not.(neq_chem.or.rt))then
+        if(myid==1)write(*,*)'Computing cooling model'
+        Nmodel=-1
+        if(.not. haardt_madau)then
+           Nmodel=2
+        endif
+        if(cosmo)then
+           ! Reonization redshift has to be later than starting redshift
+           z_reion=min(1d0/(1.1d0*aexp_ini)-1d0,z_reion)
+           call set_model(Nmodel,dble(J21*1d-21),-1.0d0,dble(a_spec),-1.0d0,dble(z_reion), &
+                & -1,2, &
+                & dble(h0/100),dble(omega_b),dble(omega_m),dble(omega_l), &
+                & dble(aexp_ini),T2_sim)
+           T2_start=T2_sim
+           if(nrestart==0)then
+              if(myid==1)write(*,*)'Starting with T/mu (K) = ',T2_start
+           end if
+        else
+           call set_model(Nmodel,dble(J21*1d-21),-1.0d0,dble(a_spec),-1.0d0,dble(z_reion), &
+                & -1,2, &
+                & dble(70d0/100d0),0.04d0,0.3d0,0.7d0, &
+                & dble(aexp_ini),T2_sim)
+        endif
      end if
   endif
-  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-  density_units=scale_d
-  length_units=scale_l
-  time_units=scale_t
-  velocity_units=scale_v
-  ! Initialize the Grackle data
-   iresult = initialize_grackle(                                &
-     &     grackle_comoving_coordinates,                        &
-     &     density_units, length_units,                         &
-     &     time_units, velocity_units,                          &
-     &     a_units, a_value,                                    &
-     &     use_grackle, grackle_with_radiative_cooling,         &
-     &     TRIM(grackle_data_file),                             &
-     &     grackle_primordial_chemistry, grackle_metal_cooling, &
-     &     UVbackground, grackle_h2_on_dust,            &
-     &     grackle_cmb_temperature_floor, gamma) 
 #else
   if(cooling.and..not.(neq_chem.or.rt))then
      if(myid==1)write(*,*)'Computing cooling model'
@@ -117,7 +258,7 @@ subroutine init_time
      endif
      if(cosmo)then
         ! Reonization redshift has to be later than starting redshift
-        z_reion=min(1./(1.1*aexp_ini)-1.,z_reion)
+        z_reion=min(1d0/(1.1d0*aexp_ini)-1d0,z_reion)
         call set_model(Nmodel,dble(J21*1d-21),-1.0d0,dble(a_spec),-1.0d0,dble(z_reion), &
              & -1,2, &
              & dble(h0/100.),dble(omega_b),dble(omega_m),dble(omega_l), &
@@ -143,19 +284,15 @@ subroutine init_time
      endif
      if(cosmo)then
         ! Reonization redshift has to be later than starting redshift
-        z_reion=min(1./(1.1*aexp_ini)-1.,z_reion)
-        call rt_set_model(Nmodel,dble(J21*1d-21),-1.0d0,dble(a_spec),-1.0d0,dble(z_reion), &
-             & -1,2, &
-             & dble(h0/100.),dble(omega_b),dble(omega_m),dble(omega_l), &
+        z_reion=min(1d0/(1.1d0*aexp_ini)-1d0,z_reion)
+        call rt_set_model(dble(h0/100.),dble(omega_b),dble(omega_m),dble(omega_l), &
              & dble(aexp_ini),T2_sim)
         T2_start=T2_sim
         if(nrestart==0)then
            if(myid==1)write(*,*)'Starting with T/mu (K) = ',T2_start
         end if
      else
-        call rt_set_model(Nmodel,dble(J21*1d-21),-1.0d0,dble(a_spec),-1.0d0,dble(z_reion), &
-             & -1,2, &
-             & dble(70./100.),dble(0.04),dble(0.3),dble(0.7), &
+        call rt_set_model(dble(70./100.),dble(0.04),dble(0.3),dble(0.7), &
              & dble(aexp_ini),T2_sim)
      endif
   end if
@@ -167,13 +304,11 @@ subroutine init_file
   use amr_commons
   use hydro_commons
   use pm_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'  
-#endif
   !------------------------------------------------------
   ! Read geometrical parameters in the initial condition files.
-  ! Initial conditions are supposed to be made by 
+  ! Initial conditions are supposed to be made by
   ! Bertschinger's grafic version 2.0 code.
   !------------------------------------------------------
   integer:: ilevel,nx_loc,ny_loc,nz_loc
@@ -181,8 +316,10 @@ subroutine init_file
   character(LEN=80)::filename
   logical::ok
   integer,parameter::tag=1116
+#ifndef WITHOUTMPI
   integer::dummy_io,info2
-  
+#endif
+
   if(verbose)write(*,*)'Entering init_file'
 
   ! Reading initial conditions parameters only
@@ -227,8 +364,6 @@ subroutine init_file
            end if
         endif
 #endif
-        
-
 
         dxini(ilevel)=dxini0
         xoff1(ilevel)=xoff10
@@ -245,7 +380,7 @@ subroutine init_file
   nz_loc=kcoarse_max-kcoarse_min+1
   if(         nx_loc.ne.n1(levelmin)/2**levelmin &
        & .or. ny_loc.ne.n2(levelmin)/2**levelmin &
-       & .or. nz_loc.ne.n3(levelmin)/2**levelmin) then 
+       & .or. nz_loc.ne.n3(levelmin)/2**levelmin) then
      write(*,*)'coarser grid is not compatible with initial conditions file'
      write(*,*)'Found    n1=',n1(levelmin),&
           &            ' n2=',n2(levelmin),&
@@ -281,15 +416,12 @@ subroutine init_cosmo
   use hydro_commons
   use pm_commons
   use gadgetreadfilemod
-
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'  
-#endif
   !------------------------------------------------------
   ! Read cosmological and geometrical parameters
   ! in the initial condition files.
-  ! Initial conditions are supposed to be made by 
+  ! Initial conditions are supposed to be made by
   ! Bertschinger's grafic version 2.0 code.
   !------------------------------------------------------
   integer:: ilevel
@@ -297,10 +429,12 @@ subroutine init_cosmo
   character(LEN=80)::filename
   character(LEN=5)::nchar
   logical::ok
-  TYPE(gadgetheadertype) :: gadgetheader 
+  TYPE(gadgetheadertype) :: gadgetheader
   integer::i
   integer,parameter::tag=1117
+#ifndef WITHOUTMPI
   integer::dummy_io,info2
+#endif
 
   if(verbose)write(*,*)'Entering init_cosmo'
 
@@ -312,7 +446,7 @@ subroutine init_cosmo
   SELECT CASE (filetype)
   case ('grafic', 'ascii')
      ! Reading initial conditions parameters only
-     aexp=2.0
+     aexp=2
      nlevelmax_part=levelmin-1
      do ilevel=levelmin,nlevelmax
         if(initfile(ilevel).ne.' ')then
@@ -322,8 +456,8 @@ subroutine init_cosmo
            else
               filename=TRIM(initfile(ilevel))//'/ic_deltab'
            endif
- 
-           ! Wait for the token          
+
+           ! Wait for the token
 #ifndef WITHOUTMPI
            if(IOGROUPSIZE>0) then
               if (mod(myid-1,IOGROUPSIZE)/=0) then
@@ -332,7 +466,6 @@ subroutine init_cosmo
               end if
            endif
 #endif
-           
 
            INQUIRE(file=filename,exist=ok)
            if(.not.ok)then
@@ -360,7 +493,6 @@ subroutine init_cosmo
            endif
 #endif
 
-
            dxini(ilevel)=dxini0
            xoff1(ilevel)=xoff10
            xoff2(ilevel)=xoff20
@@ -373,7 +505,7 @@ subroutine init_cosmo
            nlevelmax_part=nlevelmax_part+1
            ! Compute SPH equivalent mass (initial gas mass resolution)
            mass_sph=omega_b/omega_m*0.5d0**(ndim*ilevel)
-           
+
         endif
      end do
 
@@ -383,12 +515,12 @@ subroutine init_cosmo
      else
         aexp_ini=aexp
      endif
-     
+
      ! Check compatibility with run parameters
      if(.not. multiple) then
         if(         nx.ne.n1(levelmin)/2**levelmin &
              & .or. ny.ne.n2(levelmin)/2**levelmin &
-             & .or. nz.ne.n3(levelmin)/2**levelmin) then 
+             & .or. nz.ne.n3(levelmin)/2**levelmin) then
            write(*,*)'coarser grid is not compatible with initial conditions file'
            write(*,*)'Found    n1=',n1(levelmin),&
                 &            ' n2=',n2(levelmin),&
@@ -399,10 +531,10 @@ subroutine init_cosmo
            call clean_stop
         endif
      end if
-     
+
      ! Compute box length in the initial conditions in units of h-1 Mpc
-     boxlen_ini=dble(nx)*2**levelmin*dxini(levelmin)*(h0/100.)
-     
+     boxlen_ini=dble(nx)*2**levelmin*dxini(levelmin)*(h0/100)
+
   CASE ('gadget')
      if (verbose) write(*,*)'Reading in gadget format from '//TRIM(initfile(levelmin))
      call gadgetreadheader(TRIM(initfile(levelmin)), 0, gadgetheader, ok)
@@ -421,7 +553,7 @@ subroutine init_cosmo
      endif
      omega_m = gadgetheader%omega0
      omega_l = gadgetheader%omegalambda
-     h0 = gadgetheader%hubbleparam * 100.d0
+     h0 = gadgetheader%hubbleparam * 100d0
      boxlen_ini = gadgetheader%boxsize
      aexp = gadgetheader%time
      aexp_ini = aexp
@@ -432,7 +564,7 @@ subroutine init_cosmo
      xoff1(levelmin)=0
      xoff2(levelmin)=0
      xoff3(levelmin)=0
-     dxini(levelmin) = boxlen_ini/(nx*2**levelmin*(h0/100.0))
+     dxini(levelmin) = boxlen_ini/(nx*2**levelmin*(h0/100))
 
   CASE DEFAULT
      write(*,*) 'Unsupported input format '//filetype
@@ -446,8 +578,8 @@ subroutine init_cosmo
      write(*,'(" omega_m=",F7.3," omega_l=",F7.3," omega_b=",F7.3)')omega_m,omega_l,omega_b
      write(*,'(" box size=",1pe10.3," h-1 Mpc")')boxlen_ini
   end if
-  omega_k=1.d0-omega_l-omega_m
-           
+  omega_k=1d0-omega_l-omega_m
+
   ! Compute linear scaling factor between aexp and astart(ilevel)
   do ilevel=levelmin,nlevelmax_part
      dfact(ilevel)=d1a(aexp)/d1a(astart(ilevel))
@@ -498,10 +630,10 @@ contains
     !      Computes the integrand
     real(dp)::fy
     real(dp)::y,a
-    
-    y=omega_m*(1.d0/a-1.d0) + omega_l*(a*a-1.d0) + 1.d0
-    fy=1.d0/y**1.5d0
-    
+
+    y=omega_m*(1d0/a-1d0) + omega_l*(a*a-1d0) + 1d0
+    fy=1d0/y**1.5d0
+
     return
   end function fy
   !cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -511,20 +643,20 @@ contains
     !     Computes the linear growing mode D1 in a Friedmann-Robertson-Walker
     !     universe. See Peebles LSSU sections 11 and 14.
     real(dp)::a,y12,y,eps
-    
+
     eps=1.0d-6
     if(a .le. 0.0d0)then
        write(*,*)'a=',a
        call clean_stop
     end if
-    y=omega_m*(1.d0/a-1.d0) + omega_l*(a*a-1.d0) + 1.d0
+    y=omega_m*(1d0/a-1d0) + omega_l*(a*a-1d0) + 1d0
     if(y .lt. 0.0D0)then
        write(*,*)'y=',y
        call clean_stop
     end if
     y12=y**0.5d0
     d1a=y12/a*rombint(eps,a,eps)
-    
+
     return
   end function d1a
   !cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -533,14 +665,14 @@ contains
 !!$    real(dp)::ad1
 !!$    real(dp)::a,d1,da
 !!$    integer::niter
-!!$    ! Inverts the relation d1(a) given by function d1a(a) using 
+!!$    ! Inverts the relation d1(a) given by function d1a(a) using
 !!$    ! Newton-Raphson.
 !!$    if (d1.eq.0.0) stop 'ad1 undefined for d1=0!'
 !!$    ! Initial guess for Newton-Raphson iteration, good for Omega near 1.
 !!$    a=1.e-7
 !!$    niter=0
 !!$10  niter=niter+1
-!!$    da=(d1/d1a(a)-1.d0)/fpeebl(a)*a
+!!$    da=(d1/d1a(a)-1d0)/fpeebl(a)*a
 !!$    a=a+da
 !!$    if (abs(da).gt.1.0e-8.and.niter.lt.10) go to 10
 !!$    ad1=a
@@ -552,11 +684,11 @@ contains
     real(dp) :: fpeebl,a
     !     Computes the growth factor f=d\log D1/d\log a.
     real(dp) :: fact,y,eps
-    
+
     eps=1.0d-6
-    y=omega_m*(1.d0/a-1.d0) + omega_l*(a*a-1.d0) + 1.d0
+    y=omega_m*(1d0/a-1d0) + omega_l*(a*a-1d0) + 1d0
     fact=rombint(eps,a,eps)
-    fpeebl=(omega_l*a*a-0.5d0*omega_m/a)/y - 1.d0 + a*fy(a)/fact
+    fpeebl=(omega_l*a*a-0.5d0*omega_m/a)/y - 1d0 + a*fy(a)/fact
     return
   end function fpeebl
   !cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -564,10 +696,10 @@ contains
     implicit none
     real(dp)::rombint
     !
-    !     Rombint returns the integral from a to b of f(x)dx using Romberg 
-    !     integration. The method converges provided that f(x) is continuous 
-    !     in (a,b). The function f must be double precision and must be 
-    !     declared external in the calling routine.  
+    !     Rombint returns the integral from a to b of f(x)dx using Romberg
+    !     integration. The method converges provided that f(x) is continuous
+    !     in (a,b). The function f must be double precision and must be
+    !     declared external in the calling routine.
     !     tol indicates the desired relative accuracy in the integral.
     !
     integer::maxiter=16,maxj=5
@@ -584,8 +716,8 @@ contains
     i=0
 10  i=i+1
     if(.not.  (i>maxiter.or.(i>5.and.abs(error)<tol)))then
-       !	Calculate next trapezoidal rule approximation to integral.
-       
+       !  Calculate next trapezoidal rule approximation to integral.
+
        g0=0.0d0
        do k=1,nint
           g0=g0+fy(a+(k+k-1)*h)
@@ -595,7 +727,7 @@ contains
        nint=nint+nint
        jmax=min(i,maxj)
        fourj=1.0d0
-       
+
        do j=1,jmax
           ! Use Richardson extrapolation.
           fourj=4.0d0*fourj
@@ -618,7 +750,7 @@ contains
          &    rombint,error
     return
   end function rombint
-     
+
 end subroutine init_cosmo
 
 subroutine friedman(O_mat_0,O_vac_0,O_k_0,alpha,axp_min, &
@@ -659,31 +791,33 @@ subroutine friedman(O_mat_0,O_vac_0,O_k_0,alpha,axp_min, &
   tau = 0.0D0
   t = 0.0D0
   nstep = 0
-  
-  do while ( (axp_tau .ge. axp_min) .or. (axp_t .ge. axp_min) ) 
-     
+
+  do while ( (axp_tau .ge. axp_min) .or. (axp_t .ge. axp_min) )
+
      nstep = nstep + 1
      dtau = alpha * axp_tau / dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)
-     axp_tau_pre = axp_tau - dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)*dtau/2.d0
+     axp_tau_pre = axp_tau - dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)*dtau/2d0
      axp_tau = axp_tau - dadtau(axp_tau_pre,O_mat_0,O_vac_0,O_k_0)*dtau
      tau = tau - dtau
-     
+
      dt = alpha * axp_t / dadt(axp_t,O_mat_0,O_vac_0,O_k_0)
-     axp_t_pre = axp_t - dadt(axp_t,O_mat_0,O_vac_0,O_k_0)*dt/2.d0
+     axp_t_pre = axp_t - dadt(axp_t,O_mat_0,O_vac_0,O_k_0)*dt/2d0
      axp_t = axp_t - dadt(axp_t_pre,O_mat_0,O_vac_0,O_k_0)*dt
      t = t - dt
-     
+
   end do
 
-!  write(*,666)-t
-!  666 format(' Age of the Universe (in unit of 1/H0)=',1pe10.3)
+  if(debug)then
+     write(*,666)-t
+  end if
+  666 format(' Age of the Universe (in unit of 1/H0)=',1pe10.3)
 
   nskip=nstep/ntable
-  
-  axp_t = 1.d0
-  t = 0.d0
-  axp_tau = 1.d0
-  tau = 0.d0
+
+  axp_t = 1d0
+  t = 0d0
+  axp_tau = 1d0
+  tau = 0d0
   nstep = 0
   nout=0
   t_out(nout)=t
@@ -691,19 +825,19 @@ subroutine friedman(O_mat_0,O_vac_0,O_k_0,alpha,axp_min, &
   axp_out(nout)=axp_tau
   hexp_out(nout)=dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)/axp_tau
 
-  do while ( (axp_tau .ge. axp_min) .or. (axp_t .ge. axp_min) ) 
-     
+  do while ( (axp_tau .ge. axp_min) .or. (axp_t .ge. axp_min) )
+
      nstep = nstep + 1
      dtau = alpha * axp_tau / dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)
-     axp_tau_pre = axp_tau - dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)*dtau/2.d0
+     axp_tau_pre = axp_tau - dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)*dtau/2d0
      axp_tau = axp_tau - dadtau(axp_tau_pre,O_mat_0,O_vac_0,O_k_0)*dtau
      tau = tau - dtau
 
      dt = alpha * axp_t / dadt(axp_t,O_mat_0,O_vac_0,O_k_0)
-     axp_t_pre = axp_t - dadt(axp_t,O_mat_0,O_vac_0,O_k_0)*dt/2.d0
+     axp_t_pre = axp_t - dadt(axp_t,O_mat_0,O_vac_0,O_k_0)*dt/2d0
      axp_t = axp_t - dadt(axp_t_pre,O_mat_0,O_vac_0,O_k_0)*dt
      t = t - dt
-     
+
      if(mod(nstep,nskip)==0)then
         nout=nout+1
         t_out(nout)=t
@@ -720,7 +854,7 @@ subroutine friedman(O_mat_0,O_vac_0,O_k_0,alpha,axp_min, &
 
 end subroutine friedman
 
-function dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0) 
+function dadtau(axp_tau,O_mat_0,O_vac_0,O_k_0)
   use amr_parameters
   real(kind=8)::dadtau,axp_tau,O_mat_0,O_vac_0,O_k_0
   dadtau = axp_tau*axp_tau*axp_tau *  &

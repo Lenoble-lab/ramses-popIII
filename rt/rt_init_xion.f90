@@ -6,10 +6,8 @@ SUBROUTINE rt_init_xion(ilevel)
 !-------------------------------------------------------------------------
   use amr_commons
   use hydro_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer:: ilevel
   integer:: ncache,i,igrid,ngrid
   integer,dimension(1:nvector),save:: ind_grid
@@ -39,17 +37,20 @@ SUBROUTINE rt_init_xion_vsweep(ind_grid, ngrid)
 !-------------------------------------------------------------------------
   use amr_commons
   use hydro_commons
-  use rt_parameters,only:nIons,iIons
+  use rt_parameters,only:nIons,iIons,isH2,isHe,ixHI,ixHII,ixHeII,ixHeIII
   use cooling_module,only:Y
   implicit none
   integer::ngrid
   integer,dimension(1:nvector)::ind_grid
-  integer::i, ind, iskip, idim, irad, nleaf
+  integer::i, ind, iskip, idim, nleaf
   real(dp)::scale_nH, scale_T2, scale_l, scale_d, scale_t, scale_v
   integer,dimension(1:nvector),save::ind_cell, ind_leaf
-  real*8::nH, T2, ekk, err, emag, x, mu
-  real*8,dimension(4)::phI_rates       ! Photoionization rates [s-1]
-  real*8,dimension(6)::nSpec           !          Species abundances
+  real(kind=8)::nH, T2, ekk, err, emag, x, mu, Zsolar
+  real(kind=8),dimension(nIons)::phI_rates   ! Photoionization rates [s-1]
+  real(kind=8),dimension(7)::nSpec           !          Species abundances
+#if NENER>0
+  integer::irad
+#endif
 !-------------------------------------------------------------------------
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
@@ -73,6 +74,9 @@ SUBROUTINE rt_init_xion_vsweep(ind_grid, ngrid)
      do i=1,nleaf
         ! Compute rho
         nH = MAX(uold(ind_leaf(i),1),smallr)   !       Mass density of gas
+        Zsolar = z_ave                         ! Metallicity (solar units)
+        if(metal) &
+             Zsolar=(uold(ind_leaf(i),imetal)) / nH / 0.02
         ! Compute pressure from energy density
         T2 = uold(ind_leaf(i),ndim+2)          ! Energy density (kin+heat)
         ekk = 0.0d0                            !            Kinetic energy
@@ -98,16 +102,24 @@ SUBROUTINE rt_init_xion_vsweep(ind_grid, ngrid)
         ! Compute nH in H/cc (number of H nuclei per cubic centimeter)
         nH = nH*scale_nH
 
-        call cmp_Equilibrium_Abundances(T2, nH, pHI_rates, mu, nSpec)
+        call cmp_Equilibrium_Abundances(T2,nH,pHI_rates,mu,nSpec,Zsolar)
 
-        ! update ionization states
-        x = nSpec(3)/(nSpec(2)+nSpec(3))                  !   HII fraction
-        uold(ind_leaf(i),iIons) = x*uold(ind_leaf(i),1)
-        if(Y .gt. 0.d0 .and. nIons .ge. 3) then
-           x = nSpec(5)/(nSpec(4)+nSpec(5)+nSpec(6))      !  HeII fraction
-           uold(ind_leaf(i),iIons+1) = x*uold(ind_leaf(i),1)         
-           x = nSpec(6)/(nSpec(4)+nSpec(5)+nSpec(6))      ! HeIII fraction
-           uold(ind_leaf(i),iIons+2) = x*uold(ind_leaf(i),1)         
+        ! UPDATE IONIZATION STATES
+        if(isH2) then
+           if(nrestart==0 .and. cosmo) then !Prevent primordial H2 in cosmo sims 
+              x = (2.*nSpec(2)+nSpec(3))/(2.*nSpec(2)+nSpec(3)+nspec(4)) ! HI
+           else
+              x = nSpec(3)/(2.*nSpec(2)+nSpec(3)+nspec(4)) ! HI
+           endif
+           uold(ind_leaf(i),iIons-1+ixHI) = x*uold(ind_leaf(i),1)
+        endif
+        x = nSpec(4)/(2.*nSpec(2)+nSpec(3)+nspec(4))        ! HII fraction
+        uold(ind_leaf(i),iIons-1+ixHII) = x*uold(ind_leaf(i),1)
+        if(Y .gt. 0d0 .and. isHe) then
+           x = nSpec(6)/(nSpec(5)+nSpec(6)+nSpec(7))      !  HeII fraction
+           uold(ind_leaf(i),iIons-1+ixHeII) = x*uold(ind_leaf(i),1)
+           x = nSpec(7)/(nSpec(5)+nSpec(6)+nSpec(7))      ! HeIII fraction
+           uold(ind_leaf(i),iIons-1+ixHeIII) = x*uold(ind_leaf(i),1)
         endif
       end do
 
@@ -118,7 +130,7 @@ END SUBROUTINE rt_init_xion_vsweep
 !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 SUBROUTINE calc_equilibrium_xion(vars, rtvars, xion)
 
-! Calculate and return photoionization equilibrium abundance states for 
+! Calculate and return photoionization equilibrium abundance states for
 ! a cell
 ! vars     => Cell variables (rho, v, u, w, etc)
 ! rtvars   => Cell RT variables (Np1, Fpx1, Fpy1, etc)
@@ -132,13 +144,16 @@ SUBROUTINE calc_equilibrium_xion(vars, rtvars, xion)
   implicit none
   real(dp),dimension(nvar)::vars
   real(rtdp),dimension(nrtvartrace)::rtvars
-  real*8,dimension(nIons)::xion
-  integer::ip, iI, idim, irad
+  real(kind=8),dimension(nIons)::xion
+  integer::ip, iI, idim
   real(dp)::scale_nH, scale_T2, scale_l, scale_d, scale_t, scale_v
   real(dp)::scale_Np, scale_Fp
-  real*8::nH, T2, ekk, err, emag, mu, ss_factor
-  real*8,dimension(nIons)::phI_rates       ! Photoionization rates [s-1]
-  real*8,dimension(6)::nSpec               !          Species abundances
+  real(kind=8)::nH, T2, ekk, err, emag, mu, Zsolar, ss_factor
+  real(kind=8),dimension(nIons)::phI_rates       ! Photoionization rates [s-1]
+  real(kind=8),dimension(7)::nSpec               !          Species abundances
+#if NENER>0
+  integer::irad
+#endif
 !-------------------------------------------------------------------------
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
@@ -154,8 +169,10 @@ SUBROUTINE calc_equilibrium_xion(vars, rtvars, xion)
      end do
   end do
 
-
   nH = MAX(vars(1),smallr)                  !   Number density of gas [UU]
+
+  Zsolar = z_ave
+  if(metal) Zsolar=vars(imetal) / nH / 0.02 !    Metallicity (solar units)
 
   ! Compute pressure from energy density
   T2 = vars(ndim+2)                         ! Energy dens. (kin+heat) [UU]
@@ -184,41 +201,45 @@ SUBROUTINE calc_equilibrium_xion(vars, rtvars, xion)
   ss_factor = 1d0
   if(self_shielding) ss_factor = exp(-nH/1d-2)
   if(haardt_madau) phI_rates = phI_rates + UVrates(:,1) * ss_factor
-       
-  call cmp_Equilibrium_Abundances(T2, nH, pHI_rates, mu, nSpec)
-  xion(1)=nSpec(3)/(nSpec(2)+nSpec(3))                    !   HII fraction
-  if(Y .gt. 0.d0 .and. nIons .ge. 3) then
-     xion(2) = nSpec(5)/(nSpec(4)+nSpec(5)+nSpec(6))      !  HeII fraction
-     xion(3) = nSpec(6)/(nSpec(4)+nSpec(5)+nSpec(6))      ! HeIII fraction
+
+  call cmp_Equilibrium_Abundances(T2, nH, pHI_rates, mu, nSpec, Zsolar)
+
+  if(isH2) xion(ixHI)=nSpec(3)/(2.*nSpec(2)+nSpec(3)+nSpec(4))!    HI frac
+  xion(ixHII)=nSpec(4)/(2.*nSpec(2)+nSpec(3)+nSpec(4))        !   HII frac
+  if(Y .gt. 0d0 .and. isHe) then
+     xion(ixHeII) = nSpec(6)/(nSpec(5)+nSpec(6)+nSpec(7)) !  HeII fraction
+     xion(ixHeIII) = nSpec(7)/(nSpec(5)+nSpec(6)+nSpec(7))! HeIII fraction
+
   endif
 
 END SUBROUTINE calc_equilibrium_xion
 
 !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-SUBROUTINE cmp_Equilibrium_Abundances(T2, nH, phI_rates, mu, nSpec)
+SUBROUTINE cmp_Equilibrium_Abundances(T2,nH,phI_rates,mu,nSpec,Zsolar)
 !-------------------------------------------------------------------------
   use amr_commons,only:dp
   use rt_cooling_module
   use rt_parameters,only:nIons
   implicit none
-  real*8 ::T2,nH
-  real*8,dimension(nIons)::phI_rates
-  real*8 ::mu
-  real*8,dimension(1:6)::nSpec!-----------------------------------------
-  real*8 ::mu_old, err_mu, mu_left, mu_right, T, nTot
+  real(kind=8) ::T2,nH
+  real(kind=8),dimension(nIons)::phI_rates
+  real(kind=8) ::mu, Zsolar
+  real(kind=8),dimension(1:7)::nSpec!-----------------------------------------
+  real(kind=8) ::mu_old, err_mu, mu_left, mu_right, T, nTot
   integer :: niter
 !-------------------------------------------------------------------------
   ! Iteration to find mu                     ! n_E     = n_spec(1) ! e
-  err_mu=1.                                  ! n_HI    = n_spec(2) ! H
-  mu_left=0.5                                ! n_HII   = n_spec(3) ! H+
-  mu_right=1.3                               ! n_HEI   = n_spec(4) ! He
-  niter=0                                    ! n_HEII  = n_spec(5) ! He+
-  do while (err_mu > 1.d-4 .and. niter <= 50)! n_HEIII = n_spec(6) ! He++
+                                             ! n_H2    = n_spec(2) ! H2
+  err_mu=1.                                  ! n_HI    = n_spec(3) ! H
+  mu_left=0.5                                ! n_HII   = n_spec(4) ! H+
+  mu_right=2.3                               ! n_HEI   = n_spec(5) ! He
+  niter=0                                    ! n_HEII  = n_spec(6) ! He+
+  do while (err_mu > 1d-4 .and. niter <= 50)! n_HEIII = n_spec(7) ! He++
      mu_old=0.5*(mu_left+mu_right)
      T = T2*mu_old
-     call cmp_chem_eq(T, nH, phI_rates, nSpec, nTot, mu)
+     call cmp_chem_eq(T, nH, phI_rates, nSpec, nTot, mu, Zsolar)
      err_mu = (mu-mu_old)/mu_old
-     if(err_mu>0.)then 
+     if(err_mu>0.)then
         mu_left =0.5*(mu_left+mu_right)
         mu_right=mu_right
      else
@@ -232,5 +253,5 @@ SUBROUTINE cmp_Equilibrium_Abundances(T2, nH, phI_rates, mu, nSpec)
      write(*,*) 'ERROR in cmp_Equilibrium_Abundances : too many iterations.'
      STOP
   endif
-    
+
 END SUBROUTINE cmp_Equilibrium_Abundances

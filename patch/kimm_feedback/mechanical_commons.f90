@@ -112,15 +112,19 @@ end module
 subroutine init_mechanical
    use amr_commons
    use mechanical_commons
+#if NCHEM>0
    use hydro_parameters, ONLY:ichem
+#endif
    implicit none
    integer::i,j,k,ind,indall
    real(kind=dp)::x,y,z,r
    logical::ok
    integer,allocatable::ltmp(:)
-   integer::ncshell,iring,i2,j2,k2,nrad,irad,ich
+   integer::ncshell,iring,i2,j2,k2
+#if NCHEM>0
    character(len=2)::element_name
-
+   integer::ich
+#endif
 
    !------------------------------------------------
    ! Warning messages
@@ -233,6 +237,7 @@ subroutine init_mechanical
 
    deallocate(ltmp)
 
+#if NCHEM>0
    if(.not.variable_yield_SNII)then ! assume solar case
       do ich=1,nchem
          element_name=chem_list(ich)
@@ -261,7 +266,7 @@ subroutine init_mechanical
 
       end do
    endif
-
+#endif
   if (snIa) call init_snIa_yield
 
   ! This is not to double count SN feedback
@@ -278,9 +283,11 @@ subroutine init_snIa_yield
    use amr_commons
    use mechanical_commons
    implicit none
-   integer::ich
    real(kind=8)::yield_snIa(1:66)
+#if NCHEM>0
    character(len=2)::element_name
+   integer::ich
+#endif
 !----------------------------------------------------------------------------
 !  Nomoto et al. (1997,1984) W7 (carbon-deflagration model)
 !            (better fit with Tycho observation)
@@ -308,6 +315,7 @@ subroutine init_snIa_yield
     &1.34E-08,1.02E-08/)
 
    mejecta_Ia=sum(yield_snIa)
+#if NCHEM>0
    do ich=1,nchem
       element_name=chem_list(ich)
       select case (element_name)
@@ -329,7 +337,7 @@ subroutine init_snIa_yield
             Zejecta_chem_Ia(ich)=0d0
       end select     
    enddo
-
+#endif
 end subroutine init_snIa_yield
 !####################################################################
 !####################################################################

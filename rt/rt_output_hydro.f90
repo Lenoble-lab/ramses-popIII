@@ -1,100 +1,115 @@
-!RT patch: RT variables are output as they are and not divided by gas  
-!          density. Also there are checks on zero division to avoid 
-!          floating point exceptions.
-!          Also added call to output_rtInfo.
+! Outputting of radiation variables and groups info
+!
+
 !************************************************************************
-SUBROUTINE rt_backup_hydro(filename)
+subroutine rt_backup_hydro(filename, filename_desc)
 
 !------------------------------------------------------------------------
   use amr_commons
   use rt_hydro_commons
   use rt_parameters
+  use dump_utils, only : dump_header_info, generic_dump, dim_keys
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer :: dummy_io, info2
+  integer, parameter :: tag = 1131
 #endif
-  character(LEN=80)::filename,filedir,rt_filename
+  character(len=*), intent(in) :: filename, filename_desc
 
-  integer::i,ivar,idim,ncache,ind,ilevel,igrid,iskip,ilun,istart,ibound
-  integer,allocatable,dimension(:)::ind_grid
-  real(rtdp),allocatable,dimension(:)::xdp
-  character(LEN=5)::nchar,ncharcpu
-  character(LEN=80)::fileloc
-  integer,parameter::tag=1131
-  integer::dummy_io,info2
+  character(len=80) :: filedir, rt_filename
+
+  integer :: i, ivar, idim, ncache, ind, ilevel, igrid, iskip, istart, ibound
+  integer :: unit_out, unit_info
+  integer, allocatable,dimension(:) ::ind_grid
+  real(rtdp),allocatable,dimension(:) ::xdp
+  character(len=5) ::nchar,ncharcpu
+  character(len=80) ::fileloc
+
+  logical :: dump_info_flag
+  character(len=100) :: field_name
+  integer :: info_var_count
   integer::hindex,hstart,hfin
 !------------------------------------------------------------------------
-  if(verbose)write(*,*)'Entering backup_rt'
+  if (verbose) write(*,*)'Entering backup_rt'
 
-  ilun=ncpu+myid+10
-     
-  if(myid==1)then
-     call title(ifout-1,nchar)
-     if(IOGROUPSIZEREP>0) then
-        call title(((myid-1)/IOGROUPSIZEREP)+1,ncharcpu)
-        filedir='output_'//TRIM(nchar)//'/group_'//TRIM(ncharcpu)//'/'
+  if (myid == 1) then
+     call title(ifout-1, nchar)
+     if (IOGROUPSIZEREP > 0) then
+        call title(((myid-1)/IOGROUPSIZEREP)+1, ncharcpu)
+        filedir = 'output_'//TRIM(nchar)//'/group_'//TRIM(ncharcpu)//'/'
      else
-        filedir='output_'//TRIM(nchar)//'/'
-     endif
-     
-     rt_filename=TRIM(filedir)//'info_rt_'//TRIM(nchar)//'.txt'
+        filedir = 'output_'//TRIM(nchar)//'/'
+     end if
+
+     rt_filename = TRIM(filedir)//'info_rt_'//TRIM(nchar)//'.txt'
      call output_rtInfo(rt_filename)
-  endif                                                           
-  
-  if(.not.rt)return
+
+     ! File descriptor
+     open(newunit=unit_info, file=trim(filename_desc), form='formatted')
+     call dump_header_info(unit_info)
+     dump_info_flag = .true.
+     info_var_count = 1
+  else
+     dump_info_flag = .false.
+  end if
+
+  if (.not. rt) return
  ! Wait for the token
 #ifndef WITHOUTMPI
-  if(IOGROUPSIZE>0) then
-     if (mod(myid-1,IOGROUPSIZE)/=0) then
-        call MPI_RECV(dummy_io,1,MPI_INTEGER,myid-1-1,tag,&
-             & MPI_COMM_WORLD,MPI_STATUS_IGNORE,info2)
+  if (IOGROUPSIZE > 0) then
+     if (mod(myid-1, IOGROUPSIZE) /= 0) then
+        call MPI_RECV(dummy_io, 1, MPI_INTEGER, myid-1-1, tag,&
+             & MPI_COMM_WORLD, MPI_STATUS_IGNORE, info2)
      end if
-  endif
+  end if
 #endif
 
-  call title(myid,nchar)
-  fileloc=TRIM(filename)//TRIM(nchar)
-  open(unit=ilun,file=fileloc,form='unformatted')
-  write(ilun)ncpu
-  write(ilun)nrtvartrace
-  write(ilun)ndim
-  write(ilun)nlevelmax
-  write(ilun)nboundary
-  write(ilun)dble(gamma)
-  do ilevel=1,nlevelmax
-     do ibound=1,nboundary+ncpu
-        if(ibound<=ncpu)then
-           ncache=numbl(ibound,ilevel)
-           istart=headl(ibound,ilevel)
+  call title(myid, nchar)
+  fileloc = TRIM(filename)//TRIM(nchar)
+  open(newunit=unit_out, file=fileloc, form='unformatted')
+  write(unit_out) ncpu
+  write(unit_out) nrtvar
+  write(unit_out) ndim
+  write(unit_out) nlevelmax
+  write(unit_out) nboundary
+  write(unit_out) dble(gamma)
+  do ilevel = 1, nlevelmax
+     do ibound = 1, nboundary+ncpu
+        if (ibound <= ncpu) then
+           ncache = numbl(ibound, ilevel)
+           istart = headl(ibound, ilevel)
         else
-           ncache=numbb(ibound-ncpu,ilevel)
-           istart=headb(ibound-ncpu,ilevel)
+           ncache = numbb(ibound-ncpu, ilevel)
+           istart = headb(ibound-ncpu, ilevel)
         end if
-        write(ilun)ilevel
-        write(ilun)ncache
-        if(ncache>0)then
-           allocate(ind_grid(1:ncache),xdp(1:ncache))
+        write(unit_out) ilevel
+        write(unit_out) ncache
+        if (ncache > 0) then
+           allocate(ind_grid(1:ncache), xdp(1:ncache))
            ! Loop over level grids
-           igrid=istart
-           do i=1,ncache
-              ind_grid(i)=igrid
-              igrid=next(igrid)
+           igrid = istart
+           do i = 1, ncache
+              ind_grid(i) = igrid
+              igrid = next(igrid)
            end do
            ! Loop over cells
-           do ind=1,twotondim
-              iskip=ncoarse+(ind-1)*ngridmax
-              do ivar=1,nGroups
+           do ind = 1, twotondim
+              iskip = ncoarse+(ind-1)*ngridmax
+              do ivar = 1, nGroups
                  ! Store photon density in flux units
-                 do i=1,ncache
-                    xdp(i)=rt_c(ilevel)*rtuold(ind_grid(i)+iskip,iGroups(ivar))
+                 do i = 1, ncache
+                    xdp(i) = rt_c(ilevel)*rtuold(ind_grid(i)+iskip, iGroups(ivar))
                  end do
-                 write(ilun)xdp
-                 do idim=1,ndim
+                 write(field_name, '("photon_density_", i0.2)') ivar
+                 call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
+                 do idim = 1, ndim
                     ! Store photon flux
-                    do i=1,ncache
-                       xdp(i)=rtuold(ind_grid(i)+iskip,iGroups(ivar)+idim)
+                    do i = 1, ncache
+                       xdp(i) = rtuold(ind_grid(i)+iskip, iGroups(ivar)+idim)
                     end do
-                    write(ilun)xdp
+                    write(field_name, '("photon_flux_", i0.2, "_", a)') ivar, dim_keys(idim)
+                    call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
                  end do
                  if (ntraceGroups.gt.0d0) then
                     ! Store photon tracers
@@ -106,28 +121,30 @@ SUBROUTINE rt_backup_hydro(filename)
                        do i=1,ncache
                           xdp(i)=rtuold(ind_grid(i)+iskip,idim)
                        end do
-                       write(ilun)xdp
+                       write(field_name, '("photon_tracer_", i0.2, "_", a)') ivar, idim
+                       call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
                     end do
                  end if
               end do
+              dump_info_flag = .false.
            end do
            deallocate(ind_grid, xdp)
         end if
      end do
   end do
-  close(ilun)
-  
+  close(unit_out)
+
   ! Send the token
 #ifndef WITHOUTMPI
-  if(IOGROUPSIZE>0) then
-     if(mod(myid,IOGROUPSIZE)/=0 .and.(myid.lt.ncpu))then
-        dummy_io=1
-        call MPI_SEND(dummy_io,1,MPI_INTEGER,myid-1+1,tag, &
-             & MPI_COMM_WORLD,info2)
+  if (IOGROUPSIZE > 0) then
+     if (mod(myid, IOGROUPSIZE) /= 0 .and.(myid .lt. ncpu)) then
+        dummy_io = 1
+        call MPI_SEND(dummy_io, 1, MPI_INTEGER, myid-1+1, tag, &
+             & MPI_COMM_WORLD, info2)
      end if
-  endif
+  end if
 #endif
-  
+
 end subroutine rt_backup_hydro
 
 !************************************************************************
@@ -140,22 +157,22 @@ SUBROUTINE output_rtInfo(filename)
   use rt_parameters
   use rt_cooling_module
   implicit none
-  character(LEN=80)::filename
-  integer::ilun
-  real(dp)::scale_np,scale_pf
-  character(LEN=80)::fileloc
+  character(LEN = 80) :: filename
+  integer :: ilun
+  real(dp) :: scale_np, scale_pf
+  character(LEN = 80) :: fileloc
 !------------------------------------------------------------------------
-  if(verbose)write(*,*)'Entering output_rtInfo'
+  if (verbose) write(*,*)'Entering output_rtInfo'
 
-  ilun=myid+10
+  ilun = myid+103
 
   ! Conversion factor from user units to cgs units
   call rt_units(scale_np, scale_pf)
 
   ! Open file
-  fileloc=TRIM(filename)
-  open(unit=ilun,file=fileloc,form='formatted')
-  
+  fileloc = TRIM(filename)
+  open(unit=ilun, file=fileloc, form='formatted')
+
   ! Write run parameters
   write(ilun,'("nRTvar      =",I11)')nRTvartrace
   write(ilun,'("nIons       =",I11)')nIons
@@ -169,64 +186,64 @@ SUBROUTINE output_rtInfo(filename)
   write(ilun,*)
 
   ! Write cooling parameters
-  write(ilun,'("X_fraction  =",E23.15)')X
-  write(ilun,'("Y_fraction  =",E23.15)')Y
+  write(ilun,'("X_fraction   = ", E23.15)') X
+  write(ilun,'("Y_fraction   = ", E23.15)') Y
   write(ilun,*)
 
   ! Write physical parameters
-  write(ilun,'("unit_np     =",E23.15)')scale_np
-  write(ilun,'("unit_pf     =",E23.15)')scale_pf
-  write(ilun,'("rt_c_frac   =",30(E23.15))') &
+  write(ilun,'("unit_np      = ",E23.15)') scale_np
+  write(ilun,'("unit_pf      = ",E23.15)') scale_pf
+  write(ilun,'("rt_c_frac    = ",30(E23.15))') &
                                          rt_c_fraction(levelmin:nlevelmax)
   write(ilun,*)
 
   ! Write polytropic parameters
-  write(ilun,'("n_star      =",E23.15)')n_star
-  write(ilun,'("T2_star     =",E23.15)')T2_star
-  write(ilun,'("g_star      =",E23.15)')g_star
+  write(ilun,'("n_star       = ", E23.15)') n_star
+  write(ilun,'("T2_star      = ", E23.15)') T2_star
+  write(ilun,'("g_star       = ", E23.15)') g_star
   write(ilun,*)
-  call write_group_props(.false.,ilun)
+  call write_group_props(.false., ilun)
 
   close(ilun)
 
 end subroutine output_rtInfo
 
 !************************************************************************
-SUBROUTINE write_group_props(update,lun)
+SUBROUTINE write_group_props(update, lun)
 
 ! Write photon group properties to file or std output.
 ! lun => File identifier (use 6 for std. output)
 !------------------------------------------------------------------------
   use rt_parameters
-  use amr_commons,only:myid
+  use amr_commons, only:myid
   implicit none
-  logical::update
-  integer::ip,lun
+  logical :: update
+  integer :: ip, lun
 !------------------------------------------------------------------------
-  if(myid .ne. 1) RETURN
-  if(.not. update) then
+  if (myid .ne. 1) RETURN
+  if (.not. update) then
      write(lun,*) 'Photon group properties------------------------------ '
   else
      write(lun,*) 'Photon properties have been changed to----------------- '
-  endif
-  write(lun,901) groupL0(:)
-  write(lun,902) groupL1(:)
-  write(lun,903) spec2group(:)
-  do ip=1,nGroups
-     write(lun,907) ip
-     write(lun,904) group_egy(ip)
-     write(lun,905) group_csn(ip,:)
-     write(lun,906) group_cse(ip,:)
-  enddo
+  end if
+  write(lun, 901) groupL0(:)
+  write(lun, 902) groupL1(:)
+  write(lun, 903) spec2group(:)
+  do ip = 1, nGroups
+     write(lun, 907) ip
+     write(lun, 904) group_egy(ip)
+     write(lun, 905) group_csn(ip,:)
+     write(lun, 906) group_cse(ip,:)
+  end do
   write (lun,*) '-------------------------------------------------------'
 
-901 format ('  groupL0  [eV] =', 20f12.3)
-902 format ('  groupL1  [eV] =', 20f12.3)
-903 format ('  spec2group    =', 20I12)
-904 format ('  egy      [eV] =', 1pe12.3)
-905 format ('  csn    [cm^2] =', 20(1pe12.3))
-906 format ('  cse    [cm^2] =', 20(1pe12.3))
-907 format ('  ---Group',I2)
+901 format ('  groupL0  [eV]  = ', 20f12.3)
+902 format ('  groupL1  [eV]  = ', 20f12.3)
+903 format ('  spec2group     = ', 20I12)
+904 format ('  egy      [eV]  = ', 1pe12.3)
+905 format ('  csn    [cm^2]  = ', 20(1pe12.3))
+906 format ('  cse    [cm^2]  = ', 20(1pe12.3))
+907 format ('  ---Group', I2)
 
 END SUBROUTINE write_group_props
 
@@ -238,33 +255,33 @@ SUBROUTINE output_rt_stats
 !-------------------------------------------------------------------------
   use amr_commons
   use rt_parameters
+  use constants, only: yr2sec
+  use mpi_mod
   implicit none
-  real*8:: tot_loc, cells_loc
-  real*8:: tot_all, cells_all, loopCodes_tot
-  real*8:: loopCodes_loc(20), loopCodes_all(20)
-  integer*8::max_all
-  integer::info,i
-  real(dp)::step_nPhot_all, step_nStar_all, step_mStar_all
-  real(dp)::scale_l, scale_t, scale_d, scale_v, scale_nh, scale_T2
+  real*8 :: max_all, tot_loc, cells_loc
+  real*8 :: tot_all, cells_all, loopCodes_tot
+  real*8 :: loopCodes_loc(20), loopCodes_all(20)
+  real(dp):: step_nPhot_all, step_nStar_all, step_mStar_all
+  real(dp):: scale_l, scale_t, scale_d, scale_v, scale_nh, scale_T2
   real(dp),dimension(nIons)::ifrac_vweight_num_all,ifrac_mweight_num_all,ifrac_mweight_den_all
-  real(dp)::prate_vweight_den_all
+  real(dp) :: prate_vweight_den_all
 #ifdef NTRACEGROUPS
-  real(dp),dimension(ntracegroups+1)::prate_vweight_num_all
+  real(dp),dimension(ntracegroups+1) :: prate_vweight_num_all
 #else
-  real(dp)::prate_vweight_num_all
+  real(dp) :: prate_vweight_num_all
 #endif
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer :: info
 #endif
 !-------------------------------------------------------------------------
-  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  call units(scale_l, scale_t, scale_d, scale_v, scale_nH, scale_T2)
   ! Cooling statistics:
-  if(rt_output_coolstats) then
-     cells_loc = n_cool_cells     ! Converting to real (for MPI)
-     tot_loc = tot_cool_loopcnt
+  if (neq_chem .and. rt_output_coolstats) then
+     cells_all = 0 ; tot_all = 0 ; max_all = 0 ; loopCodes_all = 0
+     cells_loc     = n_cool_cells     ! Converting to real (for MPI)
+     tot_loc       = tot_cool_loopcnt
      loopCodes_loc = loopCodes
      
-     cells_all=0 ; tot_all=0 ; max_all=0 ; loopCodes_all=0
 #ifndef WITHOUTMPI
      call MPI_ALLREDUCE(cells_loc,        cells_all,     1, &
           MPI_DOUBLE_PRECISION,           MPI_SUM,       MPI_COMM_WORLD, info)
@@ -275,26 +292,26 @@ SUBROUTINE output_rt_stats
      call MPI_ALLREDUCE(loopCodes_loc,    loopCodes_all, 20, &
           MPI_DOUBLE_PRECISION,           MPI_MAX,       MPI_COMM_WORLD, info)
      cells_loc = cells_all ; tot_loc = tot_all
-     max_cool_loopcnt = max_all ; loopCodes_loc = loopCodes_all
+     max_cool_loopcnt = int(max_all,kind=8) ; loopCodes_loc = loopCodes_all
 #endif
      if(myid .eq. 1) then
         if(cells_loc .eq. 0) cells_loc=1.
         write(*, 111) tot_loc/cells_loc,max_cool_loopcnt,rt_advect
         loopCodes_tot = SUM(loopCodes_loc)
         if(loopCodes_tot .gt. 0.) then
-           write(*, 112) dble(loopCodes_loc(1:7))/dble(loopCodes_tot)
+           write(*, 112) dble(loopCodes_loc(1:8))/dble(loopCodes_tot)
         else
-           write(*, 112) dble(loopCodes(1:7))
-        endif
-     endif
+           write(*, 112) dble(loopCodes(1:8))
+        end if
+     end if
      max_cool_loopcnt=0; tot_cool_loopcnt=0; n_cool_cells=0; loopCodes(:)=0
-  endif ! output_coolstats
-111 format(' Coolstats: Avg. # loops = ', f21.6, ', max. # loops = ', I10, ', rt_adv=',L)
-112 format(' Subcycling codes [Np, Fp, T, Npd, Td, xH, xHe]% = ', 7(f7.3, ''))
+  end if ! output_coolstats
+111 format(' Coolstats: Avg. # loops = ', f21.6, ', max. # loops = ', I10, ', rt_adv = ', L)
+112 format(' Subcycling codes [Np, Fp, T, Npd, Td, xHII, xe, xH2]% = ', 8(f7.3, ''))
 
   ! Stellar rt feedback statistics:
-  if(showSEDstats .and. rt_star) then
-     step_nPhot_all=0.d0 ; step_nStar_all=0.d0 ; ; step_mStar_all=0.d0
+  if (showSEDstats .and. rt_star) then
+     step_nPhot_all = 0d0 ; step_nStar_all = 0d0 ; step_mStar_all = 0d0
 #ifndef WITHOUTMPI
      call MPI_ALLREDUCE(step_nPhot,           step_nPhot_all,  1,        &
           MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, info)
@@ -309,11 +326,11 @@ SUBROUTINE output_rt_stats
      tot_nPhot = tot_nPhot + step_nPhot
      if(myid .eq. 1)                                                     &
           write(*, 113) step_nPhot, tot_nPhot, step_nStar/dtnew(levelmin)&
-          ,step_mStar/dtnew(levelmin), dtnew(levelmin)*scale_t/(3.15569d7)
-     step_nPhot = 0.d0 ; step_nStar = 0.d0 ; step_mStar = 0.d0
-  endif
+          , step_mStar/dtnew(levelmin), dtnew(levelmin)*scale_t/yr2sec
+     step_nPhot = 0d0 ; step_nStar = 0d0 ; step_mStar = 0d0
+  end if
 113 format(' SED feedback(phot/step/1d50, phot/tot/1d50, *, */Msun , dt[yr])= '  &
-                                                             ,10(1pe9.2))
+                                                             , 10(1pe9.2))
 
   if (showIonizationFraction .and. hydro) then
     !Volume Weighted Ionization fraction
@@ -389,10 +406,13 @@ SUBROUTINE ifrac
   use rt_parameters
   implicit none
 
-  integer::i,ivar,ilevel,icpu,igrid,iskip,itrace,ind,ncache,ncell_loc,ngrid,traceindex
+  integer::i,ivar,ilevel,icpu,igrid,iskip,ind,ncache,ncell_loc,ngrid
   integer,dimension(1:nvector),save::ind_grid,ind_cell
   real(dp)::scale_np,scale_fp
   real*8::rho,frac,vol
+#ifdef NTRACEGROUPS
+  integer::itrace,traceindex
+#endif
 
   !Get RT unit conversions
   call rt_units(scale_np, scale_fp)

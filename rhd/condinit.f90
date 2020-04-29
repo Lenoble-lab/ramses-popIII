@@ -29,7 +29,7 @@ subroutine condinit(x,u,dx,nn)
   integer ::i
   real(dp)::h,lor,tau
   real(dp)::rl,rr,ul,vl,ur,vr,pl,pr
-  
+
   ! Call built-in initial condition generator
   call region_condinit(x,q,dx,nn)
 
@@ -41,14 +41,14 @@ subroutine condinit(x,u,dx,nn)
   do i=1,nn
      ! Convert primitive to conservative variables
      ! specific enthalpy
- 
+
      h=1.0d0+gamma/(gamma-1.0d0)*q(i,5)/q(i,1)
      if (eos.eq. 'TM') then
         tau=q(i,5)/q(i,1)
         h=5d0/2d0*tau+3d0/2d0*sqrt(tau**2+4d0/9d0)
      endif
      ! Lorentz factor
-     lor=(1.-(q(i,2)**2+q(i,3)**2+q(i,4)**2))**(-1.d0/2.d0)
+     lor=(1.-(q(i,2)**2+q(i,3)**2+q(i,4)**2))**(-1d0/2d0)
 
      ! proper density  -> density in lab frame
      u(i,1)= q(i,1)*lor

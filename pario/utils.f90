@@ -7,7 +7,7 @@
 subroutine comp_offsets_sizes_by_level()
   use amr_commons,only:mpi_comm_comp,myid,ncpu,nboundary,nlevelmax,numbb,numbl
   use io_commons
-  use mpi
+  use mpi_mod
   implicit none
 
   ! The multiplier is used to increaze the size of ncache_max by this factor to determine the buffer size
@@ -16,7 +16,7 @@ subroutine comp_offsets_sizes_by_level()
   integer(kind=mpi_offset_kind)::size_loc,offset,sz
   integer(kind=mpi_offset_kind),dimension(nlevelmax,ncpu)::sizes_loc_by_level
 
-  if(multiplier<1.d0) print*,'Warning: multiplier should be greater or equal to 1.0d0'
+  if(multiplier<1d0) print*,'Warning: multiplier should be greater or equal to 1.0d0'
 
   !Compute indices and variable sizes
   size_loc=0
@@ -72,7 +72,7 @@ end subroutine comp_offsets_sizes_by_level
 !Version with MPI
 module timer
   use amr_commons,only:myid,MPI_COMM_COMP
-  use mpi
+  use mpi_mod
 
   implicit none
 

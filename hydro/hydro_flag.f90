@@ -8,7 +8,7 @@ subroutine hydro_flag(ilevel)
   integer::ilevel
   ! -------------------------------------------------------------------
   ! This routine flag for refinement cells that satisfies
-  ! some user-defined physical criteria at the level ilevel. 
+  ! some user-defined physical criteria at the level ilevel.
   ! -------------------------------------------------------------------
   integer::i,j,ncache,nok,ix,iy,iz,iskip
   integer::igrid,ind,idim,ngrid,ivar
@@ -23,7 +23,11 @@ subroutine hydro_flag(ilevel)
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
   real(dp),dimension(1:nvector,1:ndim),save::xx
+#ifdef SOLVERmhd
+  real(dp),dimension(1:nvector,1:nvar+3),save::uug,uum,uud
+#else
   real(dp),dimension(1:nvector,1:nvar),save::uug,uum,uud
+#endif
 
   if(ilevel==nlevelmax)return
   if(numbtot(1,ilevel)==0)return
@@ -52,17 +56,35 @@ subroutine hydro_flag(ilevel)
        & err_grad_d==-1.0.and.&
        & err_grad_p==-1.0.and.&
        & err_grad_u==-1.0.and.&
+#ifdef SOLVERmhd
+       & err_grad_A==-1.0.and.&
+       & err_grad_B==-1.0.and.&
+       & err_grad_C==-1.0.and.&
+       & err_grad_B2==-1.0.and.&
+#endif
+#if NENER>0
+       & sum(err_grad_prad(1:NENER)).gt.-nener .and.&
+#endif
+#if NVAR>8+NENER
+       &sum(err_grad_var(1:NVAR-8-NENER)).gt.-(nvar-8-nener) .and.&
+#endif
        & jeans_refine(ilevel)==-1.0 )return
 
-#ifdef RT 
-  if( aexp .lt. rt_refine_aexp) return    
+#ifdef RT
+  if( aexp .lt. rt_refine_aexp) return
   if(    neq_chem        .and.          &
        & err_grad_d==-1.0.and.          &
        & err_grad_p==-1.0.and.          &
        & err_grad_u==-1.0.and.          &
        & jeans_refine(ilevel)==-1.0.and.&
-       & rt_err_grad_xHII==-1.0 .and.   & 
-       & rt_err_grad_xHI==-1.0          & 
+#if NENER>0
+       & sum(err_grad_prad(1:NENER)).gt.-nener .and.&
+#endif
+#if NVAR>8+NENER
+       &sum(err_grad_var(1:NVAR-8-NENER)).gt.-(nvar-8-nener) .and.&
+#endif
+       & rt_err_grad_xHII==-1.0 .and.   &
+       & rt_err_grad_xHI==-1.0          &
   & ) &
       return
 #endif
@@ -109,16 +131,24 @@ subroutine hydro_flag(ilevel)
         ! Loop over dimensions
         do idim=1,ndim
            ! Gather hydro variables
+#ifdef SOLVERmhd
+           do ivar=1,nvar+3
+#else
            do ivar=1,nvar
+#endif
               do i=1,ngrid
                  uug(i,ivar)=uold(indn(i,2*idim-1),ivar)
                  uum(i,ivar)=uold(ind_cell(i     ),ivar)
                  uud(i,ivar)=uold(indn(i,2*idim  ),ivar)
               end do
            end do
+#ifdef SOLVERmhd
+           call hydro_refine(uug,uum,uud,ok,ngrid,ilevel)
+#else
            call hydro_refine(uug,uum,uud,ok,ngrid)
+#endif
         end do
-     
+
         if(poisson.and.jeans_refine(ilevel)>0.0)then
            call jeans_length_refine(ind_cell,ok,ngrid,ilevel)
         endif
@@ -137,7 +167,7 @@ subroutine hydro_flag(ilevel)
                  xx(i,idim)=(xx(i,idim)-skip_loc(idim))*scale
               end do
            end do
-           call geometry_refine(xx,ind_cell,ok,ngrid,ilevel)
+           call geometry_refine(xx,ok,ngrid,ilevel)
         end if
 
         ! Count newly flagged cells
@@ -147,15 +177,15 @@ subroutine hydro_flag(ilevel)
               nok=nok+1
            end if
         end do
-     
+
         do i=1,ngrid
            if(ok(i))flag1(ind_cell(i))=1
         end do
-        
+
         nflag=nflag+nok
      end do
      ! End loop over cells
-     
+
   end do
   ! End loop over grids
 
@@ -169,7 +199,7 @@ subroutine jeans_length_refine(ind_cell,ok,ncell,ilevel)
   use pm_commons
   use hydro_commons
   use poisson_commons
-  use cooling_module, ONLY: twopi
+  use constants, only: pi
   implicit none
   integer::ncell,ilevel
   integer,dimension(1:nvector)::ind_cell
@@ -179,44 +209,62 @@ subroutine jeans_length_refine(ind_cell,ok,ncell,ilevel)
   ! user-defined physical criterion for refinement.
   ! P. Hennebelle 03/11/2005
   !-------------------------------------------------
-  integer::i,indi,irad
-  real(dp)::lamb_jeans,tail_pix,pi,n_jeans
-  real(dp)::dens,tempe,emag,etherm,factG
-  pi = twopi / 2.
+  integer::i,indi
+  real(dp)::lamb_jeans,tail_pix,n_jeans
+  real(dp)::dens,tempe,etherm,factG
+#if NENER>0
+  integer::irad
+#endif
+#ifdef SOLVERmhd
+  real(dp)::emag
+#endif
   factG=1
-  if(cosmo)factG=3d0/8d0/pi*omega_m*aexp  
+  if(cosmo)factG=3d0/8d0/pi*omega_m*aexp
   n_jeans = jeans_refine(ilevel)
   ! compute the size of the pixel
-  tail_pix = boxlen / (2.d0)**ilevel
+  tail_pix = boxlen / (2d0)**ilevel
   do i=1,ncell
      indi = ind_cell(i)
      ! the thermal energy
      dens = max(uold(indi,1),smallr)
-     etherm = uold(indi,ndim+2) 
+     ! prevent Jeans refinement everywhere in cosmo sims
+     if (cosmo.and.dens.le.(del_star * omega_b / omega_m)) then
+        cycle
+     endif 
+     etherm = uold(indi,ndim+2)
      etherm = etherm - 0.5d0*uold(indi,2)**2/dens
-#if NDIM > 1
+#if NDIM > 1 || SOLVERmhd
      etherm = etherm - 0.5d0*uold(indi,3)**2/dens
 #endif
-#if NDIM > 2
+#if NDIM > 2 || SOLVERmhd
      etherm = etherm - 0.5d0*uold(indi,4)**2/dens
+#endif
+#ifdef SOLVERmhd
+     ! the magnetic energy
+     emag =        (uold(indi,6)+uold(indi,nvar+1 ))**2
+     emag = emag + (uold(indi,7)+uold(indi,nvar+2))**2
+     emag = emag + (uold(indi,8)+uold(indi,nvar+3))**2
+     emag = emag / 8d0
+     etherm = (etherm - emag)
 #endif
 #if NENER>0
      do irad=1,nener
+#ifdef SOLVERmhd
+        etherm=etherm-uold(indi,8+irad)
+#else
         etherm=etherm-uold(indi,ndim+2+irad)
+#endif
      end do
 #endif
      ! the temperature
-     tempe =  etherm / dens * (gamma -1.0)
+     tempe =  etherm / dens * (gamma - 1.0d0)
      ! prevent numerical crash due to negative temperature
      tempe = max(tempe,smallc**2)
      ! compute the Jeans length (remember G=1)
-     lamb_jeans = sqrt( tempe * pi / dens / factG )  
+     lamb_jeans = sqrt( tempe * pi / dens / factG )
      ! the Jeans length must be smaller
      ! than n_jeans times the size of the pixel
-     ! ...but prevent Jeans refinement everywhere in cosmo sims
-     if(cosmo .and. dens .gt. (del_star * omega_b / omega_m)) then
-        ok(i) = ok(i) .or. ( n_jeans*tail_pix >= lamb_jeans )
-     endif
+     ok(i) = ok(i) .or. ( n_jeans*tail_pix >= lamb_jeans )
   end do
 
 end subroutine jeans_length_refine

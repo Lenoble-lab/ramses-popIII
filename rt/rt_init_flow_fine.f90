@@ -2,18 +2,17 @@
 !################################################################
 !################################################################
 !################################################################
-subroutine rt_init_flow  
+subroutine rt_init_flow
   use amr_commons
   use rt_hydro_commons, ONLY: nrtvar, rtuold, nrtvartrace
   implicit none
 
   integer::ilevel,ivar
-  
+
   if(verbose)write(*,*)'Entering init_flow'
   do ilevel=nlevelmax,1,-1
      if(ilevel>=levelmin)call rt_init_flow_fine(ilevel)
      call rt_upload_fine(ilevel)
-
      do ivar=1,nrtvartrace
         call make_virtual_fine_rtdp(rtuold(1,ivar),ilevel)
      end do
@@ -30,23 +29,24 @@ subroutine rt_init_flow_fine(ilevel)
   use amr_commons
   use rt_hydro_commons
   use rt_cooling_module
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
+  integer::dummy_io,info2
 #endif
   integer::ilevel
-  
+
   integer::i,icell,igrid,ncache,iskip,ngrid,ilun
   integer::ind,idim,ivar,ix,iy,iz,nx_loc
   integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
-  integer::buf_count,info
-  integer ,dimension(1:nvector),save::ind_grid,ind_cell
+  integer::buf_count
+  integer,dimension(1:nvector),save::ind_grid,ind_cell
 
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(dp)::dx,rr,vx,vy,vz,ek,ei,pp,xx1,xx2,xx3,dx_loc,scale,xval
+  real(dp)::dx,xx1,xx2,xx3,dx_loc,scale
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
-  real(dp),dimension(1:nvector),save::vv
   real(dp),dimension(1:nvector,1:ndim),save::xx
   real(rtdp),dimension(1:nvector,1:nrtvartrace),save::uu
 
@@ -55,10 +55,9 @@ subroutine rt_init_flow_fine(ilevel)
 
   logical::error,ok_file1,ok_file2,ok_file3,ok_file
   character(LEN=80)::filename
-  character(LEN=5)::nchar,ncharvar
+  character(LEN=5)::ncharvar
  integer,parameter::tag=1129
- integer::dummy_io,info2
-  
+
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
@@ -67,7 +66,7 @@ subroutine rt_init_flow_fine(ilevel)
 
   ! Mesh size at level ilevel in coarse cell units
   dx=0.5D0**ilevel
-  
+
   ! Set position of cell centers relative to grid center
   do ind=1,twotondim
      iz=(ind-1)/4
@@ -77,7 +76,7 @@ subroutine rt_init_flow_fine(ilevel)
      if(ndim>1)xc(ind,2)=(dble(iy)-0.5D0)*dx
      if(ndim>2)xc(ind,3)=(dble(iz)-0.5D0)*dx
   end do
-  
+
   ! Local constants
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
@@ -110,7 +109,7 @@ subroutine rt_init_flow_fine(ilevel)
      i1_min=n1(ilevel)+1; i1_max=0
      i2_min=n2(ilevel)+1; i2_max=0
      i3_min=n3(ilevel)+1; i3_max=0
-     do ind=1,twotondim           
+     do ind=1,twotondim
         do i=1,ncache
            igrid=active(ilevel)%igrid(i)
            xx1=xg(igrid,1)+xc(ind,1)-skip_loc(1)
@@ -155,7 +154,7 @@ subroutine rt_init_flow_fine(ilevel)
 
         INQUIRE(file=filename,exist=ok_file3)
         if(ok_file3)then
-           ! Reading the existing file   
+           ! Reading the existing file
            if(myid==1)write(*,*)'Reading file '//TRIM(filename)
            if(multiple)then
               ! Wait for the token
@@ -168,7 +167,7 @@ subroutine rt_init_flow_fine(ilevel)
               endif
 #endif
 
-              ilun=ncpu+myid+10
+              ilun=ncpu+myid+103
               open(ilun,file=filename,form='unformatted')
               rewind ilun
               read(ilun) ! skip first line
@@ -217,7 +216,7 @@ subroutine rt_init_flow_fine(ilevel)
               if(myid==1)close(10)
            endif
         else
-           ! If file doesn't exist, initialize variable to default value 
+           ! If file doesn't exist, initialize variable to default value
            ! In most cases, this is zero (you can change that if necessary)
            if(myid==1)write(*,*)'File '//TRIM(filename)//' not found'
            if(myid==1)write(*,*)'Initialize corresponding variable to default value'
@@ -261,7 +260,7 @@ subroutine rt_init_flow_fine(ilevel)
 
      ! Deallocate initial conditions array
      if(ncache>0)deallocate(init_array)
-     deallocate(init_plane) 
+     deallocate(init_plane)
 
   !-------------------------------------------------------
   ! Compute initial conditions from subroutine condinit
@@ -331,10 +330,11 @@ SUBROUTINE rt_region_condinit(x,uu,dx,nn,ilevel)
   use rt_parameters
   implicit none
   integer ::nn
+  real(dp)::dx,dx_cgs
   real(rtdp),dimension(1:nvector,1:nrtvartrace)::uu
   real(dp),dimension(1:nvector,1:ndim)  ::x
   integer::i,k,group_ind,ilevel
-  real*8::vol,r,xn,yn,zn,en,dx,dx_cgs
+  real(kind=8)::vol,r,xn,yn,zn,en
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp)::scale_np,scale_fp
 !------------------------------------------------------------------------
@@ -342,7 +342,7 @@ SUBROUTINE rt_region_condinit(x,uu,dx,nn,ilevel)
   call rt_units(scale_np, scale_fp)
   dx_cgs=dx*scale_l
   ! Set some (tiny) default values in case n_region=0
-  uu(1:nn,:)=0
+  uu=0d0
   do i=1,nGroups ! Starting indices in uold and unew of each photon group
      uu(1:nn,iGroups(i))=smallNp
   end do
@@ -356,7 +356,7 @@ SUBROUTINE rt_region_condinit(x,uu,dx,nn,ilevel)
   
   ! Loop over RT regions
   do k=1,rt_nregion
-     
+
      if (rt_n_region(k).le.0.0) rt_n_region(k)=smallnp
      group_ind = iGroups(rt_reg_group(k))
      if(rt_reg_group(k) .le. 0 .or. rt_reg_group(k) .gt. nGroups) cycle
@@ -393,7 +393,7 @@ SUBROUTINE rt_region_condinit(x,uu,dx,nn,ilevel)
            end if
         end do
      end if
-     
+
      ! For "point" regions only:
      if(rt_region_type(k) .eq. 'point')then
         ! Volume element

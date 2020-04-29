@@ -52,7 +52,7 @@ subroutine deallocate_amr
   integer :: ilevel
 
   ! allocations in read_params.f90
-  !if(allocated(remap_pscalar)) deallocate(remap_pscalar)
+  if(allocated(remap_pscalar)) deallocate(remap_pscalar)
 
 
   ! allocations in init_amr.f90

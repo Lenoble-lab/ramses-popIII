@@ -1,5 +1,6 @@
 subroutine read_hydro_params(nml_ok)
   use amr_commons
+  use constants, ONLY: kB,mH
   use hydro_commons
   use mpi_mod
   implicit none
@@ -9,10 +10,13 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   integer::i,idim,ifixed,nboundary_true=0
   integer ,dimension(1:MAXBOUND)::bound_type
-  real(dp)::ek_bound
+  real(dp)::ek_bound, vol_min
   logical :: dummy
 #ifdef SOLVERmhd
   real(dp)::em_bound
+#if NENER>0 || NVAR>8+NENER
+  integer::ivar
+#endif
 #endif
 
   !--------------------------------------------------
@@ -46,7 +50,7 @@ subroutine read_hydro_params(nml_ok)
        & ,gamma_rad &
 #endif
 #ifdef SOLVERmhd
-       & ,riemann2d,slope_mag_type,eta_mag &
+       & ,riemann2d,smallcr, slope_mag_type,eta_mag &
 #endif
        & ,pressure_fix,beta_fix,scheme,riemann
 
@@ -58,19 +62,22 @@ subroutine read_hydro_params(nml_ok)
 #ifdef SOLVERmhd
        & ,err_grad_A,err_grad_B,err_grad_C,err_grad_B2 &
        & ,floor_A,floor_B,floor_C,floor_B2,interpol_mag_type &
+       & ,floor_prad,floor_var &
+       & ,interpol_var_cond,interpol_type_cond,interpol_mag_type_cond &
 #endif
-       & ,interpol_var,interpol_type,sink_refine
+       & ,interpol_var,interpol_type,sink_refine &
+       & ,constant_physical_resolution
 
   ! Boundary parameters
   namelist/boundary_params/nboundary,bound_type &
        & ,ibound_min,ibound_max,jbound_min,jbound_max &
        & ,kbound_min,kbound_max &
 #if NENER>0
-       & ,prad_bound &
+       & ,prad_bound, err_grad_prad &
 #endif
 #ifdef SOLVERmhd
 #if NVAR>8+NENER
-       & ,var_bound &
+       & ,var_bound, err_grad_var &
 #endif
        & ,A_bound,B_bound,C_bound &
 #else
@@ -82,8 +89,18 @@ subroutine read_hydro_params(nml_ok)
 
   ! Feedback parameters
   namelist/feedback_params/eta_sn,eta_ssn,yield,rbubble,f_ek,ndebris &
-       & ,f_w,mass_gmc,kappa_IR,delayed_cooling,momentum_feedback &
-       & ,ir_feedback,ir_eff,t_diss,t_sne,mass_star_max,mass_sne_min
+       & ,f_w,mass_gmc,kappa_IR,delayed_cooling,momentum_feedback    &
+       & ,ir_feedback,ir_eff,t_diss,t_sne,mass_star_max,mass_sne_min &
+       & ,feedback_model                                             &
+       ! Kimm stuff
+       & ,sn2_real_delay, M_SNII, log_mfb, log_mfb_mega              &
+       & ,mechanical_geen, star_imf, A_SN, expN_SN, E_SNII           &
+       & ,pop3, pop3_mass, Zcrit_pop3                                &
+       ! Agertz stuff
+       & ,eta_rap,tau_IR,KMT09,vmaxFB,ysc_stats                      &
+       & ,momST,fh2_min,fh2_rho,Nrcool,fbsafety,pnonthermal,maxadvfb &
+       & ,radpressure,metalscaling,supernovae,winds,momentum,energy  &
+       & ,is_oxygen
 
   ! Cooling / basic chemistry parameters
   namelist/cooling_params/cooling,metal,isothermal,haardt_madau,J21 &
@@ -92,7 +109,9 @@ subroutine read_hydro_params(nml_ok)
   ! Star formation parameters
   namelist/sf_params/m_star,n_star,T2_star,g_star,del_star &
        & ,eps_star,jeans_ncells,sf_virial,sf_trelax,sf_tdiss,sf_model&
-       & ,sf_log_properties,sf_imf,sf_compressive
+       & ,sf_log_properties,sf_imf,sf_compressive &
+       & ,T2thres_SF, fstar_min, nsn2mass, star_maker, n_gmc, sf_lam &
+       & ,sf_lmax
 
   ! Units parameters
   namelist/units_params/units_density,units_time,units_length
@@ -112,6 +131,14 @@ subroutine read_hydro_params(nml_ok)
        & ,grackle_DustTemperatureStart,grackle_DustTemperatureEnd,grackle_LWbackground_intensity,grackle_UVbackground_redshift_on &
        & ,grackle_UVbackground_redshift_off,grackle_UVbackground_redshift_fullon,grackle_UVbackground_redshift_drop &
        & ,grackle_cloudy_electron_fraction_factor,grackle_data_file
+#endif
+
+#ifdef SOLVERmhd
+  namelist/mhd_params/ &
+       & conduction,conduction_ion,twotemp,isotrope_cond,slopelim_cond,k_perp,f_spitzer,cr_diffusion &
+       & ,M0,r_length,testcase,fix_temp_diff,Dcr,saturation,coupling,epsilon_diff,coupling_out_of_conduction &
+       & ,semi_implicit,alfven_diff_coeff,flinj,Tfloor,RelVar,TCRmax,TCRmin &
+       & ,streaming_diffusion,streaming_heating,DCRmax,nlength_str,cooling_cr,fudge_streamboost
 #endif
 
   ! Read namelist file
@@ -152,6 +179,11 @@ subroutine read_hydro_params(nml_ok)
   rewind(1)
   read(1,NML=units_params,END=108)
 108 continue
+#ifdef SOLVERmhd
+  rewind(1)
+  read(1,NML=mhd_params,END=109)
+109 continue
+#endif
 #ifdef grackle
   rewind(1)
   read(1,NML=grackle_params)
@@ -222,6 +254,13 @@ subroutine read_hydro_params(nml_ok)
   ! account for staggered mesh representation
   !--------------------------------------------------
   nexpand_bound=2
+
+  if(testcase) gamma_ei=4d0*r_length*M0**2/3d0
+  fudge_kspitzer=1.84d-5/coulomb_log * f_spitzer
+  fudge_sat=0.4d0*sqrt(2d0/(acos(-1d0)*9.10938291d-28))*kB**1.5/(mu_electron*mH)
+  if(coupling_out_of_conduction)coupling=.false.
+  if(conduction_ion)conduction=.true.
+
 #endif
 
   !--------------------------------------------------
@@ -255,6 +294,17 @@ subroutine read_hydro_params(nml_ok)
   endif
 
   !--------------------------------------------------
+  ! Check whether illegally trying non-eq chemistry
+  !--------------------------------------------------
+#ifndef RT
+  if(neq_chem) then
+     if(myid==1)write(*,*) 'Error: non-equilibrium chemistry unavailable'
+     if(myid==1)write(*,*) 'Recompile with RT=True (or -DRT)'
+     nml_ok=.false.
+  endif
+#endif
+  
+  !--------------------------------------------------
   ! Check for non-thermal energies
   !--------------------------------------------------
 #if NENER>0
@@ -277,6 +327,69 @@ subroutine read_hydro_params(nml_ok)
      if(myid==1)write(*,*)'Check ind_rsink'
      nml_ok=.false.
   end if
+
+  !--------------------------------------------------
+  ! Check for feedback and SF consistency
+  !--------------------------------------------------
+  if(sn2_real_delay)        t_sne=50.               ! SNe explode up to 50 Myr. 
+  !Note: t_sne<<50 would reduce the SN rate per particle if sn2_real_delay=.true. 
+  if(TRIM(feedback_model).eq.'mechanical')   f_w=-1 ! prevent thermal or kinetic feedback
+  if(is_oxygen) write(*,*) 'is_oxygen=.true., so tracking oxygen abundance'
+  if(TRIM(feedback_model).ne.'agertz' .and. is_oxygen .and. myid==1) &
+       write(*,*) 'is_oxygen injection only works with agertz feedback'
+  if(TRIM(star_maker).ne.'agertz' .and. is_oxygen .and. myid==1) &
+       write(*,*) 'is_oxygen  trackingonly works with agertz SF'
+  if(KMT09 .and. .not. metal) then
+     write(*,*) 'Careful: KMT09 only works if metal=.true.'
+  endif
+
+  !--------------------------------------------------
+  ! Check for degeneracy between namelist parameters
+  !--------------------------------------------------
+  if (sf_virial.or.((.not.sf_virial).and.(TRIM(star_maker)=='density'))) then
+     vol_min=((0.5D0**nlevelmax)*boxlen)**ndim
+     if(n_star>0.and.(0.9*m_star/vol_min>n_star)) then
+        if(myid==1)write(*,*)'The density threshold n_star can be taken over by the criterion 0.9*m_star/vol_loc'
+     endif
+  endif
+  
+  if (nsn2mass>0.and.(m_star>0.or.fstar_min>0)) then
+     if(myid==1)write(*,*)'The parameter nsn2mass is rendered useless by either fstar_min or m_star'
+  else if(nsn2mass>0.and.eta_sn<=0)then
+     write(*,*) 'You must define a positive eta_sn in order to use nsn2mass.'
+     call clean_stop
+  endif
+
+  if ((m_star>0).and.(fstar_min>0)) then
+    if(myid==1)write(*,*)'The parameter fstar_min is rendered useless by m_star'
+  endif
+
+  if (TRIM(star_imf).ne.''.and.((M_SNII.ne.10).or.(eta_sn>0))) then
+     if(myid==1)write(*,*)'The parameters M_SNII and eta_sn are overwritten by star_imf'
+  endif
+
+  if(m_star<0.and.fstar_min<0.and.nsn2mass<0)then
+     if(myid==1)write(*,*) 'You have to set either m_star, fstar_min or nsn2mass positive.'
+     call clean_stop
+  endif 
+
+
+  !--------------------------------------------------
+  ! IMF-dependent M_SNII and mass loss [TK]
+  !--------------------------------------------------
+  if(TRIM(star_imf).eq.'salpeter')then !0.08-100
+     M_SNII=18.728254
+     eta_sn=0.12761627
+  else if(TRIM(star_imf).eq.'kroupa')then
+     M_SNII=19.134730
+     eta_sn=0.20913717
+  else if(TRIM(star_imf).eq.'chabrier')then
+     M_SNII=19.134730 !TODO
+     eta_sn=0.313706  !TODO
+  else if(TRIM(star_imf).ne.'')then
+     write(*,*) 'your star_imf seems wrong -->'//TRIM(star_imf)
+     stop
+  endif 
 
   !-------------------------------------------------
   ! This section deals with hydro boundary conditions
@@ -428,6 +541,17 @@ subroutine read_hydro_params(nml_ok)
      ek_bound=0.5d0*d_bound(i)*(u_bound(i)**2+v_bound(i)**2+w_bound(i)**2)
      em_bound=0.5d0*(A_bound(i)**2+B_bound(i)**2+C_bound(i)**2)
      boundary_var(i,5)=ek_bound+em_bound+P_bound(i)/(gamma-1.0d0)
+#if NENER>0
+     do ivar=1,nener
+        boundary_var(i,8+ivar)=prad_bound(i,ivar)/(gamma_rad(ivar)-1.0d0)
+        boundary_var(i,5)=boundary_var(i,5)+boundary_var(i,8+ivar)
+     enddo
+#endif
+#if NVAR>8+NENER
+     do ivar=9+nener,nvar
+        boundary_var(i,ivar)=var_bound(i,ivar-8-nener)*boundary_var(i,1)
+     enddo
+#endif
 #endif
   end do
 
@@ -456,6 +580,7 @@ subroutine read_hydro_params(nml_ok)
   imetal=inener+nener
   idelay=imetal
   if(metal)idelay=imetal+1
+  if(metal .and. is_oxygen) idelay=imetal+2 ! Second metal variable for oxygen
   ivirial1=idelay
   ivirial2=idelay
   if(delayed_cooling)then
@@ -499,6 +624,9 @@ subroutine read_hydro_params(nml_ok)
   endif
   if (interpol_mag_type == -1) then
     interpol_mag_type = interpol_type
+  endif
+  if (interpol_mag_type_cond == -1) then
+    interpol_mag_type_cond = interpol_type_cond
   endif
 #endif
 

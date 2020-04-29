@@ -81,26 +81,25 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
   real(kind=8)::dtcool,nISM,nCOM,damp_factor,cooling_switch,t_blast
   real(dp)::polytropic_constant=1
   integer,dimension(1:nvector),save::ind_cell,ind_leaf
-  real(kind=8),dimension(1:nvector),save::nH,T2,T2_new,delta_T2,ekk,err,emag
+  real(kind=8),dimension(1:nvector),save::nH,T2,delta_T2,ekk,err,emag
   real(kind=8),dimension(1:nvector),save::T2min,Zsolar,boost
   real(dp),dimension(1:3)::skip_loc
   real(kind=8)::dx,dx_loc,scale,vol_loc
-  integer::irad
 #ifdef RT
   integer::ii,ig,iNp,il
-  real*8,dimension(1:nvector),save:: ekk_new
+  real(kind=8),dimension(1:nvector),save:: ekk_new,T2_new
   logical,dimension(1:nvector),save::cooling_on=.true.
   real(dp)::scale_Np,scale_Fp
-  real*8::work,Npc,fred,Npnew, kIR, E_rad, TR
-  real*8,dimension(1:ndim)::Fpnew
-  real*8,dimension(nIons, 1:nvector),save:: xion
-  real*8,dimension(nGroups, 1:nvector),save:: Np, Np_boost=0d0, dNpdt=0d0
-  real*8,dimension(ndim, nGroups, 1:nvector),save:: Fp, Fp_boost=0, dFpdt=0
-  real*8,dimension(ndim, 1:nvector),save:: p_gas, u_gas
-  real*8::f_trap, NIRtot, EIR_trapped, unit_tau, tau, Np2Ep
-  real*8::aexp_loc, f_dust, xHII
-  real*8,dimension(nDim, nDim):: tEdd ! Eddington tensor
-  real*8,dimension(nDim):: flux 
+  real(kind=8)::work,Npc,fred,Npnew, kIR, E_rad, TR
+  real(kind=8),dimension(1:ndim)::Fpnew
+  real(kind=8),dimension(nIons, 1:nvector),save:: xion
+  real(kind=8),dimension(nGroups, 1:nvector),save:: Np, Np_boost=0d0, dNpdt=0d0
+  real(kind=8),dimension(ndim, nGroups, 1:nvector),save:: Fp, Fp_boost=0, dFpdt=0
+  real(kind=8),dimension(ndim, 1:nvector),save:: p_gas, u_gas
+  real(kind=8)::f_trap, NIRtot, EIR_trapped, unit_tau, tau, Np2Ep
+  real(kind=8)::aexp_loc, f_dust, xHII
+  real(kind=8),dimension(nDim, nDim):: tEdd ! Eddington tensor
+  real(kind=8),dimension(nDim):: flux 
 #endif
 #if NENER>0
   integer::irad
@@ -126,7 +125,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
   ! Typical ISM density in H/cc
   nISM = n_star; nCOM=0
   if(cosmo)then
-     nCOM = del_star*omega_b*rhoc*(h0/100.)**2/aexp**3*X/mH
+     nCOM = del_star*omega_b*rhoc*(h0/100)**2/aexp**3*X/mH
   endif
   nISM = MAX(nCOM,nISM)
 
@@ -169,13 +168,20 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
 
      ! Compute rho
      do i=1,nleaf
+        uold(ind_leaf(i),1) = max(uold(ind_leaf(i),1),smallr) !Oscar, precaution
         nH(i)=MAX(uold(ind_leaf(i),1),smallr)
      end do
 
      ! Compute metallicity in solar units
      if(metal)then
         do i=1,nleaf
+           uold(ind_leaf(i),imetal)=max(uold(ind_leaf(i),imetal),0.0)  !avoid negative Z
            Zsolar(i)=uold(ind_leaf(i),imetal)/nH(i)/0.02d0
+           if(is_oxygen) then
+              uold(ind_leaf(i),imetal+1)=max(uold(ind_leaf(i),imetal+1),0.0)
+              !Asplund solar mix
+              Zsolar(i)=Zsolar(i)+2.09d0*uold(ind_leaf(i),imetal+1)/nH(i)/0.02d0 
+           endif
         end do
      else
         do i=1,nleaf
@@ -230,9 +236,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
            endif
            kIR = kIR*scale_d*scale_l           !  Convert to code units
            flux = rtuold(il,iNp+1:iNp+ndim)
-           !xHII = uold(il,iIons-1+ixHII)/uold(il,1)
-           !f_dust = (1d0-xHII)                     ! No dust in ionised gas
-           f_dust=1.0 ! Temporary fix by Joki
+           xHII = uold(il,iIons-1+ixHII)/uold(il,1)
+           f_dust = (1d0-xHII)                     ! No dust in ionised gas
            work = scale_v/c_cgs * kIR * sum(uold(il,2:ndim+1)*flux) &
                 * Zsolar(i) * f_dust * dtnew(ilevel) !               Eq A6
 
@@ -631,7 +636,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
               ! Set the IR opacity according to the rad. temperature:
               kIR  = kappaSc(iIR)  * (TR/10d0)**2 * exp(-TR/1d3)
            endif
-           !f_dust = 1d0-xion(ixHII,i)              ! No dust in ionised gas
+           f_dust = 1d0-xion(ixHII,i)              ! No dust in ionised gas
            tau = nH(i) * Zsolar(i) * f_dust * unit_tau * kIR
            f_trap = 0d0             ! Fraction IR photons that are trapped
            if(tau .gt. 0d0) f_trap = min(max(exp(-1d0/tau), 0d0), 1d0)
@@ -672,9 +677,9 @@ subroutine cmp_Eddington_tensor(Npc,Fp,T_Edd)
 !------------------------------------------------------------------------
   use amr_commons
   implicit none
-  real*8::Npc
-  real*8,dimension(1:ndim)::Fp ,u
-  real*8,dimension(1:ndim,1:ndim)::T_Edd 
+  real(kind=8)::Npc
+  real(kind=8),dimension(1:ndim)::Fp ,u
+  real(kind=8),dimension(1:ndim,1:ndim)::T_Edd 
   real(dp)::iterm,oterm,Np_c_sq,Fp_sq,fred_sq,chi
   integer::p,q
 !------------------------------------------------------------------------

@@ -8,9 +8,11 @@ subroutine rho_fine(ilevel,icount)
   use hydro_commons
   use poisson_commons
   use cooling_module
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
+  real(kind=8),dimension(1:ndim+1)::multipole_in,multipole_out
 #endif
   integer::ilevel,icount
   !------------------------------------------------------------------
@@ -24,20 +26,15 @@ subroutine rho_fine(ilevel,icount)
   ! - cpu_map2 containing the refinement map due to particle
   !   number density criterion (quasi Lagrangian mesh).
   !------------------------------------------------------------------
-  integer::iskip,icpu,ind,i,info,nx_loc,ibound,idim
+  integer::iskip,icpu,ind,i,nx_loc,ibound
   real(dp)::dx,d_scale,scale,dx_loc,scalar
-  real(dp)::d0,m_refine_loc,dx_min,vol_min,mstar,msnk,nISM,nCOM
-  real(kind=8)::total,total_all,total2,total2_all,tms
-  real(kind=8),dimension(2)::totals_in,totals_out
-  logical::multigrid=.false.
-  real(kind=8),dimension(1:ndim+1)::multipole_in,multipole_out
 
   if(.not. poisson)return
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
+  dx=0.5D0**ilevel
   nx_loc=icoarse_max-icoarse_min+1
   scale=boxlen/dble(nx_loc)
   dx_loc=dx*scale
@@ -183,8 +180,8 @@ subroutine rho_fine(ilevel,icount)
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
         do i=1,boundary(ibound,ilevel)%ngrid
-           phi(boundary(ibound,ilevel)%igrid(i)+iskip)=0.0
-           rho(boundary(ibound,ilevel)%igrid(i)+iskip)=0.0
+           phi(boundary(ibound,ilevel)%igrid(i)+iskip)=0
+           rho(boundary(ibound,ilevel)%igrid(i)+iskip)=0
         end do
      end do
   end do
@@ -213,10 +210,10 @@ subroutine rho_fine(ilevel,icount)
 !!$        print*,rho(active(ilevel)%igrid(i)+iskip),rho_tot
 !!$     end do
 !!$  end do
-  
+
 
 111 format('   Entering rho_fine for level ',I2)
-  
+
 end subroutine rho_fine
 !##############################################################################
 !##############################################################################
@@ -242,23 +239,23 @@ subroutine rho_from_current_level(ilevel)
   integer,dimension(1:nvector),save::ind_grid,ind_cell
   integer,dimension(1:nvector),save::ind_part,ind_grid_part
   real(dp),dimension(1:nvector,1:ndim),save::x0
-    
+
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
-  
+  dx=0.5D0**ilevel
+
   ! Loop over cpus
   do icpu=1,ncpu
      ! Loop over grids
      igrid=headl(icpu,ilevel)
      ig=0
-     ip=0   
+     ip=0
      do jgrid=1,numbl(icpu,ilevel)
         npart1=numbp(igrid)  ! Number of particles in the grid
-        if(npart1>0)then        
+        if(npart1>0)then
            ig=ig+1
            ind_grid(ig)=igrid
            ipart=headp(igrid)
-           
+
            ! Loop over particles
            do jpart=1,npart1
               if(ig==0)then
@@ -289,7 +286,7 @@ subroutine rho_from_current_level(ilevel)
               ipart=nextp(ipart)  ! Go to next particle
            end do
            ! End loop over particles
-           
+
         end if
 
         igrid=next(igrid)   ! Go to next grid
@@ -344,7 +341,8 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
   ! Particle-based arrays
   logical ,dimension(1:nvector),save::ok
   real(dp),dimension(1:nvector),save::mmm
-  real(dp),dimension(1:nvector),save::ttt=0d0
+  ! Save type
+  type(part_t),dimension(1:nvector),save::fam
   real(dp),dimension(1:nvector),save::vol2
   real(dp),dimension(1:nvector,1:ndim),save::x,dd,dg
   integer ,dimension(1:nvector,1:ndim),save::ig,id,igg,igd,icg,icd
@@ -353,7 +351,7 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
   real(dp),dimension(1:3)::skip_loc
 
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
+  dx=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
   if(ndim>0)skip_loc(1)=dble(icoarse_min)
@@ -384,28 +382,30 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      end do
   end do
 
-  ! Gather particle mass
+  ! Gather particle mass and family
   do j=1,np
-     mmm(j)=mp(ind_part(j))
+     fam(j) = typep(ind_part(j))
+     if (is_tracer(fam(j))) then
+        mmm(j)=0.0d0
+     else
+        mmm(j)=mp(ind_part(j))
+     end if
   end do
 
+  ! FIXME: should use mmm instead of mp, but gives different binary output
+  !        for no reason that I can think of
   if(ilevel==levelmin)then
      do j=1,np
         multipole(1)=multipole(1)+mp(ind_part(j))
+        ! multipole(1)=multipole(1)+mmm(j)
      end do
      do idim=1,ndim
         do j=1,np
            multipole(idim+1)=multipole(idim+1)+mp(ind_part(j))*xp(ind_part(j),idim)
+           ! multipole(idim+1)=multipole(idim+1)+mmm(j)*xp(ind_part(j),idim)
         end do
      end do
   end if
-
-  ! Gather particle birth epoch
-  if(star)then
-     do j=1,np
-        ttt(j)=tp(ind_part(j))
-     end do
-  endif
 
   ! Check for illegal moves
   error=.false.
@@ -430,7 +430,7 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
   do idim=1,ndim
      do j=1,np
         dd(j,idim)=x(j,idim)+0.5D0
-        id(j,idim)=dd(j,idim)
+        id(j,idim)=int(dd(j,idim))
         dd(j,idim)=dd(j,idim)-id(j,idim)
         dg(j,idim)=1.0D0-dd(j,idim)
         ig(j,idim)=id(j,idim)-1
@@ -464,7 +464,7 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      vol(j,8)=dd(j,1)*dd(j,2)*dd(j,3)
   end do
 #endif
-        
+
   ! Compute parent grids
   do idim=1,ndim
      do j=1,np
@@ -549,7 +549,7 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
   do ind=1,twotondim
 
      do j=1,np
-        ok(j)=igrid(j,ind)>0
+        ok(j)=(igrid(j,ind)>0).and.is_not_tracer(fam(j))
      end do
 
      do j=1,np
@@ -564,7 +564,8 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
         end do
      else if(ilevel>cic_levelmax)then
         do j=1,np
-           if(ok(j).and.ttt(j).ne.0d0)then
+           ! check for non-DM (and non-tracer)
+           if ( ok(j) .and. is_not_DM(fam(j)) ) then
               rho(indp(j,ind))=rho(indp(j,ind))+vol2(j)
            end if
         end do
@@ -572,7 +573,8 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
 
      if(ilevel==cic_levelmax)then
         do j=1,np
-           if(ok(j).and.ttt(j)==0d0)then
+           ! check for DM
+           if ( ok(j) .and. is_DM(fam(j)) ) then
               rho_top(indp(j,ind))=rho_top(indp(j,ind))+vol2(j)
            end if
         end do
@@ -589,20 +591,20 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
         end do
      endif
 
-     ! Remove massive dark matter particle
+     ! Keep only DM particle with a mass below the mass cut
      if(mass_cut_refine>0.0)then
         do j=1,np
-           if(ttt(j)==0d0)then
-              ok(j)=ok(j).and.mmm(j)<mass_cut_refine
+           if ( is_DM(fam(j)) ) then
+              ok(j)=ok(j) .and. mmm(j) < mass_cut_refine
            endif
         end do
      endif
 
-     ! For low mass baryon particles
+     ! Rescale the mass by mass_sph for baryon particles
      if(star)then
         do j=1,np
-           if(ttt(j).ne.0.0)then
-              vol2(j)=vol2(j)*mmm(j)/mass_sph
+           if ( is_not_DM(fam(j)) ) then
+              vol2(j) = vol2(j)*mmm(j)/mass_sph
            endif
         end do
      endif
@@ -615,7 +617,7 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
         end do
      else if(ilevel>=cic_levelmax)then
         do j=1,np
-           if(ok(j).and.ttt(j).ne.0d0)then
+           if ( ok(j) .and. is_not_DM(fam(j)) ) then
               phi(indp(j,ind))=phi(indp(j,ind))+vol2(j)
            end if
         end do
@@ -625,15 +627,15 @@ subroutine cic_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      ! by setting particle number density above m_refine(ilevel)
      if(sink_refine)then
         do j=1,np
-           if(idp(ind_part(j))<0.)then
-              ! if (direct_force_sink(-1*idp(ind_part(j))))then                     
+           if ( is_cloud(fam(j)) ) then
+              ! if (direct_force_sink(-1*idp(ind_part(j))))then
               phi(indp(j,ind))=phi(indp(j,ind))+m_refine(ilevel)
               ! endif
            end if
         end do
      end if
   end do
-  
+
 end subroutine cic_amr
 !###########################################################
 !###########################################################
@@ -643,26 +645,24 @@ subroutine multipole_fine(ilevel)
   use amr_commons
   use hydro_commons
   use poisson_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer::ilevel
   !-------------------------------------------------------------------
   ! This routine compute array rho (source term for Poisson equation)
-  ! by first reseting array rho to zero, then 
+  ! by first reseting array rho to zero, then
   ! by affecting the gas density to leaf cells, and finally
   ! by performing a restriction operation for split cells.
   ! For pure particle runs, the restriction is not necessary and the
   ! routine only set rho to zero. On the other hand, for the Multigrid
   ! solver, the restriction is necessary in any case.
   !-------------------------------------------------------------------
-  integer ::ind,i,icpu,ncache,igrid,ngrid,iskip,info,ibound,nx_loc
+  integer ::ind,i,ncache,igrid,ngrid,iskip,nx_loc
   integer ::idim,nleaf,nsplit,ix,iy,iz,iskip_son,ind_son,ind_grid_son,ind_cell_son
   integer,dimension(1:nvector),save::ind_grid,ind_cell,ind_leaf,ind_split
   real(dp),dimension(1:nvector,1:ndim),save::xx
   real(dp),dimension(1:nvector),save::dd
-  real(kind=8)::vol,dx,dx_loc,scale,vol_loc,mm
+  real(kind=8)::dx,dx_loc,scale,vol_loc,mm
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
 
@@ -670,7 +670,7 @@ subroutine multipole_fine(ilevel)
   if(verbose)write(*,111)ilevel
 
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
+  dx=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
   if(ndim>0)skip_loc(1)=dble(icoarse_min)
@@ -708,7 +708,7 @@ subroutine multipole_fine(ilevel)
      do i=1,ngrid
         ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
      end do
-     
+
      ! Loop over cells
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
@@ -728,7 +728,7 @@ subroutine multipole_fine(ilevel)
               end do
            end if
         end do
-        
+
         ! Compute gas multipole for leaf cells only
         if(hydro)then
            do i=1,nleaf
@@ -744,7 +744,7 @@ subroutine multipole_fine(ilevel)
         endif
 
         ! Add analytical density profile for leaf cells only
-        if(gravity_type < 0)then           
+        if(gravity_type < 0)then
            ! Call user defined routine rho_ana
            call rho_ana(xx,dd,dx_loc,nleaf)
            ! Scatter results to array phi
@@ -756,7 +756,7 @@ subroutine multipole_fine(ilevel)
                  mm=dd(i)*vol_loc
                  unew(ind_leaf(i),idim+1)=unew(ind_leaf(i),idim+1)+mm*xx(i,idim)
               end do
-           end do           
+           end do
         end if
 
         ! Gather split cells
@@ -804,23 +804,19 @@ subroutine cic_from_multipole(ilevel)
   use amr_commons
   use hydro_commons
   use poisson_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer::ilevel
-  logical::multigrid
   !-------------------------------------------------------------------
   ! This routine compute array rho (source term for Poisson equation)
-  ! by first reseting array rho to zero, then 
+  ! by first reseting array rho to zero, then
   ! by affecting the gas density to leaf cells, and finally
   ! by performing a restriction operation for split cells.
   ! For pure particle runs, the restriction is not necessary and the
   ! routine only set rho to zero. On the other hand, for the Multigrid
   ! solver, the restriction is necessary in any case.
   !-------------------------------------------------------------------
-  integer ::ind,i,j,icpu,ncache,ngrid,iskip,info,ibound,nx_loc
-  integer ::idim,nleaf,ix,iy,iz,igrid
+  integer::ind,i,icpu,ncache,ngrid,iskip,ibound,igrid
   integer,dimension(1:nvector),save::ind_grid
 
   if(numbtot(1,ilevel)==0)return
@@ -846,11 +842,11 @@ subroutine cic_from_multipole(ilevel)
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
         do i=1,boundary(ibound,ilevel)%ngrid
-           rho(boundary(ibound,ilevel)%igrid(i)+iskip)=0.0
+           rho(boundary(ibound,ilevel)%igrid(i)+iskip)=0
         end do
      end do
   end do
-  
+
   if(hydro)then
      ! Perform a restriction over split cells (ilevel+1)
      ncache=active(ilevel)%ngrid
@@ -881,13 +877,12 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
   !
   !
   integer::i,j,idim,ind_cell_son,iskip_son,np,ind_son,nx_loc,ind
-  integer ,dimension(1:nvector),save::ind_cell,ind_cell_father
+  integer ,dimension(1:nvector),save::ind_cell
   integer ,dimension(1:nvector,1:threetondim),save::nbors_father_cells
   integer ,dimension(1:nvector,1:twotondim),save::nbors_father_grids
-  real(dp),dimension(1:nvector),save::new_rho
   ! Particle-based arrays
   logical ,dimension(1:nvector),save::ok
-  real(dp),dimension(1:nvector),save::mmm,ttt
+  real(dp),dimension(1:nvector),save::mmm
   real(dp),dimension(1:nvector),save::vol2
   real(dp),dimension(1:nvector,1:ndim),save::x,dd,dg
   integer ,dimension(1:nvector,1:ndim),save::ig,id,igg,igd,icg,icd
@@ -896,9 +891,9 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
   real(dp),dimension(1:3)::skip_loc
   real(kind=8)::dx,dx_loc,scale,vol_loc
   logical::error
-  
+
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
+  dx=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
   if(ndim>0)skip_loc(1)=dble(icoarse_min)
@@ -928,7 +923,7 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
            x(j,idim)=unew(ind_cell_son,idim+1)/unew(ind_cell_son,1)
         end do
      end do
-     
+
      ! Compute total multipole
      if(ilevel==levelmin)then
         do idim=1,ndim+1
@@ -955,24 +950,24 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
            x(j,idim)=x(j,idim)/dx
         end do
      end do
-     
+
      ! Gather particle mass
      do j=1,np
         ind_cell_son=iskip_son+ind_grid(j)
         mmm(j)=unew(ind_cell_son,1)
      end do
-     
+
      ! CIC at level ilevel (dd: right cloud boundary; dg: left cloud boundary)
      do idim=1,ndim
         do j=1,np
            dd(j,idim)=x(j,idim)+0.5D0
-           id(j,idim)=dd(j,idim)
+           id(j,idim)=int(dd(j,idim))
            dd(j,idim)=dd(j,idim)-id(j,idim)
            dg(j,idim)=1.0D0-dd(j,idim)
            ig(j,idim)=id(j,idim)-1
         end do
      end do
-     
+
      ! Check for illegal moves
      error=.false.
      do idim=1,ndim
@@ -1019,7 +1014,7 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
         vol(j,8)=dd(j,1)*dd(j,2)*dd(j,3)
      end do
 #endif
-     
+
      ! Compute parent grids
      do idim=1,ndim
         do j=1,np
@@ -1058,7 +1053,7 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
            igrid(j,ind)=son(nbors_father_cells(j,kg(j,ind)))
         end do
      end do
-     
+
      ! Compute parent cell position
      do idim=1,ndim
         do j=1,np
@@ -1092,14 +1087,14 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
         icell(j,8)=1+icd(j,1)+2*icd(j,2)+4*icd(j,3)
      end do
 #endif
-     
+
      ! Compute parent cell adress
      do ind=1,twotondim
         do j=1,np
            indp(j,ind)=ncoarse+(icell(j,ind)-1)*ngridmax+igrid(j,ind)
         end do
      end do
-     
+
      ! Update mass density and number density fields
      do ind=1,twotondim
         do j=1,np
@@ -1107,14 +1102,14 @@ subroutine cic_cell(ind_grid,ngrid,ilevel)
         end do
         do j=1,np
            vol2(j)=mmm(j)*vol(j,ind)/vol_loc
-        end do        
+        end do
         do j=1,np
            if(ok(j))then
               rho(indp(j,ind))=rho(indp(j,ind))+vol2(j)
            end if
         end do
      end do
-     
+
   end do
   ! End loop over grid cells
 
@@ -1123,6 +1118,7 @@ end subroutine cic_cell
 !##############################################################################
 !##############################################################################
 !##############################################################################
+#if NDIM==3
 subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
   use amr_commons
   use amr_parameters
@@ -1147,7 +1143,7 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
   ! Particle-based arrays
   logical ,dimension(1:nvector),save::ok,abandoned
   real(dp),dimension(1:nvector),save::mmm
-  real(dp),dimension(1:nvector),save::ttt=0d0
+  type(part_t),dimension(1:nvector),save::fam
   real(dp),dimension(1:nvector),save::vol2
   real(dp),dimension(1:nvector,1:ndim),save::x,cl,cr,cc,wl,wr,wc
   integer ,dimension(1:nvector,1:ndim),save::igl,igr,igc,icl,icr,icc
@@ -1160,10 +1156,8 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      call clean_stop
   end if
 
-#if NDIM==3
-
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
+  dx=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
   if(ndim>0)skip_loc(1)=dble(icoarse_min)
@@ -1193,28 +1187,26 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      end do
   end do
 
-  ! Gather particle mass
+  ! Gather particle mass & type
   do j=1,np
-     mmm(j)=mp(ind_part(j))
+     fam(j) = typep(ind_part(j))
+     if (is_tracer(fam(j))) then
+        mmm(j)=0
+     else
+        mmm(j)=mp(ind_part(j))
+     end if
   end do
 
   if(ilevel==levelmin)then
      do j=1,np
-        multipole(1)=multipole(1)+mp(ind_part(j))
+        multipole(1)=multipole(1)+mmm(j)
      end do
      do idim=1,ndim
         do j=1,np
-           multipole(idim+1)=multipole(idim+1)+mp(ind_part(j))*xp(ind_part(j),idim)
+           multipole(idim+1)=multipole(idim+1)+mmm(j)*xp(ind_part(j),idim)
         end do
      end do
   end if
-
-  ! Gather particle birth epoch
-  if(star)then
-     do j=1,np
-        ttt(j)=tp(ind_part(j))
-     end do
-  endif
 
   ! Check for illegal moves
   abandoned(1:np)=.false.
@@ -1224,7 +1216,7 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      end do
   end do
 
-  ! TSC at level ilevel; a particle contributes 
+  ! TSC at level ilevel; a particle contributes
   !     to three cells in each dimension
   ! cl: position of leftmost cell centre
   ! cc: position of central cell centre
@@ -1277,7 +1269,7 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
         vol(j,27)=wr(j,1)*wr(j,2)*wr(j,3)
      end if
   end do
-        
+
   ! Compute parent grids
   do idim=1,ndim
      do j=1,np
@@ -1399,7 +1391,7 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
         end do
      else if(ilevel>cic_levelmax) then
         do j=1,np
-           if(ok(j).and.(ttt(j).ne.0d0).and.(.not.abandoned(j))) then
+           if ( ok(j) .and. is_not_DM(fam(j)) .and. (.not.abandoned(j)) ) then
               rho(indp(j,ind))=rho(indp(j,ind))+vol2(j)
            end if
         end do
@@ -1407,7 +1399,7 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
 
      if(ilevel==cic_levelmax)then
         do j=1,np
-           if(ok(j).and.(ttt(j)==0d0).and.(.not.abandoned(j)))then
+           if ( ok(j) .and. is_DM(fam(j)) .and. (.not.abandoned(j)) ) then
               rho_top(indp(j,ind))=rho_top(indp(j,ind))+vol2(j)
            end if
         end do
@@ -1431,7 +1423,7 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      ! Remove massive dark matter particle
      if(mass_cut_refine>0.0) then
         do j=1,np
-           if(ttt(j)==0d0.and.(.not.abandoned(j))) then
+           if ( is_DM(fam(j)) .and. (.not.abandoned(j)) ) then
               ok(j)=ok(j).and.mmm(j)<mass_cut_refine
            endif
         end do
@@ -1440,7 +1432,7 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
      ! For low mass baryon particles
      if(star) then
         do j=1,np
-           if(ttt(j).ne.0.0.and.(.not.abandoned(j))) then
+           if ( is_not_DM(fam(j)) .and. (.not.abandoned(j)) ) then
               vol2(j)=vol2(j)*mmm(j)/mass_sph
            endif
         end do
@@ -1454,43 +1446,39 @@ subroutine tsc_amr(ind_cell,ind_part,ind_grid_part,x0,ng,np,ilevel)
         end do
      else if(ilevel>=cic_levelmax) then
         do j=1,np
-           if(ok(j).and.(ttt(j).ne.0d0).and.(.not.abandoned(j))) then
+           if ( ok(j) .and. is_not_DM(fam(j)) .and. (.not.abandoned(j)) ) then
               phi(indp(j,ind))=phi(indp(j,ind))+vol2(j)
            end if
         end do
      endif
 
   end do
-#endif
 end subroutine tsc_amr
+#endif
 !###########################################################
 !###########################################################
 !###########################################################
 !###########################################################
+#if NDIM==3
 subroutine tsc_from_multipole(ilevel)
   use amr_commons
   use hydro_commons
   use poisson_commons
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   integer::ilevel
-  logical::multigrid
   !-------------------------------------------------------------------
   ! This routine compute array rho (source term for Poisson equation)
-  ! by first reseting array rho to zero, then 
+  ! by first reseting array rho to zero, then
   ! by affecting the gas density to leaf cells, and finally
   ! by performing a restriction operation for split cells.
   ! For pure particle runs, the restriction is not necessary and the
   ! routine only set rho to zero. On the other hand, for the Multigrid
   ! solver, the restriction is necessary in any case.
   !-------------------------------------------------------------------
-  integer ::ind,i,j,icpu,ncache,ngrid,iskip,info,ibound,nx_loc
-  integer ::idim,nleaf,ix,iy,iz,igrid
+  integer::ind,i,icpu,ncache,ngrid,iskip,ibound
+  integer::igrid
   integer,dimension(1:nvector),save::ind_grid
-
-#if NDIM==3
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
@@ -1515,11 +1503,11 @@ subroutine tsc_from_multipole(ilevel)
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
         do i=1,boundary(ibound,ilevel)%ngrid
-           rho(boundary(ibound,ilevel)%igrid(i)+iskip)=0.0
+           rho(boundary(ibound,ilevel)%igrid(i)+iskip)=0
         end do
      end do
   end do
-  
+
   if(hydro)then
      ! Perform a restriction over split cells (ilevel+1)
      ncache=active(ilevel)%ngrid
@@ -1532,14 +1520,16 @@ subroutine tsc_from_multipole(ilevel)
         call tsc_cell(ind_grid,ngrid,ilevel)
      end do
   end if
-#endif
+
 111 format('   Entering tsc_from_multipole for level',i2)
 
 end subroutine tsc_from_multipole
+#endif
 !###########################################################
 !###########################################################
 !###########################################################
 !###########################################################
+#if NDIM==3
 subroutine tsc_cell(ind_grid,ngrid,ilevel)
   use amr_commons
   use poisson_commons
@@ -1550,13 +1540,12 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
   !
   !
   integer::i,j,idim,ind_cell_son,iskip_son,np,ind_son,nx_loc,ind
-  integer ,dimension(1:nvector),save::ind_cell,ind_cell_father
+  integer ,dimension(1:nvector),save::ind_cell
   integer ,dimension(1:nvector,1:threetondim),save::nbors_father_cells
   integer ,dimension(1:nvector,1:twotondim),save::nbors_father_grids
-  real(dp),dimension(1:nvector),save::new_rho
   ! Particle-based arrays
   logical ,dimension(1:nvector),save::ok
-  real(dp),dimension(1:nvector),save::mmm,ttt
+  real(dp),dimension(1:nvector),save::mmm
   real(dp),dimension(1:nvector),save::vol2
   real(dp),dimension(1:nvector,1:ndim),save::x,cl,cr,cc,wl,wr,wc
   integer ,dimension(1:nvector,1:ndim),save::igl,igr,igc,icl,icr,icc
@@ -1566,10 +1555,8 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
   real(kind=8)::dx,dx_loc,scale,vol_loc
   logical::error
 
-#if NDIM==3 
-
   ! Mesh spacing in that level
-  dx=0.5D0**ilevel 
+  dx=0.5D0**ilevel
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
   if(ndim>0)skip_loc(1)=dble(icoarse_min)
@@ -1599,7 +1586,7 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
            x(j,idim)=unew(ind_cell_son,idim+1)/unew(ind_cell_son,1)
         end do
      end do
-     
+
      ! Compute total multipole
      if(ilevel==levelmin)then
         do idim=1,ndim+1
@@ -1626,14 +1613,14 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
            x(j,idim)=x(j,idim)/dx
         end do
      end do
-     
+
      ! Gather particle mass
      do j=1,np
         ind_cell_son=iskip_son+ind_grid(j)
         mmm(j)=unew(ind_cell_son,1)
      end do
-     
-     ! TSC at level ilevel; a particle contributes 
+
+     ! TSC at level ilevel; a particle contributes
      !     to three cells in each dimension
      ! cl: position of leftmost cell centre
      ! cc: position of central cell centre
@@ -1651,7 +1638,7 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
            wr(j,idim)=0.50D0*(1.5D0-abs(x(j,idim)-cr(j,idim)))**2
         end do
      end do
-     
+
      ! Check for illegal moves
      error=.false.
      do idim=1,ndim
@@ -1744,8 +1731,8 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
            igrid(j,ind)=son(nbors_father_cells(j,kg(j,ind)))
         end do
      end do
-     
- ! Compute parent cell position
+
+     ! Compute parent cell position
      do idim=1,ndim
         do j=1,np
            icl(j,idim)=int(cl(j,idim))-2*igl(j,idim)
@@ -1782,14 +1769,14 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
         icell(j,26)=1+icc(j,1)+2*icr(j,2)+4*icr(j,3)
         icell(j,27)=1+icr(j,1)+2*icr(j,2)+4*icr(j,3)
      end do
-     
+
      ! Compute parent cell adress
      do ind=1,threetondim
         do j=1,np
            indp(j,ind)=ncoarse+(icell(j,ind)-1)*ngridmax+igrid(j,ind)
         end do
      end do
-    
+
      ! Update mass density and number density fields
      do ind=1,twotondim
         do j=1,np
@@ -1797,18 +1784,18 @@ subroutine tsc_cell(ind_grid,ngrid,ilevel)
         end do
         do j=1,np
            vol2(j)=mmm(j)*vol(j,ind)/vol_loc
-        end do        
+        end do
         do j=1,np
            if(ok(j))then
               rho(indp(j,ind))=rho(indp(j,ind))+vol2(j)
            end if
         end do
      end do
-     
+
   end do
   ! End loop over grid cells
-#endif
 end subroutine tsc_cell
+#endif
 !###########################################################
 !###########################################################
 !###########################################################

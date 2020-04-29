@@ -93,7 +93,7 @@ subroutine read_merger_params! {{{
   character(LEN=80)::infile
 
   !--------------------------------------------------
-  ! Local variables  
+  ! Local variables
   !--------------------------------------------------
   real(dp)::norm_u
   logical::vcirc_file1_exists, vcirc_file2_exists
@@ -368,7 +368,7 @@ subroutine condinit(x,u,dx,nn)
   end if
   dmin = IG_density_factor * dmin
 
-  
+
   ! Loop over cells
   do i=1,nn
      xx1=x(i,:)-(gal_center1(:)+boxlen/2.0D0)
@@ -377,11 +377,11 @@ subroutine condinit(x,u,dx,nn)
     ! Compute angular velocity
 
     ! Distance between cell and both galactic centers
-     rr1 = norm2(xx1)
-     rr2 = norm2(xx2)
+     rr1 = normtwo(xx1)
+     rr2 = normtwo(xx2)
 
     ! Projected cell position over galactic centers axis
-     da1 = dot_product(gal_center2 - gal_center1, xx1) / norm2(gal_center2 - gal_center1)**2
+     da1 = dot_product(gal_center2 - gal_center1, xx1) / normtwo(gal_center2 - gal_center1)**2
 
      if(da1 .LT. (Mgas_disk1 / (Mgas_disk1 + Mgas_disk2))) then ! cell belongs to galaxy #1
          ind_gal = 1
@@ -409,7 +409,7 @@ subroutine condinit(x,u,dx,nn)
 
      ! Cylindric radius : distance between the cell and the galactic rotation axis
      xx_rad = xx - dot_product(xx,axe_rot) * axe_rot
-     r = norm2(xx_rad)
+     r = normtwo(xx_rad)
 
      ! vertical position absolute value
      abs_z = sqrt(rr**2 - r**2)
@@ -519,54 +519,55 @@ subroutine condinit(x,u,dx,nn)
      u(1:nn,ivar)=q(1:nn,1)*q(1:nn,ivar)
   end do
 
+
 contains
 !{{{
-function find_Vcirc(rayon, indice)
-  implicit none
-  real(dp),intent(in)::rayon
-  integer,intent(in)::indice
-  real(dp):: find_Vcirc
-  real(dp):: vitesse, rayon_bin, vitesse_old, rayon_bin_old
-  integer:: k, indmax
-  
-  k=2
-  if (indice .EQ. 1) then
-     indmax = size(Vcirc_dat1,1)
-     rayon_bin = Vcirc_dat1(k,1)
-     rayon_bin_old = Vcirc_dat1(k-1,1)
-     vitesse = Vcirc_dat1(k,2)
-     vitesse_old = Vcirc_dat1(k-1,2)
-  else
-     indmax = size(Vcirc_dat2,1)
-     rayon_bin = Vcirc_dat2(k,1)
-     rayon_bin_old = Vcirc_dat2(k-1,1)
-     vitesse = Vcirc_dat2(k,2)
-     vitesse_old = Vcirc_dat2(k-1,2)
-  end if
-  do while (rayon .GT. rayon_bin)
-     if(k .GE. indmax) then
-        write(*,*) "Hydro IC error : Radius out of rotation curve !!!"
-        call clean_stop
-     end if
-     k = k + 1
-     if (indice .EQ. 1) then
-        vitesse_old = vitesse
-        vitesse = Vcirc_dat1(k,2)
-        rayon_bin_old = rayon_bin
-        rayon_bin = Vcirc_dat1(k,1)
-     else
-        vitesse_old = vitesse
-        vitesse = Vcirc_dat2(k,2)
-        rayon_bin_old = rayon_bin
-        rayon_bin = Vcirc_dat2(k,1)
-     end if
-  end do
-  
-  find_Vcirc = vitesse_old + (rayon - rayon_bin_old) * (vitesse - vitesse_old) / (rayon_bin - rayon_bin_old)
-  
-  return
-  
-end function find_Vcirc
+  function find_Vcirc(rayon, indice)
+    implicit none
+    real(dp), intent(in)    :: rayon
+    integer, intent(in)    :: indice
+    real(dp)          :: find_Vcirc
+    real(dp)          :: vitesse, rayon_bin, vitesse_old, rayon_bin_old
+    integer          :: k, indmax
+    
+    k=2
+    if (indice .EQ. 1) then
+       indmax = size(Vcirc_dat1,1)
+       rayon_bin = Vcirc_dat1(k,1)
+       rayon_bin_old = Vcirc_dat1(k-1,1)
+       vitesse = Vcirc_dat1(k,2)
+       vitesse_old = Vcirc_dat1(k-1,2)
+    else
+       indmax = size(Vcirc_dat2,1)
+       rayon_bin = Vcirc_dat2(k,1)
+       rayon_bin_old = Vcirc_dat2(k-1,1)
+       vitesse = Vcirc_dat2(k,2)
+       vitesse_old = Vcirc_dat2(k-1,2)
+    end if
+    do while (rayon .GT. rayon_bin)
+       if(k .GE. indmax) then
+          write(*,*) "Hydro IC error : Radius out of rotation curve !!!"
+          call clean_stop
+       end if
+       k = k + 1
+       if (indice .EQ. 1) then
+          vitesse_old = vitesse
+          vitesse = Vcirc_dat1(k,2)
+          rayon_bin_old = rayon_bin
+          rayon_bin = Vcirc_dat1(k,1)
+       else
+          vitesse_old = vitesse
+          vitesse = Vcirc_dat2(k,2)
+          rayon_bin_old = rayon_bin
+          rayon_bin = Vcirc_dat2(k,1)
+       end if
+    end do
+    
+    find_Vcirc = vitesse_old + (rayon - rayon_bin_old) * (vitesse - vitesse_old) / (rayon_bin - rayon_bin_old)
+    
+    return
+    
+  end function find_Vcirc
 
 
 function vect_prod(a,b)
@@ -582,14 +583,14 @@ end function vect_prod
 
 
 
-function norm2(x)
+function normtwo(x)
   implicit none
   real(dp), dimension(3), intent(in)::x
-  real(dp) :: norm2
+  real(dp) :: normtwo
   
-  norm2 = sqrt(dot_product(x,x))
+  normtwo = sqrt(dot_product(x,x))
   
-end function norm2
+end function normtwo
 !}}}
 
 end subroutine condinit
@@ -1039,9 +1040,9 @@ subroutine read_vcirc_files
   implicit none
   integer:: nvitesses, ierr, i
   real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
-  
+
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-  
+
   ! Galaxy #1
   nvitesses = 0
   open(unit=123, file=trim(Vcirc_dat_file1), iostat=ierr)

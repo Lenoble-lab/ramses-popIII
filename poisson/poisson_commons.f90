@@ -1,4 +1,4 @@
-module poisson_commons 
+module poisson_commons
   use amr_commons
   use poisson_parameters
 

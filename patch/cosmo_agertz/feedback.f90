@@ -2,29 +2,83 @@
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine thermal_feedback(ilevel)
   use pm_commons
   use amr_commons
+  use hydro_commons
+  use mpi_mod
   implicit none
+#ifndef WITHOUTMPI
+  integer::info2,dummy_io
+#endif
   integer::ilevel
   !------------------------------------------------------------------------
-  ! This routine computes the thermal energy, the kinetic energy and 
+  ! This routine computes the thermal energy, the kinetic energy and
   ! the metal mass dumped in the gas by stars (SNII, SNIa, winds).
   ! This routine is called every fine time step.
   !------------------------------------------------------------------------
-  real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(dp)::t0,scale,dx_min,vsn,rdebris,ethermal
-  integer::igrid,jgrid,ipart,jpart,next_part
-  integer::i,ig,ip,npart1,npart2,icpu,nx_loc
-  real(dp),dimension(1:3)::skip_loc
+  integer::igrid,jgrid,ipart,jpart,next_part,ivar
+  integer::ig,ip,npart1,npart2,icpu,ilun,idim
   integer,dimension(1:nvector),save::ind_grid,ind_part,ind_grid_part
+  character(LEN=80)::filename,filedir,fileloc,filedirini
+  character(LEN=5)::nchar,ncharcpu
+  logical::file_exist
+  integer,parameter::tag=1120
+
+  if(sf_log_properties) then
+     call title(ifout-1,nchar)
+     if(IOGROUPSIZEREP>0) then
+        call title(((myid-1)/IOGROUPSIZEREP)+1,ncharcpu)
+        filedirini='output_'//TRIM(nchar)//'/'
+        filedir='output_'//TRIM(nchar)//'/group_'//TRIM(ncharcpu)//'/'
+     else
+        filedir='output_'//TRIM(nchar)//'/'
+     endif
+     filename=TRIM(filedir)//'stars_'//TRIM(nchar)//'.out'
+     ilun=myid+103
+     call title(myid,nchar)
+     fileloc=TRIM(filename)//TRIM(nchar)
+     ! Wait for the token
+#ifndef WITHOUTMPI
+     if(IOGROUPSIZE>0) then
+        if (mod(myid-1,IOGROUPSIZE)/=0) then
+           call MPI_RECV(dummy_io,1,MPI_INTEGER,myid-1-1,tag,&
+                & MPI_COMM_WORLD,MPI_STATUS_IGNORE,info2)
+        end if
+     endif
+#endif
+
+     inquire(file=fileloc,exist=file_exist)
+     if(.not.file_exist) then
+        open(ilun, file=fileloc, form='formatted')
+        write(ilun,'(A24)',advance='no') '# event id  ilevel  mp  '
+        do idim=1,ndim
+           write(ilun,'(A2,I1,A2)',advance='no') 'xp',idim,'  '
+        enddo
+        do idim=1,ndim
+           write(ilun,'(A2,I1,A2)',advance='no') 'vp',idim,'  '
+        enddo
+        do ivar=1,nvar
+           if(ivar.ge.10) then
+              write(ilun,'(A1,I2,A2)',advance='no') 'u',ivar,'  '
+           else
+              write(ilun,'(A1,I1,A2)',advance='no') 'u',ivar,'  '
+           endif
+        enddo
+        write(ilun,'(A5)',advance='no') 'tag  '
+        write(ilun,'(A1)') ' '
+     else
+        open(ilun, file=fileloc, status="old", position="append", action="write", form='formatted')
+     endif
+  endif
+
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
   ! Gather star particles only.
 
-#if NDIM==3
   ! Loop over cpus
   do icpu=1,ncpu
      igrid=headl(icpu,ilevel)
@@ -34,7 +88,7 @@ subroutine thermal_feedback(ilevel)
      do jgrid=1,numbl(icpu,ilevel)
         npart1=numbp(igrid)  ! Number of particles in the grid
         npart2=0
-        
+
         ! Count star particles
         if(npart1>0)then
            ipart=headp(igrid)
@@ -42,15 +96,15 @@ subroutine thermal_feedback(ilevel)
            do jpart=1,npart1
               ! Save next particle   <--- Very important !!!
               next_part=nextp(ipart)
-              if(idp(ipart).gt.0.and.tp(ipart).ne.0)then
+              if ( is_star(typep(ipart)) ) then
                  npart2=npart2+1
               endif
               ipart=next_part  ! Go to next particle
            end do
         endif
-        
+
         ! Gather star particles
-        if(npart2>0)then        
+        if(npart2>0)then
            ig=ig+1
            ind_grid(ig)=igrid
            ipart=headp(igrid)
@@ -59,14 +113,14 @@ subroutine thermal_feedback(ilevel)
               ! Save next particle   <--- Very important !!!
               next_part=nextp(ipart)
               ! Select only star particles
-              if(idp(ipart).gt.0.and.tp(ipart).ne.0)then
+              if ( is_star(typep(ipart)) ) then
                  if(ig==0)then
                     ig=1
                     ind_grid(ig)=igrid
                  end if
                  ip=ip+1
                  ind_part(ip)=ipart
-                 ind_grid_part(ip)=ig   
+                 ind_grid_part(ip)=ig
               endif
               if(ip==nvector)then
                  call feedbk(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
@@ -81,23 +135,26 @@ subroutine thermal_feedback(ilevel)
      end do
      ! End loop over grids
      if(ip>0)call feedbk(ind_grid,ind_part,ind_grid_part,ig,ip,ilevel)
-  end do 
+  end do
   ! End loop over cpus
 
-#endif
+  if(sf_log_properties) close(ilun)
 
 111 format('   Entering thermal_feedback for level ',I2)
 
 end subroutine thermal_feedback
+#endif
 !################################################################
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   use amr_commons
   use pm_commons
   use hydro_commons
   use random
+  use constants, only: M_sun, Myr2sec, pc2cm
   implicit none
   integer::ng,np,ilevel
   integer,dimension(1:nvector)::ind_grid
@@ -107,67 +164,64 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   ! dumps mass, momentum and energy in the nearest grid cell using array
   ! unew.
   !-----------------------------------------------------------------------
-  integer::i,j,idim,nx_loc,iii,jjj,kkk,k,ii,jj,kk
+  integer::i,j,idim,nx_loc,ilun,iii,ii,jj,kk
   real(kind=8)::RandNum
-  real(dp)::SN_BOOST,dx_min,vol_min
-  real(dp)::xxx,mmm,t0,ESN,mejecta,zloss,time_simu,time_tot,dx_loc
-  real(dp)::ERAD,RAD_BOOST,eta_sig
-  real(dp)::sigma_d,delta_x,tau_factor,rad_factor
-  real(dp)::dx,scale,birth_time,current_time
+  real(dp)::dx_min,vol_min
+  real(dp)::t0,ESN,mejecta,zloss,time_simu
+  real(dp)::tauIR
+  real(dp)::dx,dx_loc,scale,birth_time
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(dp)::L1,L2,L3,L4,Cr,KappaIR,KappaIR_0,age,tauIR
-  logical::error
+  real(dp)::L1,Cr,KappaIR,KappaIR_0
   ! Grid based arrays
   real(dp),dimension(1:nvector,1:ndim),save::x0
   integer ,dimension(1:nvector),save::ind_cell
   integer ,dimension(1:nvector,1:threetondim),save::nbors_father_cells
   integer ,dimension(1:nvector,1:twotondim),save::nbors_father_grids
   ! Particle based arrays
-  integer,dimension(1:nvector),save::igrid_son,ind_son
-  integer,dimension(1:nvector),save::list1
   logical,dimension(1:nvector),save::ok
-  real(dp),dimension(1:nvector)::mloss,mzloss,ethermal,ekinetic,dteff
-  real(dp),dimension(1:nvector)::mlossAGB,mlossFe,mlossO
+  real(dp),dimension(1:nvector),save::mloss,mzloss,ethermal,dteff
+  real(dp),dimension(1:nvector)::mlossFe,mlossO
   real(dp),dimension(1:nvector)::ptot
   real(dp),dimension(1:nvector),save::vol_loc,dx_loc2
   real(dp),dimension(1:nvector,1:ndim),save::x
   integer ,dimension(1:nvector,1:ndim),save::id,igd,icd
   integer ,dimension(1:nvector),save::igrid,icell,indp,kg
   real(dp),dimension(1:3)::skip_loc
+#if NENER>0
+  integer::irad
+#endif
   real(dp)::MBmin,MBmax,Mremnant,SNIametals,numII,ENSN,SNIaFe,SNIaO
   real(dp)::mstarmin,mstarmax,NumSNIa
-  real(dp)::masslossIa,metalsIa,ESNIa
+  real(dp)::masslossIa,ESNIa
   real(dp)::masslossW,metalsW
   real(dp)::theint,t1,t2
-  real(dp)::Mwindmin,Mwindmax,Mave,Mfracloss,mett
-  real(dp)::nrap,vol_loc2
+  real(dp)::Mwindmin,Mwindmax,mett
+  real(dp)::vol_loc2
   real(dp):: NSNIa,MIMF,SNIIFe,SNIIO,SNIIej,NSNII,MIMFChabrier,IMFChabrier
   external NSNIa,MIMF,SNIIFe,SNIIO,SNIIej,NSNII,MIMFChabrier,IMFChabrier
   real(dp)::eta1,eta2,alpha1,alpha2,beta,Cr1,Cr2,mumax,eps_cl,tcl,Mclmin,Mclmax
-  real(dp)::alpha,p2a,p2b,mstar,mtrans,Zscale,Zgas,etaw,tend,tw,tcut,pw
+  real(dp)::alpha,mtrans,Zscale,Zgas,tcut
   integer::iicell,iskip
   integer,dimension(1:nvector,1:2,1:2,1:2)::indcube2  !Oscar
   real(dp)::xcont,ycont,zcont,contr
-  real(dp)::xcont2,ycont2,zcont2,contr2
-  real(dp)::tt1,tt2,t1m,Lum,p1,p2,p1_0,p2_0,ebuffer,p10  
+  real(dp)::Lum,p10  
   real(dp)::tt,tekin,vkick,maxPrad,maxcl,maxTau,maxMet
   integer ,dimension(1:ncpu,1:IRandNumSize)::allseed
   real(dp),dimension(1:nvector)::mcl,Prad,agecl,Lumcl
   integer ,dimension(1:nvector)::ibinning
   integer::irad,icenter
-  real(dp)::d0,frac,fudge,vmax,momx,momy,momz,pST,n0,imfboost
+  real(dp)::vmax,momx,momy,momz,pST,n0,imfboost
   integer::indpmax,iradmax
   integer,dimension(:),allocatable::ind
   integer ,dimension(1:nvector)::indrad
   real(dp)::momxt,momyt,momzt,momtot,momtott,pmiss,clustermass,clusterage,meanmass,meanmassM
-  real(dp)::r1,r2,r3,vAGB,vISM,Eagb,SNmin,SNmax,Tmaxfb,rsf,cellsize
-  real(dp)::maxadv,vxold,vyold,vzold,vxnew,vynew,vznew,finalenergy,maxenergy,Emax,Emax2
-  real(dp),dimension(1:twotondim,1:3)::xc
-  real(dp),dimension(1:nvector,1:ndim)::xx
-  integer::indd,ix,iy,iz
+  real(dp)::SNmin,SNmax,Tmaxfb,rsf,cellsize
+  real(dp)::maxadv,vxold,vyold,vzold,vxnew,vynew,vznew,Emax
+  integer::indd
   real(dp)::rhofb,scale_m,twind,numresidual
 !  real(dp),dimension(1:nvector,1:5)::workarray
 
+  if(sf_log_properties) ilun=myid+103
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
   scale_m=1.98892d33/scale_d/scale_l/scale_l/scale_l !Msun into grams and then internal units
@@ -220,8 +274,8 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
 !  SNenergy=1.d51 !erg/SN
   ! Type II supernova specific energy from cgs to code units
-  ESN=SNenergy/(10.*2d33)/scale_v/scale_v  !energy per 10 Msun in internal units 
-  ENSN=SNenergy/scale_d/scale_l/scale_l/scale_l/scale_v/scale_v   !energy in internal units
+  ESN=E_SNIa/(10.*2d33)/scale_v/scale_v  !energy per 10 Msun in internal units 
+  ENSN=E_SNIa/scale_d/scale_l/scale_l/scale_l/scale_v/scale_v   !energy in internal units
   p10=12.0d0*3000.0d5*scale_m/scale_v !12 Msun at 3000 km/s per SNII event, calibrated to get same \dot{p} as SB99 
   ESNIa=ENSN  !Oscar: assume same energy release as SNII
 
@@ -251,11 +305,10 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 !-------------------------------------------------------------------------------------
 
   vmax=vmaxFB
-  Tmaxfb=Tmax
+  Tmaxfb=T2max
   maxadv=maxadvfb*1d5/scale_v !into internal units
 
 !--- Oscar: move age caluclation here to only do book-keeping if necessary?
-#if NDIM==3
 
   ! Lower left corner of 3x3x3 grid-cube
   do idim=1,ndim
@@ -276,7 +329,7 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         x(j,idim)=xp(ind_part(j),idim)/scale+skip_loc(idim)
         x(j,idim)=x(j,idim)-x0(ind_grid_part(j),idim)
         x(j,idim)=x(j,idim)/dx
-        id(j,idim)=x(j,idim)   ! NGP at level ilevel
+        id(j,idim)=int(x(j,idim))   ! NGP at level ilevel
         igd(j,idim)=id(j,idim)/2    ! Compute parent grids
      end do
   end do
@@ -347,7 +400,6 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
   ! Reset ejected mass, metallicity, thermal energy
      mloss(:)=0.d0
-     mlossAGB(:)=0.d0
      mzloss(:)=0.d0
      ethermal(:)=0.d0
      Prad(:)=0.0d0
@@ -438,7 +490,6 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         endif
         if(t1.gt.0.0)then
            call agemass(t1,mett,mstarmax)  !Get stellar masses that exit main sequence during dt
-170        format(9e14.5)
            call agemass(t2,mett,mstarmin)  
         else
            mstarmin=120.d0
@@ -464,7 +515,7 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 !---------------------------
            if(mstarmax.le.SNmax.and.mstarmin.ge.SNmin) then 
               call SNIInum(mstarmin,mstarmax,theint)  !no numerical integral
-              numII=mpb(ind_part(j))*theint/scale_m 
+              numII=mp0(ind_part(j))*theint/scale_m 
               call ranf(localseed,RandNum) 
               numresidual=numII-int(numII)  !int <1 --> 0
               numII=int(numII)
@@ -520,7 +571,7 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 !---------------------------
          if(mstarmin.gt.MBmin/2.0.and.mstarmax.lt.MBmax/2.0) then  !----- Mass limits in solarmasses (see Raiteri et al. 1996)
          call SNIanum(mstarmax,mstarmin,theint)  
-         NumSNIa=theint*mpb(ind_part(j))/scale_m
+         NumSNIa=theint*mp0(ind_part(j))/scale_m
 
          ! Do random sampling of type Ia SNe
          call ranf(localseed,RandNum)
@@ -582,28 +633,28 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 !---------------------------
         if(t2.ge.0.0.and.t1.le.twind) then
            call fm_w(t1,t2,mett,theint)                                            !------- Get fraction os stellar mass lost in winds
-           mloss(j)=mloss(j)+mpb(ind_part(j))*theint/vol_loc(j)  
-           mlossFe(j)=mlossFe(j)+zp(ind_part(j))*mpb(ind_part(j))*theint/vol_loc(j)
-           mlossO(j)=mlossO(j)+zp2(ind_part(j))*mpb(ind_part(j))*theint/vol_loc(j)  !No proper yields, just metals from stars (to be included in the future)
+           mloss(j)=mloss(j)+mp0(ind_part(j))*theint/vol_loc(j)  
+           mlossFe(j)=mlossFe(j)+zp(ind_part(j))*mp0(ind_part(j))*theint/vol_loc(j)
+           mlossO(j)=mlossO(j)+zp2(ind_part(j))*mp0(ind_part(j))*theint/vol_loc(j)  !No proper yields, just metals from stars (to be included in the future)
 
            ! -- Reduce star particle mass                                                                               
-           mp(ind_part(j))=mp(ind_part(j))-mpb(ind_part(j))*theint
+           mp(ind_part(j))=mp(ind_part(j))-mp0(ind_part(j))*theint
            if(mp(ind_part(j)).le.0.0)then
                write(*,*) "Error, mp=0 from ejecta, fast winds"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
            endif
             
            call p_w(t1,t2,mett,theint)                                       !------ Get specific momentum
-           ptot(j)=ptot(j)+mpb(ind_part(j))*theint/scale_v                   !------ scale by vol_loc later
+           ptot(j)=ptot(j)+mp0(ind_part(j))*theint/scale_v                   !------ scale by vol_loc later
            
            call E_w(t1,t2,mett,theint)                                       !------ Get energy
-           ethermal(j)=ethermal(j)+mpb(ind_part(j))*theint/vol_loc(j)/scale_v/scale_v
+           ethermal(j)=ethermal(j)+mp0(ind_part(j))*theint/vol_loc(j)/scale_v/scale_v
         endif
 !---------------------------
 !--------------------------- Low mass stars (Kalirai et al. 2008)
 !---------------------------
         if(mstarmin<=Mwindmax.and.mstarmax>=Mwindmin.and.mstarmin<=mstarmax) then     
            call AGBmassloss(mstarmin,mstarmax,theint)                        !------ Integration limits are from m_i to m_(i-1)
-           masslossW=theint*mpb(ind_part(j))                     
+           masslossW=theint*mp0(ind_part(j))                     
            mloss(j)=mloss(j)+masslossW/vol_loc(j)
            if(metal)then
               metalsW=zp(ind_part(j))                                        !------ Same as host
@@ -624,23 +675,23 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      if(radpressure) then
         if(t2.gt.0.0.and.t1.lt.tcl) then                      ! -- Bin young star particles get "cluster mass" in cell. Use tcl~1-10Myr
            if(t2<=tcut) then                                  ! -- t2 is current age
-              Lum=L1*mpb(ind_part(j))       
+              Lum=L1*mp0(ind_part(j))       
            else        
-              Lum=(L1*(t2/tcut)**(-1.25d0))*mpb(ind_part(j)) 
+              Lum=(L1*(t2/tcut)**(-1.25d0))*mp0(ind_part(j)) 
            endif
            if(t2>40.0d6) then !No more
               Lum=0.0
            endif
            if(ind(indp(j)).gt.0) then                           ! -- Already a particle at location
               icenter=ind(indp(j)) 
-              mcl(icenter)=mcl(icenter)+mpb(ind_part(j))
-              agecl(icenter)=agecl(icenter)+t2*mpb(ind_part(j)) ! -- get average age of stars in cluster
+              mcl(icenter)=mcl(icenter)+mp0(ind_part(j))
+              agecl(icenter)=agecl(icenter)+t2*mp0(ind_part(j)) ! -- get average age of stars in cluster
               Lumcl(icenter)=Lumcl(icenter)+Lum*(t2-t1)*365.*24.*3600./scale_t 
            else
               irad=irad+1
               ind(indp(j))=irad !Associate entry (cell index) to Prad entry
-              mcl(irad)=mcl(irad)+mpb(ind_part(j))
-              agecl(irad)=agecl(irad)+t2*mpb(ind_part(j)) !to get average age of stars in cluster                               
+              mcl(irad)=mcl(irad)+mp0(ind_part(j))
+              agecl(irad)=agecl(irad)+t2*mp0(ind_part(j)) !to get average age of stars in cluster                               
               Lumcl(irad)=Lumcl(irad)+Lum*(t2-t1)*365.*24.*3600./scale_t
               indrad(irad)=j !We need book-keeping to get back to indcube.
            endif
@@ -825,7 +876,6 @@ subroutine feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 else   ! if not OK ---------------------------------------  DRIFTERS
       
       iicell=indp(j)
-      !write(*,"(a,3i9,3e22.13,2i9)")"x,y,z,indp",xx(j,1), xx(j,2), xx(j,3),indp(j)
       
       !-------------- Do momentum and mass-loss under assumption of no Etherm increase
       tt=unew(iicell,ndim+2)  !Tot E 
@@ -982,9 +1032,6 @@ endif
  
 deallocate(ind) 
 
-#endif 
- 
-
 ! 777 continue !FBTEST
  
  ! Romain's
@@ -992,7 +1039,7 @@ deallocate(ind)
 !  if(f_w==0)then
 !     do j=1,np
 !        birth_time=tp(ind_part(j))
-!        ! Make sure that we don't count feedback twice
+!        ! Make sure that we don't count feedback tiwce
 !        if(birth_time.lt.(current_time-t0).and.birth_time.ge.(current_time-t0-dteff(j)))then !          
 !           ! Stellar mass loss
 !           mejecta=eta_sn*mp(ind_part(j))
@@ -1024,6 +1071,7 @@ deallocate(ind)
 !  endif
   
 end subroutine feedbk
+#endif
 !################################################################
 !################################################################
 !################################################################
@@ -1032,32 +1080,32 @@ subroutine kinetic_feedback
   use amr_commons
   use pm_commons
   use hydro_commons
-  use cooling_module, ONLY: XH=>X, rhoc, mH 
+  use constants, only:Myr2sec
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
-  integer::nSN_tot_all
+  integer::info
   integer,dimension(1:ncpu)::nSN_icpu_all
   real(dp),dimension(:),allocatable::mSN_all,sSN_all,ZSN_all
   real(dp),dimension(:,:),allocatable::xSN_all,vSN_all
 #endif
   !----------------------------------------------------------------------
   ! This subroutine compute the kinetic feedback due to SNII and
-  ! imolement this using exploding GMC particles. 
+  ! imolement this using exploding GMC particles.
   ! This routine is called only at coarse time step.
   ! Yohan Dubois
   !----------------------------------------------------------------------
   ! local constants
   integer::ip,icpu,igrid,jgrid,npart1,npart2,ipart,jpart,next_part
-  integer::nSN,nSN_loc,nSN_tot,info,iSN,ilevel,ivar
+  integer::nSN,nSN_loc,nSN_tot,iSN,ilevel,ivar
   integer,dimension(1:ncpu)::nSN_icpu
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,t0
   real(dp)::current_time
-  real(dp)::scale,dx_min,vol_min,nISM,nCOM,d0,mstar
+  real(dp)::scale,dx_min,vol_min,mstar
   integer::nx_loc
   integer,dimension(:),allocatable::ind_part,ind_grid
   logical,dimension(:),allocatable::ok_free
-  integer ,dimension(:),allocatable::indSN
+  integer,dimension(:),allocatable::indSN
   real(dp),dimension(:),allocatable::mSN,sSN,ZSN,m_gas,vol_gas,ekBlast
   real(dp),dimension(:,:),allocatable::xSN,vSN,u_gas,dq
 
@@ -1065,7 +1113,7 @@ subroutine kinetic_feedback
   if(ndim.ne.3)return
 
   if(verbose)write(*,*)'Entering make_sn'
-  
+
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
@@ -1075,16 +1123,21 @@ subroutine kinetic_feedback
   dx_min=(0.5D0**nlevelmax)*scale
   vol_min=dx_min**ndim
 
-  ! Initial star particle mass
-  mstar=n_star/(scale_nH*aexp**3)*vol_min
+  ! Minimum star particle mass
+  if(m_star < 0d0)then
+     mstar=n_star/(scale_nH*aexp**3)*vol_min
+  else
+     mstar=m_star*mass_sph
+  endif
+
 
   ! Lifetime of Giant Molecular Clouds from Myr to code units
   ! Massive star lifetime from Myr to code units
   if(use_proper_time)then
-     t0=t_sne*1d6*(365.*24.*3600.)/(scale_t/aexp**2)
+     t0=t_sne*Myr2sec/(scale_t/aexp**2)
      current_time=texp
   else
-     t0=t_sne*1d6*(365.*24.*3600.)/scale_t
+     t0=t_sne*Myr2sec/scale_t
      current_time=t
   endif
 
@@ -1107,7 +1160,7 @@ subroutine kinetic_feedback
            do jpart=1,npart1
               ! Save next particle   <--- Very important !!!
               next_part=nextp(ipart)
-              if(idp(ipart).le.0.and. tp(ipart).lt.(current_time-t0))then
+              if ( is_debris(typep(ipart)) .and. tp(ipart).lt.(current_time-t0) ) then
                  npart2=npart2+1
               endif
               ipart=next_part  ! Go to next particle
@@ -1129,7 +1182,7 @@ subroutine kinetic_feedback
   nSN_tot=sum(nSN_icpu(1:ncpu))
 
   if (nSN_tot .eq. 0) return
-  
+
   if(myid==1)then
      write(*,*)'-----------------------------------------------'
      write(*,*)'Number of GMC to explode=',nSN_tot
@@ -1139,7 +1192,7 @@ subroutine kinetic_feedback
   ! Allocate arrays for the position and the mass of the SN
   allocate(xSN(1:nSN_tot,1:3),vSN(1:nSN_tot,1:3))
   allocate(mSN(1:nSN_tot),sSN(1:nSN_tot),ZSN(1:nSN_tot))
-  xSN=0.;vSN=0.;mSN=0.;sSN=0.;ZSN=0.
+  xSN=0; vSN=0; mSN=0; sSN=0; ZSN=0
   ! Allocate arrays for particles index and parent grid
   if(nSN_loc>0)then
      allocate(ind_part(1:nSN_loc),ind_grid(1:nSN_loc),ok_free(1:nSN_loc))
@@ -1167,7 +1220,7 @@ subroutine kinetic_feedback
            do jpart=1,npart1
               ! Save next particle   <--- Very important !!!
               next_part=nextp(ipart)
-              if(idp(ipart).le.0.and. tp(ipart).lt.(current_time-t0))then
+              if ( is_debris(typep(ipart)) .and. tp(ipart).lt.(current_time-t0) ) then
                  iSN=iSN+1
                  xSN(iSN,1)=xp(ipart,1)
                  xSN(iSN,2)=xp(ipart,2)
@@ -1187,11 +1240,11 @@ subroutine kinetic_feedback
         endif
         igrid=next(igrid)   ! Go to next grid
      end do
-  end do 
+  end do
   ! End loop over levels
 
   ! Remove GMC particle
-  IF(nSN_loc>0)then
+  if(nSN_loc>0)then
      ok_free=.true.
      call remove_list(ind_part,ind_grid,ok_free,nSN_loc)
      call add_free_cond(ind_part,ok_free,nSN_loc)
@@ -1242,27 +1295,29 @@ subroutine average_SN(xSN,vol_gas,dq,ekBlast,ind_blast,nSN)
   use pm_commons
   use amr_commons
   use hydro_commons
+  use constants, only: pc2cm
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
 #endif
   !------------------------------------------------------------------------
   ! This routine average the hydro quantities inside the SN bubble
   !------------------------------------------------------------------------
-  integer::ilevel,ncache,nSN,j,iSN,ind,ix,iy,iz,ngrid,iskip
-  integer::i,nx_loc,igrid,info
+  integer::ilevel,ncache,nSN,iSN,ind,ix,iy,iz,ngrid,iskip
+  integer::i,nx_loc,igrid
   integer,dimension(1:nvector),save::ind_grid,ind_cell
-  real(dp)::x,y,z,dr_SN,d,u,v,w,ek,u2,v2,w2,dr_cell
+  real(dp)::x,y,z,dr_SN,u,v,w,u2,v2,w2,dr_cell
   real(dp)::scale,dx,dxx,dyy,dzz,dx_min,dx_loc,vol_loc,rmax2,rmax
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
   integer ,dimension(1:nSN)::ind_blast
-  real(dp),dimension(1:nSN)::mSN,m_gas,vol_gas,ekBlast
-  real(dp),dimension(1:nSN,1:3)::xSN,vSN,u_gas,dq,u2Blast
+  real(dp),dimension(1:nSN)::vol_gas,ekBlast
+  real(dp),dimension(1:nSN,1:3)::xSN,dq,u2Blast
 #ifndef WITHOUTMPI
-  real(dp),dimension(1:nSN)::m_gas_all,vol_gas_all,ekBlast_all
-  real(dp),dimension(1:nSN,1:3)::u_gas_all,dq_all,u2Blast_all
+  real(dp),dimension(1:nSN)::vol_gas_all,ekBlast_all
+  real(dp),dimension(1:nSN,1:3)::dq_all,u2Blast_all
 #endif
   logical ,dimension(1:nvector),save::ok
 
@@ -1282,21 +1337,21 @@ subroutine average_SN(xSN,vol_gas,dq,ekBlast,ind_blast,nSN)
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
   ! Maximum radius of the ejecta
-  rmax=MAX(2.0d0*dx_min*scale_l/aexp,rbubble*3.08d18)
+  rmax=MAX(2.0d0*dx_min*scale_l/aexp,rbubble*pc2cm)
   rmax=rmax/scale_l
   rmax2=rmax*rmax
 
   ! Initialize the averaged variables
-  vol_gas=0.0;dq=0.0;u2Blast=0.0;ekBlast=0.0;ind_blast=-1
+  vol_gas=0; dq=0; u2Blast=0; ekBlast=0; ind_blast=-1
 
   ! Loop over levels
   do ilevel=levelmin,nlevelmax
-     ! Computing local volume (important for averaging hydro quantities) 
-     dx=0.5D0**ilevel 
+     ! Computing local volume (important for averaging hydro quantities)
+     dx=0.5D0**ilevel
      dx_loc=dx*scale
      vol_loc=dx_loc**ndim
      ! Cells center position relative to grid center position
-     do ind=1,twotondim  
+     do ind=1,twotondim
         iz=(ind-1)/4
         iy=(ind-1-4*iz)/2
         ix=(ind-1-2*iy-4*iz)
@@ -1314,7 +1369,7 @@ subroutine average_SN(xSN,vol_gas,dq,ekBlast,ind_blast,nSN)
         end do
 
         ! Loop over cells
-        do ind=1,twotondim  
+        do ind=1,twotondim
            iskip=ncoarse+(ind-1)*ngridmax
            do i=1,ngrid
               ind_cell(i)=iskip+ind_grid(i)
@@ -1361,7 +1416,7 @@ subroutine average_SN(xSN,vol_gas,dq,ekBlast,ind_blast,nSN)
                  end do
               endif
            end do
-           
+
         end do
         ! End loop over cells
      end do
@@ -1405,23 +1460,22 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
   use pm_commons
   use amr_commons
   use hydro_commons
+  use constants, only: M_sun, pc2cm
+  use mpi_mod
   implicit none
-#ifndef WITHOUTMPI
-  include 'mpif.h'
-#endif
   !------------------------------------------------------------------------
   ! This routine merges SN using the FOF algorithm.
   !------------------------------------------------------------------------
-  integer::ilevel,j,iSN,nSN,ind,ix,iy,iz,ngrid,iskip
-  integer::i,nx_loc,igrid,info,ncache
+  integer::ilevel,iSN,nSN,ind,ix,iy,iz,ngrid,iskip
+  integer::i,nx_loc,igrid,ncache
   integer,dimension(1:nvector),save::ind_grid,ind_cell
-  real(dp)::x,y,z,dx,dxx,dyy,dzz,dr_SN,d,u,v,w,ek,u_r,ESN
-  real(dp)::scale,dx_min,dx_loc,vol_loc,rmax2,rmax
+  real(dp)::x,y,z,dx,dxx,dyy,dzz,dr_SN,u,v,w,ESN,mstar,eta_sn2,msne_min,mstar_max
+  real(dp)::scale,dx_min,dx_loc,vol_loc,rmax2,rmax,vol_min
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
-  real(dp),dimension(1:nSN)::mSN,sSN,ZSN,m_gas,p_gas,d_gas,d_metal,vol_gas,uSedov,ekBlast
-  real(dp),dimension(1:nSN,1:3)::xSN,vSN,u_gas,dq
+  real(dp),dimension(1:nSN)::mSN,sSN,ZSN,p_gas,d_gas,d_metal,vol_gas,uSedov,ekBlast
+  real(dp),dimension(1:nSN,1:3)::xSN,vSN,dq
   integer ,dimension(1:nSN)::indSN
   logical ,dimension(1:nvector),save::ok
 
@@ -1436,44 +1490,60 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
   skip_loc(3)=dble(kcoarse_min)
   scale=boxlen/dble(nx_loc)
   dx_min=scale*0.5D0**nlevelmax
+  vol_min=dx_min**ndim
 
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
   ! Maximum radius of the ejecta
-  rmax=MAX(2.0d0*dx_min*scale_l/aexp,rbubble*3.08d18)
+  rmax=MAX(2.0d0*dx_min*scale_l/aexp,rbubble*pc2cm)
   rmax=rmax/scale_l
   rmax2=rmax*rmax
-  
+
+  ! Minimum star particle mass
+  if(m_star < 0d0)then
+     mstar=n_star/(scale_nH*aexp**3)*vol_min
+  else
+     mstar=m_star*mass_sph
+  endif
+  msne_min=mass_sne_min*M_sun/(scale_d*scale_l**3)
+  mstar_max=mass_star_max*M_sun/(scale_d*scale_l**3)
   ! Supernova specific energy from cgs to code units
-  ESN=(1d51/(10d0*2d33))/scale_v**2
+  ESN=(1d51/(10d0*M_sun))/scale_v**2
 
   do iSN=1,nSN
+     eta_sn2    = eta_sn
+     if(sf_imf)then
+        if(mSN(iSN).le.mstar_max)then
+           if(mSN(iSN).ge.msne_min) eta_sn2 = eta_ssn
+           if(mSN(iSN).lt.msne_min) eta_sn2 = 0
+        endif
+     endif
      if(vol_gas(iSN)>0d0)then
         d_gas(iSN)=mSN(iSN)/vol_gas(iSN)
         if(metal)d_metal(iSN)=ZSN(iSN)*mSN(iSN)/vol_gas(iSN)
         if(ekBlast(iSN)==0d0)then
-           p_gas(iSN)=eta_sn*sSN(iSN)*ESN/vol_gas(iSN)
+           p_gas(iSN)=eta_sn2*sSN(iSN)*ESN/vol_gas(iSN)
            uSedov(iSN)=0d0
         else
-           p_gas(iSN)=(1d0-f_ek)*eta_sn*sSN(iSN)*ESN/vol_gas(iSN)
-           uSedov(iSN)=sqrt(f_ek*eta_sn*sSN(iSN)*ESN/mSN(iSN)/ekBlast(iSN))
+           p_gas(iSN)=(1d0-f_ek)*eta_sn2*sSN(iSN)*ESN/vol_gas(iSN)
+           uSedov(iSN)=sqrt(f_ek*eta_sn2*sSN(iSN)*ESN/mSN(iSN)/ekBlast(iSN))
         endif
      else
         d_gas(iSN)=mSN(iSN)/ekBlast(iSN)
-        p_gas(iSN)=eta_sn*sSN(iSN)*ESN/ekBlast(iSN)
+        p_gas(iSN)=eta_sn2*sSN(iSN)*ESN/ekBlast(iSN)
         if(metal)d_metal(iSN)=ZSN(iSN)*mSN(iSN)/ekBlast(iSN)
      endif
   end do
 
   ! Loop over levels
   do ilevel=levelmin,nlevelmax
-     ! Computing local volume (important for averaging hydro quantities) 
-     dx=0.5D0**ilevel 
+     ! Computing local volume (important for averaging hydro quantities)
+     dx=0.5D0**ilevel
      dx_loc=dx*scale
      vol_loc=dx_loc**ndim
      ! Cells center position relative to grid center position
-     do ind=1,twotondim  
+     do ind=1,twotondim
         iz=(ind-1)/4
         iy=(ind-1-4*iz)/2
         ix=(ind-1-2*iy-4*iz)
@@ -1491,7 +1561,7 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
         end do
 
         ! Loop over cells
-        do ind=1,twotondim  
+        do ind=1,twotondim
            iskip=ncoarse+(ind-1)*ngridmax
            do i=1,ngrid
               ind_cell(i)=iskip+ind_grid(i)
@@ -1528,12 +1598,12 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
                        uold(ind_cell(i),3)=uold(ind_cell(i),3)+d_gas(iSN)*v
                        uold(ind_cell(i),4)=uold(ind_cell(i),4)+d_gas(iSN)*w
                        ! Finally update the total energy of the gas
-                       uold(ind_cell(i),5)=uold(ind_cell(i),5)+0.5*d_gas(iSN)*(u*u+v*v+w*w)+p_gas(iSN)
+                       uold(ind_cell(i),5)=uold(ind_cell(i),5)+0.5d0*d_gas(iSN)*(u*u+v*v+w*w)+p_gas(iSN)
                     endif
                  end do
               endif
            end do
-           
+
         end do
         ! End loop over cells
      end do
@@ -1551,7 +1621,7 @@ subroutine Sedov_blast(xSN,vSN,mSN,sSN,ZSN,indSN,vol_gas,dq,ekBlast,nSN)
            uold(indSN(iSN),2)=uold(indSN(iSN),2)+d_gas(iSN)*u
            uold(indSN(iSN),3)=uold(indSN(iSN),3)+d_gas(iSN)*v
            uold(indSN(iSN),4)=uold(indSN(iSN),4)+d_gas(iSN)*w
-           uold(indSN(iSN),5)=uold(indSN(iSN),5)+d_gas(iSN)*0.5*(u*u+v*v+w*w)+p_gas(iSN)
+           uold(indSN(iSN),5)=uold(indSN(iSN),5)+d_gas(iSN)*0.5d0*(u*u+v*v+w*w)+p_gas(iSN)
            if(metal)uold(indSN(iSN),imetal)=uold(indSN(iSN),imetal)+d_metal(iSN)
         endif
      endif
@@ -1586,7 +1656,7 @@ subroutine SNIanum(m1,m2,NSNIa)
   implicit none
   REAL(kind=8),intent(out) :: NSNIa
   REAL(kind=8), intent(in) :: m1,m2
-  REAL(kind=8):: A,Ap,ind,N1,N2,SNIafrac
+  REAL(kind=8):: A,Ap,N1,N2,SNIafrac
 
  ! A=0.2244557d0  !K01
   SNIafrac=0.16d0 !Bergh & McClure 1994, rate of SN per century in a MW type galaxy

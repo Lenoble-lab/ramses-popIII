@@ -1,7 +1,6 @@
-subroutine conduction_cg (ilevel,Nsub,itemp)
+subroutine conduction_cg (ilevel,itemp)
   use amr_commons
   use hydro_commons
-  use cooling_module,ONLY:kB,mH,clight
   !  use radiation_parameters
   implicit none
 #ifndef WITHOUTMPI
@@ -21,25 +20,25 @@ subroutine conduction_cg (ilevel,Nsub,itemp)
   !  Te(i)    : stored in unew(i,5)
   !  T^n      : stored in unew(i,nvar+2)
   !===========================================================================
-  integer,intent(IN)::ilevel,Nsub,itemp
+  integer,intent(IN)::ilevel,itemp
   complex*16 :: final_sum
-  real(dp)::error,error_ini,epsilon,error_nr,error_nrm1,error_nrm2,error_nrm3
-  real(dp)::error_nr_loc,error_nr_all,error_cg_loc,error_cg_all
-  real(dp)::alpha_cg,beta_cg,Cv,told,tnew,wdt,rho
+  real(dp)::error,error_ini,epsilon
+  real(dp)::error_cg_loc,error_cg_all
+  real(dp)::alpha_cg,beta_cg,Cv
   real(dp)::r2_old,r2,pAp,rhs_norm1
-  real(dp)::density,kpara_ana,kperp_ana,norm_Eth,temp
-  integer :: i,info,ind,iter,iskip,itermax,icpu,igroup,igrp
-  integer :: this,iter_nr,nx_loc,nsub_imp
+  real(dp)::kpara_ana,temp
+  integer :: i,info,ind,iter,iskip,itermax
+  integer :: this,nsub_imp
   real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
-  real(dp)::rhs,lhs,scale_kappa
+  real(dp)::scale_kappa
   real(dp)::min_ener,min_ener_all,max_ener,max_ener_all
   real(dp)::dener,ratio
   logical::exist_leaf_cell=.true.
 
-  real(dp)::Z_i,electron_charge,electron_mass,Tau_eH,Tau_ei_vol,Te_new,Te_old,Cvi,Cve,Tau_equi_reduced
+  real(dp)::Tau_ei_vol,Te_new,Te_old,Cvi,Cve
   real(dp)::scale_tau,Ti_new,Ti_old,T_new
   real(dp)::n_electron,n_ion,cfl,cfl_loc,dt_cond,temp_loc
-  real(dp)::tt1,tt2,tt1b,tt2b,deltatt_cond,tt1iter,tt1start,tt2end,deltatt_start,deltatt_end
+  real(dp)::tt1,tt2,tt2b,deltatt_cond,tt1iter,tt2end,deltatt_end
   integer ::ind_eint,ind_Tenew,ind_Teold,ind_Cve
   if(verbose)write(*,111)
   if(numbtot(1,ilevel)==0)return
@@ -188,7 +187,7 @@ subroutine conduction_cg (ilevel,Nsub,itemp)
   if(semi_implicit)then 
      ! Do the first explicit step for the component
      ! tangential to the face
-     call cmp_matrixA_cond (ilevel,Nsub, 0,itemp)
+     call cmp_matrixA_cond (ilevel,0,itemp)
      do i=1,nb_ind
         Cv = unew(liste_ind(i),ind_Cve)
         ! Only works with 1T
@@ -247,7 +246,7 @@ subroutine conduction_cg (ilevel,Nsub,itemp)
   ! Compute r1 = b1 - A1x1 and store it into unew(i,1)
   ! Also set p1 = r1 and store it into unew(i,2)
   !===================================================
-  call cmp_matrixA_cond (ilevel,Nsub, 1,itemp)
+  call cmp_matrixA_cond (ilevel,1,itemp)
 
   call make_virtual_fine_dp(unew(1,1),ilevel)
   call make_virtual_fine_dp(unew(1,2),ilevel)
@@ -262,7 +261,7 @@ subroutine conduction_cg (ilevel,Nsub,itemp)
   !===================================================
   !ben
   call make_boundary_conduction(ilevel,itemp)
-  call cmp_matrixA_cond (ilevel,Nsub, 3,itemp)
+  call cmp_matrixA_cond (ilevel,3,itemp)
 
   call make_virtual_fine_dp(unew(1,4),ilevel)
   !====================================
@@ -336,7 +335,7 @@ subroutine conduction_cg (ilevel,Nsub,itemp)
 !!$        call MPI_BARRIER(MPI_COMM_WORLD,info)
 !!$        tt1b=MPI_WTIME()
 !!$#endif
-     call cmp_matrixA_cond (ilevel,Nsub, 2,itemp)
+     call cmp_matrixA_cond (ilevel,2,itemp)
 !!$#ifndef WITHOUTMPI
 !!$        call MPI_BARRIER(MPI_COMM_WORLD,info)
 !!$        tt2b=MPI_WTIME()
@@ -473,7 +472,6 @@ subroutine conduction_cg (ilevel,Nsub,itemp)
 
 111 format('   Entering conduction_cg')
 112 format('   ==> Step=',i5,' Error=',5(1pe10.3,1x))!,e23.15)
-115 format('   ==> Level=',i5,' Step=',i5,' Error=',2(1pe10.3,1x))
 
   deallocate(liste_ind)
 
@@ -492,8 +490,8 @@ contains
     integer::this
 
     pdtvect=0.0d0
-    local_sum = cmplx(0.0d0,0.0d0)
-    global_sum = cmplx(0.0d0,0.0d0)
+    local_sum = cmplx(0.0,0.0)
+    global_sum = cmplx(0.0,0.0)
 
     do i=1,nb_ind
        this = liste_ind(i)
@@ -533,7 +531,7 @@ end subroutine conduction_cg
 !###########################################################
 !###########################################################
 !###########################################################
-subroutine cmp_matrixA_cond (ilevel,Nsub,compute,itemp)
+subroutine cmp_matrixA_cond (ilevel,compute,itemp)
   !------------------------------------------------------------------
   ! This routine computes the matrix A to vect_in and create vect_out
   ! compute = 1 : residu           	return B - Ax
@@ -541,17 +539,12 @@ subroutine cmp_matrixA_cond (ilevel,Nsub,compute,itemp)
   ! compute = 3 : Preconditionner         return diag(A)
   ! compute = 4 : Compute flux in rad_flux
   !------------------------------------------------------------------
-
   use amr_commons
   use hydro_commons
   implicit none
-
-  integer,intent(IN)::compute,ilevel,Nsub,itemp
-
-  integer ,dimension(1:nvector,0:2*ndim)::  igridn
-  integer ,dimension(1:nvector) ::          ind_cell , ind_grid
-
-  integer :: i,idim,ind,igrid,ngrid,ncache,iskip
+  integer,intent(IN)::compute,ilevel,itemp
+  integer ,dimension(1:nvector) :: ind_grid
+  integer :: i,igrid,ngrid,ncache
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)
@@ -600,8 +593,8 @@ end function kpara_ana
 !################################################################
 subroutine compute_Tau_equi_vol(Tau_ei_vol)
   use amr_commons,ONLY:dp
-  use hydro_commons,only:coulomb_log,f_spitzer,mu_electron
-  use cooling_module,ONLY:kB,mH
+  use hydro_commons,only:coulomb_log
+  use constants,ONLY:kB,mH
   implicit none
   real(dp)::Z_i,electron_charge,electron_mass
   real(dp),intent(OUT)::Tau_ei_vol
@@ -625,31 +618,33 @@ end subroutine compute_Tau_equi_vol
 subroutine make_boundary_conduction(ilevel,itemp)
   use amr_commons
   use hydro_commons
-  use cooling_module,ONLY:kB,mH,clight
+  use constants,ONLY:kB,mH
   implicit none
   ! -------------------------------------------------------------------
   ! This routine set up boundary conditions for fine levels.
   ! -------------------------------------------------------------------
   integer,intent(IN)::ilevel,itemp
   integer::ibound,boundary_dir,idim,inbor
-  integer::i,ncache,ivar,igrid,ngrid,ind,iperp1,iperp2,iplane,icell
-  integer::iskip,iskip_ref,nx_loc,ix,iy,iz,igrp,gdim
+  integer::i,ncache,ivar,igrid,ngrid,ind,iperp1,iperp2
+  integer::iskip,iskip_ref,nx_loc,ix,iy,iz,gdim
   integer,dimension(1:8)::ind_ref,alt
   integer,dimension(1:2,1:4)::ind0
   integer,dimension(1:nvector)::ind_grid,ind_grid_ref
   integer,dimension(1:nvector)::ind_cell,ind_cell_ref
 
   real(dp)::dx,dx_loc,scale,switch
-  real(dp)::rosseland_ana
   real(dp),dimension(1:3)::skip_loc,gs
   real(dp),dimension(1:twotondim,1:3)::xc
   real(dp),dimension(1:nvector,1:ndim)::xx
   real(dp),dimension(1:nvector,1:nvar+3)::uu
-  real(dp)::dd,t2,usquare,emag,erad_loc,eps,ekin,ecr,Cv,rho
+  real(dp)::dd,usquare,emag,erad_loc,eps,ekin,rho
   real(dp)::scale_kappa
   real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
-  real(dp)::a_R,radiation_Source,kpara_ana,Cv1,Cv1_electron,Cv1_ion
-  integer ::ind_eint,ind_Tenew,ind_Teold,ind_Cve,igroup
+  real(dp)::kpara_ana,Cv1,Cv1_electron,Cv1_ion
+  integer ::ind_eint,ind_Tenew,ind_Teold,ind_Cve
+#if NENER>0
+  integer::igroup
+#endif
 
   ind_eint = nvar+2
   ind_Tenew = 5 
@@ -901,9 +896,11 @@ subroutine make_boundary_conduction(ilevel,itemp)
                  erad_loc = 0.0d0
 #if NENER>0
                  if(twotemp)then
+#if NENER>2
                     do igroup=2,nener
                        erad_loc = erad_loc + uu(i,8+igroup)
                     enddo
+#endif
                  else
                     do igroup=1,nener
                        erad_loc = erad_loc + uu(i,8+igroup)
@@ -957,20 +954,21 @@ end subroutine make_boundary_conduction
 subroutine cmp_energy_conduction(Etype,itemp)
   use amr_commons
   use hydro_commons
-  use cooling_module,ONLY:kB,mH,clight
+  use constants,ONLY:kB,mH
   implicit none
   integer,intent(in) :: Etype ! Etype=1 : beginning ; Etype=2 : end
   integer,intent(in) :: itemp
-  integer ::i,idim,this,mvar,igroup
+  integer ::i,idim,this,mvar
   real(dp)::usquare,Cv,eps,ekin,emag,rho,erad_loc
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp)::Tp_loc
   real(dp)::eps_electron,eps_ion
   real(dp)::Cv_electron,Cv_ion,Cv_loc
   real(dp)::Cv1_electron,Cv1_ion,Cv1
-
+#if NENER>0
+  integer::igroup
+#endif
   ! EOS
-  real(dp) :: dd,ee
   integer ::ind_eint,ind_Tenew,ind_Teold,ind_Cve
 
   ind_eint = nvar+2
@@ -1028,9 +1026,11 @@ subroutine cmp_energy_conduction(Etype,itemp)
      erad_loc = 0.0d0
 #if NENER>0
      if(twotemp)then
+#if NENER>1
         do igroup=2,nener
            erad_loc = erad_loc + uold(this,8+igroup)
         enddo
+#endif
      else
         do igroup=1,nener
            erad_loc = erad_loc + uold(this,8+igroup)

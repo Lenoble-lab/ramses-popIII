@@ -43,7 +43,7 @@ subroutine flag_coarse
         end do
      end do
   end do
-  if(verbose)write(*,112)nflag  
+  if(verbose)write(*,112)nflag
   call make_virtual_coarse_int(flag1(1))
   if(simple_boundary)call make_boundary_coarse
 
@@ -82,7 +82,7 @@ subroutine flag_fine(ilevel,icount)
 
   ! Step 3: if cell satisfies user-defined physical citeria,
   ! then flag cell for refinement.
-  call userflag_fine(ilevel)    
+  call userflag_fine(ilevel)
   if(verbose)write(*,*) '  ==> end step 3',nflag
 
   ! Step 4: make nexpand cubic buffers around flagged cells.
@@ -155,7 +155,7 @@ subroutine init_flag(ilevel)
         end do
      end if
   end if
-  
+
   ! Update boundaries
   call make_virtual_fine_int(flag1(1),ilevel)
   if(simple_boundary)call make_boundary_flag(ilevel)
@@ -170,7 +170,7 @@ subroutine test_flag(ilevel)
   implicit none
   integer::ilevel
   !---------------------------------------------------------
-  ! This routine sets flag1 to 1 if cell is refined and 
+  ! This routine sets flag1 to 1 if cell is refined and
   ! contains a flagged son or a refined son.
   ! This ensures that refinement rules are satisfied.
   !---------------------------------------------------------
@@ -215,9 +215,9 @@ subroutine ensure_ref_rules(ilevel)
   implicit none
   integer::ilevel
   !-----------------------------------------------------------------
-  ! This routine determines if all grids at level ilevel are 
-  ! surrounded by 26 neighboring grids, in order to enforce the 
-  ! strict refinement rule. 
+  ! This routine determines if all grids at level ilevel are
+  ! surrounded by 26 neighboring grids, in order to enforce the
+  ! strict refinement rule.
   ! Used in case of adaptive time steps only.
   !-----------------------------------------------------------------
   integer::i,ind,iskip,igrid,ngrid,ncache
@@ -233,14 +233,14 @@ subroutine ensure_ref_rules(ilevel)
      do i=1,ngrid
         ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
      end do
-     
+
      ! Gather neighboring father cells (should be present anytime !)
      do i=1,ngrid
         ind_cell(i)=father(ind_grid(i))
      end do
      call get3cubefather(ind_cell,nbors_father_cells,nbors_father_grids &
           & ,ngrid,ilevel)
-     
+
      do i=1,ngrid
         ok(i)=.true.
      end do
@@ -256,7 +256,7 @@ subroutine ensure_ref_rules(ilevel)
            endif
         end do
      end do
-     
+
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
         do i=1,ngrid
@@ -273,7 +273,7 @@ subroutine ensure_ref_rules(ilevel)
   call make_virtual_fine_int(flag1(1),ilevel)
   if(simple_boundary)call make_boundary_flag(ilevel)
 
-end subroutine ensure_ref_rules 
+end subroutine ensure_ref_rules
 !###############################################################
 !###############################################################
 !###############################################################
@@ -286,30 +286,27 @@ subroutine userflag_fine(ilevel)
   integer::ilevel
   ! -------------------------------------------------------------------
   ! This routine flag for refinement cells that satisfies
-  ! some user-defined physical criteria at the level ilevel. 
+  ! some user-defined physical criteria at the level ilevel.
   ! -------------------------------------------------------------------
-  integer::i,j,ncache,nok,ix,iy,iz,iskip
-  integer::igrid,ind,idim,ngrid,ivar
+  integer::i,ncache,nok,ix,iy,iz,iskip
+  integer::igrid,ind,idim,ngrid
   integer::nx_loc
   integer,dimension(1:nvector),save::ind_grid,ind_cell
-  integer,dimension(1:nvector,0:twondim),save::igridn
-  integer,dimension(1:nvector,1:twondim),save::indn
 
   logical,dimension(1:nvector),save::ok
 
-  real(dp)::dx,dx_loc,scale
-  real(dp)::d0,dx_min,vol_min,mstar,msnk,nISM,nCOM
+  real(dp)::dx,dx_loc,scale,dx_min
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
   real(dp),dimension(1:nvector,1:ndim),save::xx
-  
+
   logical::prevent_refine
 
   if(ilevel==nlevelmax)return
   if(numbtot(1,ilevel)==0)return
 
-  ! Conversion factor from user units to cgs units                              
+  ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
   ! Mesh size at level ilevel
@@ -326,20 +323,25 @@ subroutine userflag_fine(ilevel)
 
   ! Do we prevent the whole level from refining ?
   prevent_refine=.false.
-  
+
   ! Prevent over refinement due to gas cooling
   ! This translates into :
   ! - a constant physical resolution at low redshift (ilevel<=nlevelmax_part+nlevel_collapse)
   ! - a constant comobile resolution at high redshift (ilevel>nlevelmax_part+nlevel_collapse)
   if(cosmo.and.cooling)then
-     ! Finest cell size                                                      
-     dx_min=(0.5D0**nlevelmax)*scale
-     ! Test is designed so that nlevelmax is activated at aexp~0.8
-     if(ilevel.gt.nlevelmax_part+nlevel_collapse)then
-        if(dx_loc<(4d0**(1d0/ndim))*(dx_min/aexp)) prevent_refine=.true.
+     if(constant_physical_resolution) then
+        ! Finest cell size                                                      
+        dx_min=(0.5D0**nlevelmax)*scale
+        ! Test is designed so that nlevelmax is activated at aexp~0.8
+        if(ilevel.gt.nlevelmax_part+nlevel_collapse)then
+           if(dx_loc<(4d0**(1d0/ndim))*(dx_min/aexp)) prevent_refine=.true.
+        endif
+     endif
+     if(.not.prevent_refine)then
+        if(nlevelmax_current.le.ilevel) nlevelmax_current = ilevel+1
      endif
   endif
-  
+
   if(prevent_refine)return
 
   ! Set position of cell centers relative to grid center
@@ -392,7 +394,7 @@ subroutine userflag_fine(ilevel)
                     xx(i,idim)=(xx(i,idim)-skip_loc(idim))*scale
                  end do
               end do
-              call geometry_refine(xx,ind_cell,ok,ngrid,ilevel)
+              call geometry_refine(xx,ok,ngrid,ilevel)
            end if
         end if
 
@@ -403,7 +405,7 @@ subroutine userflag_fine(ilevel)
               nok=nok+1
            end if
         end do
-        
+
         do i=1,ngrid
            if(ok(i))flag1(ind_cell(i))=1
         end do
@@ -478,7 +480,7 @@ subroutine poisson_refine(ind_cell,ok,ncell,ilevel)
         endif
      endif
 
-  else 
+  else
 
      if(hydro)then
         d_scale=mass_sph/vol_loc
@@ -494,14 +496,13 @@ end subroutine poisson_refine
 !#####################################################################
 !#####################################################################
 !#####################################################################
-subroutine geometry_refine(xx,ind_cell,ok,ncell,ilevel)
+subroutine geometry_refine(xx,ok,ncell,ilevel)
   use amr_commons
   use pm_commons
   use hydro_commons
   use poisson_commons
   implicit none
   integer::ncell,ilevel
-  integer,dimension(1:nvector)::ind_cell
   real(dp),dimension(1:nvector,1:ndim)::xx
   logical ,dimension(1:nvector)::ok
   !-------------------------------------------------
@@ -525,25 +526,25 @@ subroutine geometry_refine(xx,ind_cell,ok,ncell,ilevel)
         xn=0.0d0; yn=0.0d0; zn=0.0d0
         xn=abs(xx(i,1)-xr)
         if(cosmo .and. xn>0.5) then
-           xn=1.0-xn
+           xn=1.0d0-xn
         endif
         xn=2.0d0*xn/rr
 #if NDIM > 1
         yn=abs(xx(i,2)-yr)
         if(cosmo .and. yn>0.5) then
-           yn=1.0-yn
+           yn=1.0d0-yn
         endif
         yn=2.0d0*yn/(aa*rr)
 #endif
 #if NDIM >2
         zn=abs(xx(i,3)-zr)
         if(cosmo .and. zn>0.5) then
-           zn=1.0-zn
+           zn=1.0d0-zn
         endif
         zn=2.0d0*zn/(bb*rr)
 #endif
         if(er<10)then
-           r=(xn**er+yn**er+zn**er)**(1.0/er)
+           r=(xn**er+yn**er+zn**er)**(1/er)
         else
            r=max(xn,yn,zn)
         end if
@@ -562,11 +563,11 @@ subroutine smooth_fine(ilevel)
   integer::ilevel
   ! -------------------------------------------------------------------
   ! Dilatation operator.
-  ! This routine makes one cell width cubic buffer around flag1 cells 
+  ! This routine makes one cell width cubic buffer around flag1 cells
   ! at level ilevel by following these 3 steps:
-  ! step 1: flag1 cells with at least 1 flag1 neighbors (if ndim > 0) 
-  ! step 2: flag1 cells with at least 2 flag1 neighbors (if ndim > 1) 
-  ! step 3: flag1 cells with at least 2 flag1 neighbors (if ndim > 2) 
+  ! step 1: flag1 cells with at least 1 flag1 neighbors (if ndim > 0)
+  ! step 2: flag1 cells with at least 2 flag1 neighbors (if ndim > 1)
+  ! step 3: flag1 cells with at least 2 flag1 neighbors (if ndim > 2)
   ! Array flag2 is used as temporary workspace.
   ! -------------------------------------------------------------------
   integer::ismooth
@@ -575,7 +576,7 @@ subroutine smooth_fine(ilevel)
   integer,dimension(1:3)::n_nbor
   integer,dimension(1:nvector),save::ind_grid,ind_cell
   integer,dimension(1:nvector,0:twondim),save::igridn
-  
+
   if(ilevel==nlevelmax)return
   if(numbtot(1,ilevel)==0)return
 
@@ -650,11 +651,11 @@ subroutine count_nbors(igridn,ind,n_nbor,nn)
   integer::ind,nn,n_nbor
   integer,dimension(1:nvector,0:twondim)::igridn
   !----------------------------------------------------
-  ! This routine computes the number of neighbors 
+  ! This routine computes the number of neighbors
   ! for cell ind in grid igridn(:,0) for which flag1=1.
   ! The user must provide the neighboring grids index
   ! stored in igridn(:,:) and the threshold n_nbor
-  ! If the number of flag1 neighbors exceeds n_nbor, 
+  ! If the number of flag1 neighbors exceeds n_nbor,
   ! then cell is marked with flag2=1
   !----------------------------------------------------
   integer::i,in,iskip
@@ -689,11 +690,11 @@ subroutine count_nbors2(igridn,ind,n_nbor,nn)
   integer::ind,nn,n_nbor
   integer,dimension(1:nvector,0:twondim)::igridn
   !----------------------------------------------------
-  ! This routine computes the number of neighbors 
+  ! This routine computes the number of neighbors
   ! for cell ind in grid igridn(:,0) for which flag2=1.
   ! The user must provide the neighboring grids index
   ! stored in igridn(:,:) and the threshold n_nbor
-  ! If the number of flag2 neighbors exceeds n_nbor, 
+  ! If the number of flag2 neighbors exceeds n_nbor,
   ! then cell is marked with flag1=1
   !----------------------------------------------------
   integer::i,in,iskip
@@ -725,7 +726,7 @@ subroutine init_refmap
   use amr_commons
   implicit none
 
-  integer::ilevel,ivar
+  integer::ilevel
 
   if(verbose)write(*,*)'Entering init_refmap'
   do ilevel=nlevelmax,1,-1
@@ -742,41 +743,36 @@ end subroutine init_refmap
 subroutine init_refmap_fine(ilevel)
   use amr_commons
   use hydro_commons
+  use mpi_mod
   implicit none
 #ifndef WITHOUTMPI
-  include 'mpif.h'
+  integer::info
+  integer::dummy_io,info2
 #endif
   integer::ilevel
-  
-  integer::i,icell,igrid,ncache,iskip,ngrid,ilun
-  integer::ind,idim,ivar,ix,iy,iz,nx_loc
-  integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
-  integer::buf_count,info,nvar_in
-  integer ,dimension(1:nvector),save::ind_grid,ind_cell
 
-  real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(dp)::dx,rr,vx,vy,vz,ek,ei,pp,xx1,xx2,xx3,dx_loc,scale
+  integer::i,icell,igrid,ncache,iskip,ilun
+  integer::ind,ix,iy,iz,nx_loc
+  integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
+  integer::buf_count
+
+  real(dp)::dx,xx1,xx2,xx3,dx_loc,scale
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
-  real(dp),dimension(1:nvector)       ,save::vv
-  real(dp),dimension(1:nvector,1:ndim),save::xx
-  real(dp),dimension(1:nvector,1:nvar),save::uu
 
   real(dp),allocatable,dimension(:,:,:)::init_array
   real(kind=4),allocatable,dimension(:,:)  ::init_plane
 
-  logical::error,ok_file1,ok_file2,ok_file
+  logical::error,ok_file
   character(LEN=80)::filename
-  character(LEN=5)::nchar,ncharvar
   integer,parameter::tag=1103
-  integer::dummy_io,info2
 
   if(numbtot(1,ilevel)==0)return
   if(verbose)write(*,111)ilevel
 
   ! Mesh size at level ilevel in coarse cell units
   dx=0.5D0**ilevel
-  
+
   ! Set position of cell centers relative to grid center
   do ind=1,twotondim
      iz=(ind-1)/4
@@ -786,7 +782,7 @@ subroutine init_refmap_fine(ilevel)
      if(ndim>1)xc(ind,2)=(dble(iy)-0.5D0)*dx
      if(ndim>2)xc(ind,3)=(dble(iz)-0.5D0)*dx
   end do
-  
+
   ! Local constants
   nx_loc=(icoarse_max-icoarse_min+1)
   skip_loc=(/0.0d0,0.0d0,0.0d0/)
@@ -802,16 +798,16 @@ subroutine init_refmap_fine(ilevel)
   !--------------------------------------
   if(multiple)then
      filename=TRIM(initfile(ilevel))//'/dir_refmap/ic_refmap.00001'
-     INQUIRE(file=filename,exist=ok_file2)
+     INQUIRE(file=filename,exist=ok_file)
   else
      filename=TRIM(initfile(ilevel))//'/ic_refmap'
-     INQUIRE(file=filename,exist=ok_file2)
+     INQUIRE(file=filename,exist=ok_file)
   endif
-  if (.not. ok_file2)then
+  if (.not. ok_file)then
      if(myid==1)write(*,*)'File '//TRIM(filename)//' not found'
      call clean_stop
   endif
-     
+
   !-------------------------------------------------------------------------
   ! First step: compute level boundaries in terms of initial condition array
   !-------------------------------------------------------------------------
@@ -819,7 +815,7 @@ subroutine init_refmap_fine(ilevel)
      i1_min=n1(ilevel)+1; i1_max=0
      i2_min=n2(ilevel)+1; i2_max=0
      i3_min=n3(ilevel)+1; i3_max=0
-     do ind=1,twotondim           
+     do ind=1,twotondim
         do i=1,ncache
            igrid=active(ilevel)%igrid(i)
            xx1=xg(igrid,1)+xc(ind,1)-skip_loc(1)
@@ -869,8 +865,8 @@ subroutine init_refmap_fine(ilevel)
         end if
      endif
 #endif
-     
-     ilun=ncpu+myid+10
+
+     ilun=ncpu+myid+103
      open(ilun,file=filename,form='unformatted')
      rewind ilun
      read(ilun) ! skip first line
@@ -904,7 +900,7 @@ subroutine init_refmap_fine(ilevel)
         if(myid==1)then
            read(10) ((init_plane(i1,i2),i1=1,n1(ilevel)),i2=1,n2(ilevel))
         else
-           init_plane=0.0
+           init_plane=0
         endif
         buf_count=n1(ilevel)*n2(ilevel)
 #ifndef WITHOUTMPI
@@ -919,9 +915,9 @@ subroutine init_refmap_fine(ilevel)
      end do
      if(myid==1)close(10)
   endif
-  
+
   if(ncache>0)then
-     
+
      ! Loop over cells
      do ind=1,twotondim
         iskip=ncoarse+(ind-1)*ngridmax
@@ -949,8 +945,8 @@ subroutine init_refmap_fine(ilevel)
 
   ! Deallocate initial conditions array
   if(ncache>0)deallocate(init_array)
-  deallocate(init_plane) 
-  
+  deallocate(init_plane)
+
 111 format('   Entering init_refmap_fine ',I2)
 
 end subroutine init_refmap_fine
