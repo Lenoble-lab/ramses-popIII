@@ -303,7 +303,7 @@ subroutine read_hydro_params(nml_ok)
      nml_ok=.false.
   endif
 #endif
-  
+
   !--------------------------------------------------
   ! Check for non-thermal energies
   !--------------------------------------------------
@@ -334,45 +334,46 @@ subroutine read_hydro_params(nml_ok)
   if(sn2_real_delay)        t_sne=50.               ! SNe explode up to 50 Myr. 
   !Note: t_sne<<50 would reduce the SN rate per particle if sn2_real_delay=.true. 
   if(TRIM(feedback_model).eq.'mechanical')   f_w=-1 ! prevent thermal or kinetic feedback
-  if(is_oxygen) write(*,*) 'is_oxygen=.true., so tracking oxygen abundance'
-  if(TRIM(feedback_model).ne.'agertz' .and. is_oxygen .and. myid==1) &
-       write(*,*) 'is_oxygen injection only works with agertz feedback'
-  if(TRIM(star_maker).ne.'agertz' .and. is_oxygen .and. myid==1) &
-       write(*,*) 'is_oxygen  trackingonly works with agertz SF'
-  if(KMT09 .and. .not. metal) then
-     write(*,*) 'Careful: KMT09 only works if metal=.true.'
+  if(myid==1)
+     if(is_oxygen) write(*,*) 'is_oxygen=.true., so tracking oxygen abundance'
+     if(TRIM(feedback_model).ne.'agertz' .and. is_oxygen) &
+          write(*,*) 'is_oxygen injection only works with agertz feedback'
+     if(KMT09 .and. .not. metal) then
+        write(*,*) 'Careful: KMT09 only works if metal=.true.'
+     endif
   endif
 
   !--------------------------------------------------
   ! Check for degeneracy between namelist parameters
   !--------------------------------------------------
-  if (sf_virial.or.((.not.sf_virial).and.(TRIM(star_maker)=='density'))) then
-     vol_min=((0.5D0**nlevelmax)*boxlen)**ndim
-     if(n_star>0.and.(0.9*m_star/vol_min>n_star)) then
-        if(myid==1)write(*,*)'The density threshold n_star can be taken over by the criterion 0.9*m_star/vol_loc'
+  if(myid==1)
+     if (sf_virial.or.((.not.sf_virial).and.(TRIM(star_maker)=='density'))) then
+        vol_min=((0.5D0**nlevelmax)*boxlen)**ndim
+        if(n_star>0.and.(0.9*m_star/vol_min>n_star)) then
+           write(*,*)'The density threshold n_star can be taken over by the criterion 0.9*m_star/vol_loc'
+        endif
      endif
-  endif
-  
-  if (nsn2mass>0.and.(m_star>0.or.fstar_min>0)) then
-     if(myid==1)write(*,*)'The parameter nsn2mass is rendered useless by either fstar_min or m_star'
-  else if(nsn2mass>0.and.eta_sn<=0)then
-     write(*,*) 'You must define a positive eta_sn in order to use nsn2mass.'
-     call clean_stop
-  endif
-
-  if ((m_star>0).and.(fstar_min>0)) then
-    if(myid==1)write(*,*)'The parameter fstar_min is rendered useless by m_star'
-  endif
-
-  if (TRIM(star_imf).ne.''.and.((M_SNII.ne.10).or.(eta_sn>0))) then
-     if(myid==1)write(*,*)'The parameters M_SNII and eta_sn are overwritten by star_imf'
-  endif
-
+   
+     if ((m_star>0).and.(fstar_min>0)) then
+       write(*,*)'The parameter fstar_min is rendered useless by m_star'
+     endif
+   
+     if (TRIM(star_imf).ne.''.and.((M_SNII.ne.10).or.(eta_sn>0))) then
+        write(*,*)'The parameters M_SNII and eta_sn are overwritten by star_imf'
+     endif
+   endif
+     
+   if (myid==1.and.nsn2mass>0.and.(m_star>0.or.fstar_min>0)) then
+      write(*,*)'The parameter nsn2mass is rendered useless by either fstar_min or m_star'
+   else if(nsn2mass>0.and.eta_sn<=0)then
+      write(*,*) 'You must define a positive eta_sn in order to use nsn2mass.'
+      call clean_stop
+   endif
+   
   if(m_star<0.and.fstar_min<0.and.nsn2mass<0)then
-     if(myid==1)write(*,*) 'You have to set either m_star, fstar_min or nsn2mass positive.'
+     write(*,*) 'You have to set either m_star, fstar_min or nsn2mass positive.'
      call clean_stop
   endif 
-
 
   !--------------------------------------------------
   ! IMF-dependent M_SNII and mass loss [TK]
