@@ -747,6 +747,7 @@ subroutine get_sfeff_virial()
   ! Check if star formation allowed in given cells and, if so,
   ! calculate and return local star formation efficiency
   !-----------------------------------------------------------------
+  implicit none
   ! TODO: when f2008 is obligatory - remove this and replace erfc_pre_f08 below by
   ! the f2008 intrinsic erfc() function:
   real(dp) erfc_pre_f08
@@ -1028,6 +1029,7 @@ subroutine get_sfeff_non_virial()
   ! Check if star formation allowed in given cells and, if so,
   ! calculate and return local star formation efficiency
   !-----------------------------------------------------------------
+  implicit none
   real(dp),dimension(0:twondim) ::darr,uarr,varr,warr
   real(dp)::d_gmc,lamjt
   real(dp)::px_div,py_div,pz_div,Jx,Jy,Jz,rho_local
