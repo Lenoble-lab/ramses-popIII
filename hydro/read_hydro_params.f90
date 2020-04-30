@@ -334,7 +334,7 @@ subroutine read_hydro_params(nml_ok)
   if(sn2_real_delay)        t_sne=50.               ! SNe explode up to 50 Myr. 
   !Note: t_sne<<50 would reduce the SN rate per particle if sn2_real_delay=.true. 
   if(TRIM(feedback_model).eq.'mechanical')   f_w=-1 ! prevent thermal or kinetic feedback
-  if(myid==1)
+  if(myid==1) then
      if(is_oxygen) write(*,*) 'is_oxygen=.true., so tracking oxygen abundance'
      if(TRIM(feedback_model).ne.'agertz' .and. is_oxygen) &
           write(*,*) 'is_oxygen injection only works with agertz feedback'
@@ -346,7 +346,7 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   ! Check for degeneracy between namelist parameters
   !--------------------------------------------------
-  if(myid==1)
+  if(myid==1) then
      if (sf_virial.or.((.not.sf_virial).and.(TRIM(star_maker)=='density'))) then
         vol_min=((0.5D0**nlevelmax)*boxlen)**ndim
         if(n_star>0.and.(0.9*m_star/vol_min>n_star)) then
@@ -363,15 +363,15 @@ subroutine read_hydro_params(nml_ok)
      endif
    endif
      
-   if (myid==1.and.nsn2mass>0.and.(m_star>0.or.fstar_min>0)) then
-      write(*,*)'The parameter nsn2mass is rendered useless by either fstar_min or m_star'
-   else if(nsn2mass>0.and.eta_sn<=0)then
-      write(*,*) 'You must define a positive eta_sn in order to use nsn2mass.'
-      call clean_stop
-   endif
+  if (nsn2mass>0.and.(m_star>0.or.fstar_min>0)) then
+     if(myid==1)write(*,*)'The parameter nsn2mass is rendered useless by either fstar_min or m_star'
+  else if(nsn2mass>0.and.eta_sn<=0)then
+     if(myid==1)write(*,*) 'You must define a positive eta_sn in order to use nsn2mass.'
+     call clean_stop
+  endif
    
   if(m_star<0.and.fstar_min<0.and.nsn2mass<0)then
-     write(*,*) 'You have to set either m_star, fstar_min or nsn2mass positive.'
+     if(myid==1)write(*,*) 'You have to set either m_star, fstar_min or nsn2mass positive.'
      call clean_stop
   endif 
 
