@@ -138,7 +138,8 @@ subroutine read_hydro_params(nml_ok)
        & conduction,conduction_ion,twotemp,isotrope_cond,slopelim_cond,k_perp,f_spitzer,cr_diffusion &
        & ,M0,r_length,testcase,fix_temp_diff,Dcr,saturation,coupling,epsilon_diff,coupling_out_of_conduction &
        & ,semi_implicit,alfven_diff_coeff,flinj,Tfloor,RelVar,TCRmax,TCRmin &
-       & ,streaming_diffusion,streaming_heating,DCRmax,nlength_str,cooling_cr,fudge_streamboost
+       & ,streaming_diffusion,streaming_heating,DCRmax,nlength_str,cooling_cr,fudge_streamboost &
+       & ,fcr, fecr
 #endif
 
   ! Read namelist file
