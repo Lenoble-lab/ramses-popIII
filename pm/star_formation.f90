@@ -1313,11 +1313,11 @@ subroutine get_sfeff_non_virial()
               end do
 #endif
               cs2  = max(cs2,smallc**2)
+              !rho_local = d
+              rho_local = rho(ind_cell(i)) ! be careful with dark matter particles
               if(sf_lam.gt.0) then ! Jeans length criterion
                  ! Calculate "turbulent" Jeans length in cell units, lamjt 
                  ! (see e.g. Chandrasekhar 51, Bonazzola et al 87, Federrath & Klessen 2012 eq 36)
-                 !rho_local = d
-                 rho_local = rho(ind_cell(i)) ! be careful with dark matter particles
                  lamjt = (pi*trgv + sqrt(pi*pi*trgv*trgv + 36.0*pi*cs2*factG*rho_local*dx_loc**2))/(6.0*factG*rho_local*dx_loc**2)
                  if (lamjt > sf_lam) ok(i) = .false. ! Jeans length resolved: gas is stable 
               endif
