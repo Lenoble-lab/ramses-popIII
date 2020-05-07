@@ -59,10 +59,12 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
   integer ,dimension(1:nvector,1:twotondim       ),save::nbors_father_grids
   integer ,dimension(1:nvector,0:twondim         ),save::ibuffer_father
   integer ,dimension(1:nvector,0:twondim         ),save::ind1
+  integer,dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::indpass
   real(dp),dimension(1:nvector,0:twondim  ,1:nvar+3),save::u1
   real(dp),dimension(1:nvector,1:twotondim,1:nvar+3),save::u2
 
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2,1:nvar+3),save::uloc
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2,1:nvar+3),save::upass
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::facdx
   real(dp),dimension(1:nvector,if1:if2,jf1:jf2,kf1:kf2,1:nvar,1:ndim),save::flux
 
@@ -100,6 +102,9 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
 
   residu     = 0.0d0
   residu_loc = 0.0d0
+
+  uloc =0.0d0
+  upass=0.0d0
 
   ! Mesh spacing in that level
   nx_loc=icoarse_max-icoarse_min+1
@@ -189,23 +194,33 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
         ! Gather hydro variables
         do ivar=1,nvar+3
            do i=1,nexist
-              uloc(ind_exist(i),i3,j3,k3,ivar)=uold(ind_cell(i),ivar)
+              indpass(ind_exist(i),i3,j3,k3)=ind_cell(i) !! YD: test
+              uloc (ind_exist(i),i3,j3,k3,ivar)=uold(ind_cell(i),ivar)
+              upass(ind_exist(i),i3,j3,k3,ivar)=uold(ind_cell(i),ivar)
               facdx(ind_exist(i),i3,j3,k3)=1.0d0
 
-              if(compute==2 .and. ivar==2)then 
-                 uloc(ind_exist(i),i3,j3,k3,ivar)=unew(ind_cell(i),ivar)
-                 if(son(ind_cell(i))>0) uloc(ind_exist(i),i3,j3,k3,ivar)=0.0d0! neighbor cell at ilevel+1, put value to zero in vector because it is considered as a Dirichlet BC, i.e. in the RHS
+              if(compute==2 .and. ivar==1)then 
+                 upass(ind_exist(i),i3,j3,k3,ivar)=unew(ind_cell(i),3) ! y of PBiCGSTAB
+                 ! neighbor cell at ilevel+1, put value to zero in vector
+                 ! because it is considered as a Dirichlet BC, i.e. in the RHS
+                 if(son(ind_cell(i))>0) upass(ind_exist(i),i3,j3,k3,ivar)=0.0d0
+              endif
+              if(compute==4 .and. ivar==2)then 
+                 upass(ind_exist(i),i3,j3,k3,ivar)=unew(ind_cell(i),8)  ! z of PBiCGSTAB
+                 ! neighbor cell at ilevel+1, put value to zero in vector
+                 ! because it is considered as a Dirichlet BC, i.e. in the RHS
+                 if(son(ind_cell(i))>0) upass(ind_exist(i),i3,j3,k3,ivar)=0.0d0
               endif
 
            end do
            do i=1,nbuffer
-!!$              if(interpol_type_cond.gt.0)then
-!!$                 facdx(ind_nexist(i),i3,j3,k3)=1.0d0
-!!$              else
-!!$                 facdx(ind_nexist(i),i3,j3,k3)=1.5d0
-!!$              endif
+              indpass(ind_nexist(i),i3,j3,k3)=ind_son !! YD: test
               uloc (ind_nexist(i),i3,j3,k3,ivar)=u2(i,ind_son,ivar)
-              if(compute==2 .and. ivar==2)uloc(ind_nexist(i),i3,j3,k3,ivar)=0.0! neighbor cell at ilevel-1, put value to zero in vector because it is considered as a Dirichlet BC, i.e. in the RHS
+              upass(ind_nexist(i),i3,j3,k3,ivar)=u2(i,ind_son,ivar)
+              ! neighbor cell at ilevel+1, put value to zero in vector
+              ! because it is considered as a Dirichlet BC, i.e. in the RHS
+              if(compute==2 .and. ivar==1)upass(ind_nexist(i),i3,j3,k3,ivar)=0.0
+              if(compute==4 .and. ivar==2)upass(ind_nexist(i),i3,j3,k3,ivar)=0.0
            end do
         end do
         
@@ -252,8 +267,8 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
                  Dpara = kpar*(Ma**2)
                  kperp=Ma**4
               end if
-              uloc(ind_exist(i),i3,j3,k3,3)=Dpara
-              uloc(ind_exist(i),i3,j3,k3,4)=kperp ! Dperp=kperp*Dpara
+              upass(ind_exist(i),i3,j3,k3,3)=Dpara
+              upass(ind_exist(i),i3,j3,k3,4)=kperp ! Dperp=kperp*Dpara
            end do
            do i=1,nbuffer
               dens= u2(i,ind_son,1)
@@ -279,8 +294,8 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
                  kperp=Ma**4
               end if
               
-              uloc(ind_nexist(i),i3,j3,k3,3)=Dpara
-              uloc(ind_nexist(i),i3,j3,k3,4)=kperp ! Dperp=kperp*Dpara
+              upass(ind_nexist(i),i3,j3,k3,3)=Dpara
+              upass(ind_nexist(i),i3,j3,k3,4)=kperp ! Dperp=kperp*Dpara
            end do
         endif
 
@@ -313,7 +328,8 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
 
            deCR  =MAX(bdeCR,va*uloc(l,i1,j1,k1,ind_cr1)/DCRmax_code)
            length=MIN(uloc(l,i1,j1,k1,ind_cr1)/deCR,nlength_str*dx)
-           uloc(l,i1,j1,k1,3)=va*length*gamma_rad(1)
+           upass(l,i1,j1,k1,3)=va*length*gamma_rad(1)
+           upass(l,i1,j1,k1,4)=0.0d0
         enddo
      enddo
 #endif     
@@ -323,6 +339,8 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
      do l=1,ncache
         do j1=0,3
         do i1=0,3
+!!$           deCRx=uloc(l,i1+1,j1,k1,5)-uloc(l,i1-1,j1,k1,5)
+!!$           deCRy=uloc(l,i1,j1+1,k1,5)-uloc(l,i1,j1-1,k1,5)
            deCRx=uloc(l,i1+1,j1,k1,ind_cr1)-uloc(l,i1-1,j1,k1,ind_cr1)
            deCRy=uloc(l,i1,j1+1,k1,ind_cr1)-uloc(l,i1,j1-1,k1,ind_cr1)
            dens   = uloc(l,i1,j1,k1,1)
@@ -332,10 +350,14 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
            bnorm2  = bx**2+by**2+bz**2
            va = sqrt(bnorm2/dens)*fudge_streamboost
            bdeCR= abs(bx*deCRx + by*deCRy) / twodx / sqrt(bnorm2)
+!!$           bdeCR= sqrt(deCRx*deCRx + deCRy*deCRy) / twodx
 
            deCR  =MAX(bdeCR,va*uloc(l,i1,j1,k1,ind_cr1)/DCRmax_code)
            length=MIN(uloc(l,i1,j1,k1,ind_cr1)/deCR,nlength_str*dx)
-           uloc(l,i1,j1,k1,3)=va*length*gamma_rad(1)
+!!$           deCR  =MAX(bdeCR,va*uloc(l,i1,j1,k1,5)/DCRmax_code)
+!!$           length=MIN(uloc(l,i1,j1,k1,5)/deCR,nlength_str*dx)
+           upass(l,i1,j1,k1,3)=va*length*gamma_rad(1)
+           upass(l,i1,j1,k1,4)=0.0d0
         enddo
         enddo
      enddo
@@ -360,7 +382,8 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
 
            deCR  =MAX(bdeCR,va*uloc(l,i1,j1,k1,ind_cr1)/DCRmax_code)
            length=MIN(uloc(l,i1,j1,k1,ind_cr1)/deCR,nlength_str*dx)
-           uloc(l,i1,j1,k1,3)=va*length*gamma_rad(1)
+           upass(l,i1,j1,k1,3)=va*length*gamma_rad(1)
+           upass(l,i1,j1,k1,4)=0.0d0
         enddo
         enddo
         enddo
@@ -372,7 +395,7 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
   !-----------------------------------------------
   ! Compute energy flux due to thermal conduction
   !-----------------------------------------------
-  call crdiff_split(uloc,flux,dx,dt_imp,ncache,compute,facdx,igroup)
+  call crdiff_split(upass,flux,dx,dt_imp,ncache,compute,facdx,igroup)
 
   !-----------------------------------------------------
   ! update at level ilevel
@@ -392,11 +415,13 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
            do i=1,ncache
               if(son(ind_cell(i))==0)then        
                  if(compute==1)then
-                    residu_loc(i,i3   ,j3   ,k3   )= 0.0d0!uold(ind_cell(i),igroup)
-                 else if(compute==2)then ! compute Ap 
-                    residu_loc(i,i3   ,j3   ,k3   )=unew(ind_cell(i),2)
+                    residu_loc(i,i3   ,j3   ,k3   )=0.0d0
+                 else if(compute==2)then
+                    residu_loc(i,i3   ,j3   ,k3   )=unew(ind_cell(i),3)
                  else if(compute==3)then
                     residu_loc(i,i3   ,j3   ,k3   )=1.0d0
+                 else if(compute==4)then
+                    residu_loc(i,i3   ,j3   ,k3   )=unew(ind_cell(i),8)
                  end if
               
               endif
@@ -452,14 +477,15 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
            ! Update conservative variables new state vector
            do i=1,ncache
               if(son(ind_cell(i))==0)then
-                 
                  if(compute==1)then
-                    unew(ind_cell(i),1) = -residu_loc(i,i3   ,j3   ,k3  ) ! r0
-                    unew(ind_cell(i),2) = -residu_loc(i,i3   ,j3   ,k3  ) ! p0
-                 else if(compute==2)then ! compute Ap 
-                    unew(ind_cell(i),3) = residu_loc(i,i3   ,j3   ,k3   )
+                    unew(ind_cell(i),1     ) = -residu_loc(i,i3   ,j3   ,k3  ) ! r_0 of PBiCGSTAB
+                    unew(ind_cell(i),nvar+2) = -residu_loc(i,i3   ,j3   ,k3  ) ! rzero of PBiCGSTAB
+                 else if(compute==2)then
+                    unew(ind_cell(i),6     ) = residu_loc(i,i3   ,j3   ,k3   ) ! vi of PBiCGSTAB
                  else if(compute==3)then ! Compute 1/A
-                    unew(ind_cell(i),4) = 1.0d0!/residu(i)
+                    unew(ind_cell(i),4     ) = 1.0d0!/residu(i)
+                 else if(compute==4)then
+                    unew(ind_cell(i),nvar+1) = residu_loc(i,i3   ,j3   ,k3   ) ! t of PBiCGSTAB
                  end if
               endif
            end do

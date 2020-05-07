@@ -8,38 +8,70 @@ subroutine crdiffusion_cg (ilevel)
   include 'mpif.h'
 #endif
   !===========================================================================
-  ! Iterative solver with Conjugate Gradient method and Newton Raphson
-  ! to solve A x = b
-  !   r1      : stored in unew(i,1)
-  !   p1      : stored in unew(i,2)
-  !   Diag(A) : stored in unew(i,4)
-  !   Ap1     : stored in unew(i,3)
-  !  x1(i)    : stored in uold(i,8+nrad+ntp+ncr)(i.e. new thermal energy at time n+1)
-  !  b1(n)    : stored in unew(i,8+nrad+ntp+ncr)(i.e. thermal energy at time n)
-  ! x1(i-1)   : stored in unew(i,7)
+  ! Y. Dubois (06/2019): BiCGSTAB with slope limiter
+  ! (adapted from CG from Dubois & Commerçon (2016))
+  ! Iterative solver with Preconditionned Bi-Conjugate Gradient Stabilized 
+  ! method to solve A x = b, where b is the vector of olf variables, x is 
+  ! the vector of new (searched) variables, and A is the matrix containing the
+  ! the diffusion coefficients. M is the preconditionning matrix, which is set
+  ! to the identity matrix at the moment (i.e. the BiCGSTAB is not
+  ! preconditionned).
+  ! The corresponding algorithm is:
+  ! 
+  ! r_0=b-A*x_0
+  ! rho_0=alpha=omega_0=1
+  ! v_0=p_0=0
+  ! i=i+1
+  ! do i=1,2,3...
+  !    rho_i=(r_0,r_{i-1})
+  !    beta=(rho_i/rho_{i-1})*(alpha/omega_{i-1})
+  !    p_i=r_{i-1}+beta*(p_i-omega_{i-1}*v_{i-1})
+  !    y=M^-1*p_i
+  !    v_i=A*y
+  !    alpha=rho_i/(r_zero,v_i)
+  !    s=r_{i-1}-alpha*v_{i}
+  !    if(||s|| < tol) then
+  !       x_i=x_{i-1}+alpha*p_i
+  !       exit loop
+  !    z=M^-1*s
+  !    t=A*z
+  !    omega_i=(t,s)/(t,t)
+  !    r_i=s-omega_i*t
+  !    x_i=x_{i-1}+alpha*y+omega_i*z
+  !    if(|r_i|/|r_0| < tol) exit loop
+  ! enddo
+  !
+  !===========================================================================
+  !   ri      : stored in unew(i,1)
+  !   pi      : stored in unew(i,2)
+  !   y       : stored in unew(i,3)
+  !   M^-1    : stored in unew(i,4) (code structure imposes diag preconditionner)
+  !   x(i)    : stored in unew(i,8+nrad+ntp+ncr)(new energy)
+  !   vi      : stored in unew(i,6)
+  !   s       : stored in unew(i,7)
+  !   z       : stored in unew(i,8)
+  !   t       : stored in unew(i,nvar+1)
+  !   rzero   : stored in unew(i,nvar+2)
+  !   M^-1*t  : stored in unew(i,nvar+3)
+  !  Do NOT use unew(i,5): placeholder for total energy minus cr (cmp_energy)
   !===========================================================================
   integer,intent(IN)::ilevel
   complex*16 :: final_sum
   real(dp)::error,error_ini,error_cg_loc,error_cg_all
-  real(dp)::alpha_cg,beta_cg,dt_exp
-  real(dp)::r2_old,r2,pAp,rhs_norm1
+  real(dp)::alpha_cg,beta_cg,dt_exp,error_s_ini
+  real(dp)::r2,pAp,rhs_norm1,rhs_norm2
   integer ::i,info,ind,iter,iskip,itermax
   integer ::this,nx_loc,nsub_imp,isub
-  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
-  real(dp)::scale_kappa,dx,dx_loc,surf_loc,vol_loc,scale
+  real(dp)::dx,dx_loc,surf_loc,scale,vol_loc
   real(dp)::min_ener,min_ener_all,max_ener,max_ener_all
-  real(dp)::dener
+  real(dp)::dener,max_loc,max_loc_all
   logical::exist_leaf_cell=.true.
-  real(dp)::scale_omega
-  integer ::ind_cr,ivar
+  integer ::ind_cr,ivar,irad
+  logical::continue_loop
+  real(dp),dimension(2)::omega_cg,rho_cg
+
   if(verbose)write(*,111)
   if(numbtot(1,ilevel)==0)return
-
-  ! Conversion factor from user units to cgs units
-  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-  scale_kappa=scale_d*scale_l*scale_v**3
-  scale_omega = (scale_d*scale_v**2*scale_l**3)*(gamma-1.0d0)/(dtnew(ilevel)*kB)
-  !  call compute_Tau_equi_vol(Tau_ei_vol)
 
   ! Rescaling factors
   ! Mesh size at level ilevel
@@ -71,20 +103,22 @@ subroutine crdiffusion_cg (ilevel)
 
   do i=1,nb_ind
      this = liste_ind(i)
-     unew(this,1:nvar)=0.0d0
+     unew(this,1:nvar+3)=0.0d0
      divu(this)=0.0d0
   end do
 
   !===================================================================
-  ! Compute gas temperature stored in unew(i,ind_Teold) and in unew(i,ind_Tenew)
+  ! Compute gas temperature stored in unew(i,ind_cr+1)
+  ! ind_cr=9  (if twotemp=.false.)
+  ! ind_cr=10 (if twotemp=.true.)
   ! 1: Etot     -> Etot-Ecr
   ! 2: Etot-Ecr -> Etot
   !===================================================================
   call cmp_energy_cr(1,vol_loc)
 
-  do ivar=1,ncr
-     ind_cr = 8+ivar
-     if(twotemp)ind_cr = 9+ivar
+  do irad=1,ncr
+     ind_cr = 8+irad
+     if(twotemp)ind_cr = 9+irad
 
   !===================================================================
   ! Begin of subcycles....
@@ -99,7 +133,7 @@ subroutine crdiffusion_cg (ilevel)
   do i=1,nb_ind
      this = liste_ind(i)
      max_ener=max(max_ener, unew(liste_ind(i),ind_cr))
-     min_ener=min(min_ener, unew(liste_ind(i),ind_cr))
+     min_ener=min(min_ener, MAX(unew(liste_ind(i),ind_cr),smallcr))
      error_cg_loc = error_cg_loc + unew(liste_ind(i),ind_cr)
      divu(this)= unew(liste_ind(i),ind_cr)
   end do
@@ -116,50 +150,41 @@ subroutine crdiffusion_cg (ilevel)
   dener=max_ener/min_ener
 
   nsub_imp=1
-!!$  if(maxval(dener) .gt. 1.d4)then
-!!$     nsub_imp=int(maxval(dener))
 !!$     dt_imp=dt_imp/real(nsub_imp)
-!!$  endif
-  if(myid==1)print*,'(CRdiff) ilevel',ilevel,'MAXIMUM OF DENER=',dener,'NSUB_IMP=',nsub_imp,error_cg_loc
+  if(myid==1)write(*,'(A,I4,A,e12.3,A,I4,E12.3)') '(CRdiff) ilevel',ilevel,' MAXIMUM OF DENER=',dener,' NSUB_IMP=',nsub_imp,error_cg_loc
 
   do isub=1,nsub_imp
 
-     ! Update virtual boundaries
-!!$     call make_virtual_fine_dp(unew(1,2),ilevel) : YD Should I update boundaries???
-!!$     call make_virtual_fine_dp(unew(1,3),ilevel)
-!!$     call make_virtual_fine_dp(unew(1,1),ilevel)
-!!$     call make_virtual_fine_dp(unew(1,4),ilevel)
+     do ivar=1,nvar+3
+        call make_virtual_fine_dp(unew(1,ivar),ilevel)
+     enddo
      call make_virtual_fine_dp(divu(1),ilevel)
-     call make_virtual_fine_dp(unew(1,ind_cr),ilevel)
+
      ! Update physical boundaries
      call make_boundary_crdiffusion(ilevel,ind_cr)
 
      !===================================================
      ! Compute r1 = b1 - A1x1 and store it into unew(i,1)
-     ! Also set p1 = r1 and store it into unew(i,2)
+     ! Also set rzero = r1    and store it into unew(i,nvar+2)
      !===================================================
      call cmp_matrixA_crdiffusion (ilevel,1,ind_cr)
-
-     !        call make_virtual_reverse_dp(unew(1,1),ilevel)
-     call make_virtual_fine_dp(unew(1,1),ilevel)
-
-     !        call make_virtual_reverse_dp(unew(1,2),ilevel)
-     call make_virtual_fine_dp(unew(1,2),ilevel)
+     ! Are not involved into matrix multiplication...
+!!$     call make_virtual_fine_dp(unew(1,1),ilevel)
+!!$     call make_virtual_fine_dp(unew(1,nvar+2),ilevel)
 
      !===================================
      ! Compute right-hand side norm (max)
      !===================================
      call dot_product(unew(:,1),unew(:,1),rhs_norm1,final_sum)
+     if(debug_bicg.and.myid==1)write(*,*)'r_0',sqrt(rhs_norm1)
 
      !===================================================
      ! Compute Preconditionner M=1/diag(A) and store it in unew(i,4)
      !===================================================
-     !ben
      call make_boundary_crdiffusion(ilevel,ind_cr)
      call cmp_matrixA_crdiffusion (ilevel,3,ind_cr)
-
-     !        call make_virtual_reverse_dp(unew(1,4),ilevel)
      call make_virtual_fine_dp(unew(1,4),ilevel)
+
      !====================================
      ! MAIN ITERATION LOOP
      !====================================     
@@ -172,99 +197,244 @@ subroutine crdiffusion_cg (ilevel)
      error=1.d2*error_ini
      error_cg_loc=1.0d0
 
+     rho_cg  (2)=1.0d0
+     alpha_cg   =1.0d0
+     omega_cg(2)=1.0d0
+     continue_loop=.true.
 if(dener>1)then
-     do while((error/error_ini>epsilon_diff .or. error_cg_loc>epsilon_diff) .and.iter<itermax)
+!!$     do while((error/error_ini>epsilon_diff .or. error_cg_loc>epsilon_diff) .and.iter<itermax)
+     do while(continue_loop)
 
         iter=iter+1
 
-        !============================================
-        ! Compute z = Mr and store it into unew(i,3)
-        !============================================
+        !=======================================================
+        ! Update old state with previous new state values
+        !=======================================================
+        rho_cg  (1)=rho_cg  (2)
+        omega_cg(1)=omega_cg(2)
 
-        do i=1,nb_ind
-           this = liste_ind(i)
-           unew(this,3) = unew(this,1) * unew(this,4)
-        end do
+        !=======================================================
+        ! rho_i = (r_0,r_{i-1})
+        !=======================================================
+        call dot_product(unew(:,1),unew(:,nvar+2),r2,final_sum)
+        rho_cg(2)=r2
+        if(debug_bicg.and.myid==1)write(*,*)'================================================='
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'rho_i',r2
+        
+        !=======================================================
+        ! beta=(rho_i/rho_{i-1})*(alpha/omega_{i-1})
+        !=======================================================
+        beta_cg=rho_cg(2)/rho_cg(1)*alpha_cg/omega_cg(1)
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'beta_cg',beta_cg
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'omega_{i-1}',omega_cg(1)
 
-        !====================================
-        ! Compute scalar r.z
-        !====================================
+        !=======================================================
+        ! p_i = r_{i-1}+beta*(p_{i-1}-omega_{i-1}*v_{i-1})
+        !=======================================================
+!!$        do i=1,nb_ind
+!!$           this=liste_ind(i)
+!!$           write(*,'(A15,es10.2)')'p_{i-1}(this)',unew(this,2)
+!!$        enddo
+!!$        do i=1,nb_ind
+!!$           this=liste_ind(i)
+!!$           write(*,'(A15,es10.2)')'v_{i-1}(this)',unew(this,6)
+!!$        enddo
+!!$        do i=1,nb_ind
+!!$           this=liste_ind(i)
+!!$           write(*,'(A15,es10.2)')'r_{i-1}(this)',unew(this,1)
+!!$        enddo
 
-        call dot_product(unew(:,1),unew(:,3),r2,final_sum)
-        r2=r2!real(final_sum)
-        !        r2=real(final_sum)
+        call cX_plus_Y_to_Z(beta_cg,unew(:,2)-omega_cg(1)*unew(:,6),unew(:,1),unew(:,2))
+!!$        call cX_plus_Y_to_Z( beta_cg            ,unew(:,2),unew(:,1),unew(:,2))
+!!$        call cX_plus_Y_to_Z(-beta_cg*omega_cg(1),unew(:,6),unew(:,2),unew(:,2))
 
-        !====================================
-        ! Compute beta factor
-        !====================================
-
-        if(iter==1)then
-           beta_cg = 0.0d0
-        else
-           beta_cg = r2/r2_old
-        end if
-        r2_old=r2
-        !====================================
-        ! Recurrence on p = z + beta*p
-        !====================================
-        call cX_plus_Y_to_Z (beta_cg,unew(:,2),unew(:,3),unew(:,2))
-        ! Update boundaries
         call make_boundary_crdiffusion(ilevel,ind_cr)
-        call make_virtual_fine_dp(unew(1,2),ilevel)
+        call make_virtual_fine_dp(unew(1,2),ilevel) ! When M will be non-diagonal (one day) it will be important
+!!$        do i=1,nb_ind
+!!$           this=liste_ind(i)
+!!$           write(*,'(A15,es10.2)')'p(this)',unew(this,2)
+!!$        enddo
 
-        !==============================================
-        ! Compute q1 = Ap1 and store it into unew(i,3)
-        !==============================================
-        call cmp_matrixA_crdiffusion (ilevel,2,ind_cr)
-
-        !        call make_virtual_reverse_dp(unew(1,3),ilevel)
-        call make_virtual_fine_dp(unew(1,3),ilevel)
-
-        !====================================
-        ! Compute p.Ap scalar product
-        !====================================
-
-        call dot_product(unew(:,2),unew(:,3),pAp,final_sum)
-        pap = pap!real(final_sum) !DDP
-        !        pap = real(final_sum) !DDP
-
-        !====================================
-        ! Compute alpha factor
-        !====================================
-        alpha_cg = r2/pAp
-
-        !====================================
-        ! Recurrence on x = x + alpha*p
-        !====================================
-        error_cg_loc=0.0d0
+        !=======================================================
+        ! Compute y = M^-1*p_i and store it into unew(i,3)
+        ! (here it works because diagonal matrix M)
+        !=======================================================
         do i=1,nb_ind
            this = liste_ind(i)
-           ! Compute the relative energy variation on one iterative step for each cell. Take the max value.
-           error_cg_loc=max(error_cg_loc, abs((alpha_cg*unew(liste_ind(i),2))/unew(liste_ind(i),ind_cr)))
+           unew(this,3) = unew(this,4) * unew(this,2)
         end do
-        ! Compute maximum error
-#ifndef WITHOUTMPI
-        call MPI_ALLREDUCE(error_cg_loc,error_cg_all,1,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
-        error_cg_loc=error_cg_all
-#endif
+        call make_virtual_fine_dp(unew(1,3),ilevel)
+        call make_boundary_crdiffusion(ilevel,ind_cr) !YD: deal with boundaries!!! (update boundaries unew(3))
 
-        call cX_plus_Y_to_Z (alpha_cg,unew(:,2),unew(:,ind_cr),unew(:,ind_cr))
+        !=======================================================
+        ! Compute v_i=Ay and store it into unew(i,6)
+        !=======================================================
+        call cmp_matrixA_crdiffusion(ilevel,2,ind_cr)
+        call make_virtual_fine_dp(unew(1,6),ilevel) 
+!!$        do i=1,nb_ind
+!!$           this=liste_ind(i)
+!!$           write(*,'(A15,es10.2)')'v(this)',unew(this,6)
+!!$        enddo
+       
+        !=======================================================
+        ! Compute (rzero,v_i)
+        !=======================================================
+        call dot_product(unew(:,nvar+2),unew(:,6),r2,final_sum)
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'(rzero,v_i)',r2
+        !=======================================================
+        ! Compute alpha=rho_i/(rzero,v_i)
+        !=======================================================
+        alpha_cg=rho_cg(2)/r2
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'alpha_cg',alpha_cg
 
-        !====================================
-        ! Recurrence on r (unew(i,1))
-        !====================================
-        call cX_plus_Y_to_Z (- alpha_cg ,unew(:,3),unew(:,1),unew(:,1))
+        !=======================================================
+        ! s=r_{i-1}-alpha*v_i
+        ! unew(i,1): r_{i-1}
+        ! unew(i,6): v_i
+        ! unew(i,7): s
+        !=======================================================
+        call cX_plus_Y_to_Z(-alpha_cg,unew(:,6),unew(:,1),unew(:,7))
+        call make_virtual_fine_dp(unew(1,7),ilevel) ! When M will be non-diagonal (one day) it will be important
+!!$        do i=1,nb_ind
+!!$           this=liste_ind(i)
+!!$           write(*,'(A15,es10.2)')'s(this)',unew(this,7)
+!!$        enddo
+        
 
-        !===================================
-        ! Compute right-hand side norm (max)
-        !===================================
-        call dot_product(unew(:,1),unew(:,1),rhs_norm1,final_sum)
-
+        ! This test can be done (if done properly and have to check here)
+        ! but unecessary CPU-wise for N iter steps, 2N calculations done
+        ! and this check might save 1 calculation
+        !=======================================================
+        ! Compute (s,s)
+        !=======================================================
+        call dot_product(unew(:,7),unew(:,7),rhs_norm1,final_sum)
         error=SQRT(rhs_norm1)
-        !        error=SQRT(real(final_sum))
-        !        error = error_cg_loc
-
+        if(iter==1)error_s_ini=error
         if(verbose)write(*,112)iter,error,error/error_ini,error_cg_loc,r2,pap
+        if(debug_bicg.and.myid==1)write(*,'(A15,2es10.2)')'|s|',error,error/error_s_ini
+
+        if(error/error_ini .le. epsilon_diff)then
+
+           continue_loop=.false.
+           !=======================================================
+           ! Compute x_i=x_{i-1}+alpha*p_i
+           ! unew(i,2     ): p_i
+           ! unew(i,ind_cr): x_{i-1}->x_i
+           !=======================================================
+           call cX_plus_Y_to_Z(alpha_cg,unew(:,2),unew(:,ind_cr),unew(:,ind_cr))           
+           
+        else
+           
+        !=======================================================
+        ! Compute z = M^-1*s and store it into unew(i,8)
+        ! (here it works because diagonal matrix M)
+        !=======================================================
+        do i=1,nb_ind
+           this = liste_ind(i)
+           unew(this,8) = unew(this,4) * unew(this,7)
+        end do
+        call make_virtual_fine_dp(unew(1,8),ilevel)
+        call make_boundary_crdiffusion(ilevel,ind_cr) !YD: deal with boundaries!!! (update boundaries unew(8))
+        
+        !=======================================================
+        ! Compute t=Az and store it into unew(i,nvar+1)
+        !=======================================================
+!!$        call make_boundary_crdiffusion(ilevel,ind_cr) !YD: deal with boundaries!!!
+        call cmp_matrixA_crdiffusion(ilevel,4,ind_cr)
+        call make_virtual_fine_dp(unew(1,nvar+1),ilevel)
+        
+        !=======================================================
+        ! Compute tprime=M^-1*t and store it into unew(i,nvar+3)
+        !=======================================================
+        do i=1,nb_ind
+           this = liste_ind(i)
+           unew(this,nvar+3) = unew(this,4) * unew(this,nvar+1)
+        end do
+        call make_virtual_fine_dp(unew(1,nvar+3),ilevel)
+
+        !=======================================================
+        ! Compute omega_i=(M^-1*t,M^-1*s)/(M^-1*t,M^-1*t)
+        !=======================================================
+        call dot_product(unew(:,nvar+3),unew(:,8     ),rhs_norm1,final_sum)
+        call dot_product(unew(:,nvar+3),unew(:,nvar+3),rhs_norm2,final_sum)
+        if(rhs_norm2.ne.0.0d0)then
+           omega_cg(2)=rhs_norm1/rhs_norm2
+        else
+           ! WARNING: this might just help the code to produce NaN more easily...
+           ! Do something different
+           omega_cg(2)=0.0d0
+        endif
+!!$           do i=1,nb_ind
+!!$              this=liste_ind(i)
+!!$              write(*,'(A15,es10.2)')'t(this)',unew(this,nvar+1)
+!!$           enddo
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'(t,s)',rhs_norm1
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'(t,t)',rhs_norm2
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2)')'omega',omega_cg(2)
+        
+        !=======================================================
+        ! Compute x_i=x_{i-1}+alpha*y+omega_i*z
+        !=======================================================
+        ! unew(i,ind_cr): x_{i-1}->x_i
+        ! unew(i,3): y
+        ! unew(i,8): z
+        !=======================================================
+        call cX_plus_Y_to_Z(alpha_cg   ,unew(:,3),unew(:,ind_cr),unew(:,ind_cr))
+        call cX_plus_Y_to_Z(omega_cg(2),unew(:,8),unew(:,ind_cr),unew(:,ind_cr))
+        ! call make_boundary_crdiffusion(ilevel,ind_cr)
+        call make_virtual_fine_dp(unew(1,ind_cr),ilevel)
+        
+        !=======================================================
+        ! Compute r_i=s-omega_i*t
+        !=======================================================
+        ! unew(i,1     ): r_i
+        ! unew(i,7     ): s
+        ! unew(i,nvar+1): t
+        !=======================================================
+        call cX_plus_Y_to_Z(-omega_cg(2),unew(:,nvar+1),unew(:,7),unew(:,1))
+        ! call make_boundary_crdiffusion(ilevel,ind_cr)
+        
+        !=======================================================
+        ! Compute (r_i,r_i)
+        !=======================================================
+        call dot_product(unew(:,1),unew(:,1),rhs_norm1,final_sum)
+        error=SQRT(rhs_norm1)
+        if(debug_bicg.and.myid==1)write(*,'(A15,2es10.2,I5)')'|r_i|,iter',error,error/error_ini,iter
+        if(verbose)write(*,112)iter,error,error/error_ini,error_cg_loc,r2,pap
+        
+!!$        if(error/error_ini .le. epsilon_diff)continue_loop=.false.
+        
+        max_loc=0.0d0
+        do i=1,nb_ind
+           this = liste_ind(i)
+           max_loc=MAX(max_loc,ABS((alpha_cg*unew(this,3)+omega_cg(2)*unew(this,8))/uold(this,ind_cr)))
+        enddo
+#ifndef WITHOUTMPI
+        call MPI_ALLREDUCE(max_loc,max_loc_all,1,MPI_DOUBLE_PRECISION,MPI_MAX,MPI_COMM_WORLD,info)
+        max_loc=max_loc_all
+#endif
+        if(debug_bicg.and.myid==1)write(*,'(A15,es10.2,I5)')'max_loc',max_loc
+        if(   (error/error_ini .le. epsilon_diff).and.&
+             &(max_loc         .le. epsilon_diff))continue_loop=.false.
+        
+
+        call dot_product(unew(:,1),unew(:,nvar+2),rhs_norm1,final_sum)
+        if(abs(rhs_norm1).lt.epsilon_restartbicg)then
+           !=======================================================
+           ! Restart rzero if ``accuracy'' below some threshold
+           ! unew(i,1     ): r_i
+           ! unew(i,nvar+2): rzero
+           ! unew(i,2     ): p_i
+           !=======================================================           
+           unew(:,nvar+2)=unew(:,1)
+           unew(:,     2)=unew(:,1)
+           call make_virtual_fine_dp(unew(1,2),ilevel)
+           if(debug_bicg.and.myid==1)write(*,*)'Restarting BiCGSTAB'
+        endif
+
+        endif
+
+        if(iter.ge.itermax)continue_loop=.false.
 
      end do
      ! End main iteration loop
@@ -273,16 +443,11 @@ if(dener>1)then
         if(myid==1)write(*,*)'Diffusion fail to converge...'
      end if
 
-!!$     !====================================
-!!$     ! Copie des flux
-!!$     !====================================
-!!$     call cmp_matrixA (ilevel,Nsub, 4,igroup)
-
-     if(myid==1) write(*,'(A,i4,A,4e11.3)')' CG :',iter, ' error=',error/error_ini,error_ini,error_cg_loc,error
+     if(myid==1) write(*,'(A,i4,A,4e11.3)')' BiCGSTAB :',iter, ' error=',error/error_ini,error_ini,error_cg_loc,error
      niter=niter+iter     
   end if
   end do
-  !ENd loop over subcycles
+  !End loop over subcycles
 end do
 
 !=============================
@@ -316,25 +481,22 @@ subroutine dot_product(fact1,fact2,pdtvect,local_sum) !                pdtvect =
  complex*16,intent(OUT)::local_sum
 
  real(dp)::pdtvect_all
- complex*16 ::global_sum
  integer::this
 
  pdtvect=0.0d0
  local_sum = cmplx(0.0,0.0)
- global_sum = cmplx(0.0,0.0)
 
  do i=1,nb_ind
     this = liste_ind(i)
-    !call DDPDD (cmplx(fact1(this)*fact2(this), 0.0,dp), local_sum, 1, itype)
+!!$    write(*,'(A,3e10.2)')'pdtvect=',pdtvect,fact1(this),fact2(this)
     pdtvect = pdtvect + fact1(this)*fact2(this)
+    
  end do
 
  ! Compute global norms
 #ifndef WITHOUTMPI
  call MPI_ALLREDUCE(pdtvect,pdtvect_all,1,MPI_DOUBLE_PRECISION,MPI_SUM,MPI_COMM_WORLD,info)
  pdtvect   = pdtvect_all
- !call MPI_ALLREDUCE(local_sum,global_sum,1,MPI_COMPLEX,MPI_SUMDD,MPI_COMM_WORLD,info)
- !local_sum = global_sum
  local_sum = pdtvect
 #endif
 
@@ -364,7 +526,7 @@ end subroutine crdiffusion_cg
 subroutine cmp_matrixA_crdiffusion (ilevel,compute,igroup)
   !------------------------------------------------------------------
   ! This routine computes the matrix A to vect_in and create vect_out
-  ! compute = 1 : residu           	return B - Ax
+  ! compute = 1 : residu             	return B - Ax
   ! compute = 2 : Produit                 return  A.p
   ! compute = 3 : Preconditionner         return diag(A)
   ! compute = 4 : Compute flux in rad_flux
@@ -419,15 +581,8 @@ real(dp),dimension(1:3)::skip_loc,gs
 real(dp),dimension(1:twotondim,1:3)::xc
 real(dp),dimension(1:nvector,1:ndim),save::xx
 real(dp),dimension(1:nvector,1:nvar+3),save::uu
-real(dp)::scale_kappa
-real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
 
 if(.not. simple_boundary)return
-
-! Conversion factor from user units to cgs units
-call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-
-scale_kappa=scale_d*scale_l*scale_v**3
 
 ! Mesh size at level ilevel
 dx=0.5D0**ilevel
@@ -568,6 +723,8 @@ do ibound=1,nboundary
            do i=1,ngrid
               uold(ind_cell(i),ind_cr)=uold(ind_cell_ref(i),ind_cr)
               unew(ind_cell(i),2)     = unew(ind_cell_ref(i),2)
+              unew(ind_cell(i),3)     = unew(ind_cell_ref(i),3) !YD: for y(=M^-1*p)
+              unew(ind_cell(i),8)     = unew(ind_cell_ref(i),8) !YD: for z(=M^-1*s)
               divu(ind_cell(i))=divu(ind_cell_ref(i))
            end do
 
@@ -604,7 +761,6 @@ do ibound=1,nboundary
 end do
 ! End loop over boundaries
 
-
 end subroutine make_boundary_crdiffusion
 !################################################################
 !################################################################
@@ -613,7 +769,6 @@ end subroutine make_boundary_crdiffusion
 subroutine cmp_energy_cr(Etype,vol_loc)
 use amr_commons
 use hydro_commons
-use constants,ONLY:kB,mH
 !  use radiation_parameters
 implicit none
 integer,intent(in) :: Etype ! Etype=1 : beginning ; Etype=2 : end

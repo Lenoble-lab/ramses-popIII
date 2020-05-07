@@ -207,15 +207,15 @@ module amr_parameters
   logical ::sf_compressive=.false.      ! Advect compressive and solenoidal turbulence terms separately
 
   ! Cosmic Rays parameters
-  logical::conduction  =.false.  ! Heat diffusion module activated
-  logical::conduction_ion=.false.! Heat diffusion of ions activated
+  logical::conduction  =.false.  ! Conduction module activated
+  logical::conduction_ion=.false.! Conduction of ions activated
   logical::isotrope_cond=.false. ! Activate isotropic conduction instead of anisotropic
-  logical::semi_implicit=.false. ! Semi-implicit integrator for anisotropic conduction
-  logical::coupling    =.false.  ! Couple the two temperatures (must activate conduction to work)
-  logical::coupling_out_of_conduction=.false. ! Couple the two temperatures out of the conduction routine
+  logical::semi_implicit=.false. ! Semi-implicit integrator for anisotropic conduction (DOES NOT WORK)
+  logical::coupling    =.false.  ! Couple the two temperatures within the conduction module (old feature)
+  logical::coupling_out_of_conduction=.true. ! Couple the two temperatures outside the conduction module
   logical::saturation=.true.     ! Saturation of the heat flux for large mean free path
   logical::cr_diffusion=.false.  ! Cosmic ray diffusion module activated
-  logical::fix_temp_diff=.true.  ! Cosmic ray diffusion temperature fix
+  logical::fix_temp_diff=.true.  ! Cosmic ray diffusion and temperature conduction fix
   logical::twotemp     =.false.  ! Two-temperatures (Te,Ti) model for conduction
   logical::alfven_diff_coeff=.false. ! CR diffusion coeffcient dependant on the Alfvenic Mach number
   real(dp)::Tfloor=1.d0          ! Temperature floor for conduction temperature fix in K
@@ -226,12 +226,17 @@ module amr_parameters
   !!!!!logical ::cooling_scalar=.false.   ! passive scalar to turn off the cooling
   logical::streaming_diffusion=.false. ! CR streaming treated as a diffusion term
   logical::streaming_heating=.false.   ! CR streaming heating term
+  logical::do_limiter_aniso=.false.    ! Activate slope limiter for anisotropic diffusion
   real(dp)::DCRmax=1d30          ! Maximum allowed CR streaming diffusion coefficient in cgs
   real(dp)::nlength_str=1d30     ! Maximum number of cell sizes for CR streaming diffusion length scale
   real(dp)::fudge_streamboost=1d0! Allow for the Boost of the streaming velocity
+  logical::debug_bicg=.false. ! Debug mode activated for BiCGSTAB
   logical ::slopelim_cond=.false. ! Conduction slope limiter. TODO for the asymetric scheme
   real(dp)::fecr=0d0             ! SN fraction of CR energy
   real(dp)::dtc12,dtc23,dtc34,dtcneig,dtcfath
+  real(dp)::alpha_limiter=1.0d0 ! Choose the alpha parameter in the limiter of the normal component (0<alpha<=1) => 1 switches to asymmetric scheme (other values are not good slope limiters)
+  real(dp)::epsilon_restartbicg=0.0d0 ! Criterion to restart the value of rzero in BiCGSTAB when rho^2 below some threshold
+  integer::slope_limiter_aniso=0 ! Choose your slope_limiter for anisotropic diffusion (0:none,1:MinMod, 2:MonCen)
   real(dp)::Etotcool=0.0d0    ! Local amount of ecr lost to cooling
   real(dp)::Etotcool_all=0.0d0! Total amount of ecr lost to cooling
   real(dp)::Etot_injected_all=0.0d0! Total amount of ecr lost to cooling

@@ -139,6 +139,7 @@ subroutine read_hydro_params(nml_ok)
        & ,M0,r_length,testcase,fix_temp_diff,Dcr,saturation,coupling,epsilon_diff,coupling_out_of_conduction &
        & ,semi_implicit,alfven_diff_coeff,flinj,Tfloor,RelVar,TCRmax,TCRmin &
        & ,streaming_diffusion,streaming_heating,DCRmax,nlength_str,cooling_cr,fudge_streamboost &
+       & ,debug_bicg,do_limiter_aniso,slope_limiter_aniso,alpha_limiter,epsilon_restartbicg     &
        & ,fcr, fecr
 #endif
 
@@ -195,6 +196,14 @@ subroutine read_hydro_params(nml_ok)
 
 ! MHD sets enums for riemann solvers, hydro just does a string compare
 #ifdef SOLVERmhd
+  if(testcase) gamma_ei=4.0d0*r_length*M0**2/3.0d0
+  fudge_kspitzer=1.84d-5/coulomb_log * f_spitzer
+  fudge_sat=0.4d0*sqrt(2d0/(acos(-1d0)*9.10938291d-28))*kB**1.5/(mu_electron*mH)
+  if(coupling_out_of_conduction)coupling=.false.
+  if(conduction_ion)conduction=.true.
+
+  if(slope_limiter_aniso.gt.0)do_limiter_aniso=.true.
+
   !------------------------------------------------
   ! set ischeme
   !------------------------------------------------

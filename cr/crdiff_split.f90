@@ -23,6 +23,7 @@
 !  Note that here we have 3 components for v and B whatever ndim.
 !
 !  This routine was written by Yohan Dubois & Benoit Commerçon
+!  Updated for slope limiter (06/2019 Y. Dubois)
 ! ----------------------------------------------------------------
 subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
   use amr_parameters
@@ -43,7 +44,7 @@ subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
 
   ! Primitive variables
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3),save::bf  
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::Ecr,Dpara,kperp
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::Ecr,Ecr0,Dpara,kperp
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2),save::ffdx
 
   ! Local scalar variables
@@ -68,9 +69,6 @@ subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
   do i = iu1, iu2
      do l = 1, ngrid
 
-!!$        Tp_loc = uin(l,i,j,k,ind_Teold)
-
-!!$        oneoverkspitzer(l,i,j,k)=scale_kappa/kpara_ana(Tp_loc)       !kappa_coef*(Tp_loc**2.5)
         bf(l,i,j,k,1)=uin(l,i,j,k,6)
         bf(l,i,j,k,2)=uin(l,i,j,k,7)
         bf(l,i,j,k,3)=uin(l,i,j,k,8)
@@ -78,9 +76,12 @@ subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
         ffdx(l,i,j,k)=fdx(l,i,j,k)
 
         if(compute==1)Ecr(l,i,j,k)=uin(l,i,j,k,igroup)
-        if(compute==2)Ecr(l,i,j,k)=uin(l,i,j,k,2)
+        if(compute==2)Ecr(l,i,j,k)=uin(l,i,j,k,1)
+        if(compute==4)Ecr(l,i,j,k)=uin(l,i,j,k,2)
         Dpara(l,i,j,k)=uin(l,i,j,k,3)
         kperp(l,i,j,k)=max(uin(l,i,j,k,4),k_perp)
+        Ecr0 (l,i,j,k)=uin(l,i,j,k,igroup) ! store the initial value of the energy
+                                           ! must be available at all iterations for slope limiter
 
      end do
   enddo
@@ -88,19 +89,19 @@ subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
   enddo
 
  ! Compute the heat flux in X direction
-  call cmpXcrflx(Ecr,bf,Xflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+  call cmpXcrflx(Ecr,Ecr0,bf,Xflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   do k=klo,khi
   do j=jlo,jhi
   do i=if1,if2
      do l = 1, ngrid
-        flux(l,i,j,k,5,1)=Xflux(l,i,j,k)!/fdx(l,i,j,k)
+        flux(l,i,j,k,5,1)=Xflux(l,i,j,k)
     enddo
   enddo
   enddo
   enddo
 #if NDIM>1
   ! Compute the heat flux in Y direction
-  call cmpYcrflx(Ecr,bf,Yflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+  call cmpYcrflx(Ecr,Ecr0,bf,Yflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   do k=klo,khi
   do j=jf1,jf2
   do i=ilo,ihi
@@ -113,7 +114,7 @@ subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
 #endif
 #if NDIM>2
   ! Compute the heat flux in Z direction
-  call cmpZcrflx(Ecr,bf,Zflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+  call cmpZcrflx(Ecr,Ecr0,bf,Zflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   do k=kf1,kf2
   do j=jlo,jhi
   do i=ilo,ihi
@@ -129,7 +130,7 @@ end subroutine crdiff_split
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpXcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+subroutine cmpXcrflx(Temp,Temp0,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   use amr_parameters
   use const             
   use hydro_parameters
@@ -144,10 +145,10 @@ subroutine cmpXcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   ! Primitive variables
   !real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::xloc
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Dpara,kperp
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp0,Dpara,kperp
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
 
-  real(dp)::Bnorm,fx,oneovertwodx,oneoverfourdx
+  real(dp)::Bnorm,fx,oneoverdx,oneovertwodx,oneoverfourdx
   real(dp)::dTdx1,dTdx2,dTdx3,dTdx4,dx_loc
   real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
   real(dp)::dTdz1,dTdz2,dTdz3,dTdz4
@@ -162,10 +163,14 @@ subroutine cmpXcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   ! Local scalar variables
   integer::i,j,k,l
   integer::jlo,jhi,klo,khi
+  real(dp)::a0,b0,c0,d0,a,b,c,d
+  real(dp)::dTdy0,dTdyMinus0,dTdyPlus0,dTdz0,dTdzMinus0,dTdzPlus0
+  real(dp)::dTdy,dTdyMinus,dTdyPlus,dTdz,dTdzMinus,dTdzPlus
 
   jlo=MIN(1,ju1+2); jhi=MAX(1,ju2-2)
   klo=MIN(1,ku1+2); khi=MAX(1,ku2-2)
 
+  oneoverdx    =1.00d0/dx
   oneovertwodx =0.50d0/dx
   oneoverfourdx=0.25d0/dx
   oneminuskperp=1.0d0-k_perp
@@ -190,7 +195,6 @@ if(isotrope_cond)then
 
 else
 
-  if (.not.slopelim_cond)then
   do k=klo,khi
   do j=jlo,jhi
   do i=if1,if2
@@ -215,15 +219,55 @@ else
 !!$        1-------
         
         if(compute .ne. 3)then   
-           dTdx1=(Temp(l,i  ,j  ,k)+Temp(l,i  ,j-1,k) &
-                - Temp(l,i-1,j  ,k)-Temp(l,i-1,j-1,k))*oneovertwodx
-           dTdx2=(Temp(l,i  ,j+1,k)+Temp(l,i  ,j  ,k) &
-                - Temp(l,i-1,j+1,k)-Temp(l,i-1,j  ,k))*oneovertwodx        
-           
-           dTdy1=(Temp(l,i  ,j  ,k)+Temp(l,i-1,j  ,k) &
-                - Temp(l,i  ,j-1,k)-Temp(l,i-1,j-1,k))*oneovertwodx
-           dTdy2=(Temp(l,i  ,j+1,k)+Temp(l,i-1,j+1,k) &
-                - Temp(l,i  ,j  ,k)-Temp(l,i-1,j  ,k))*oneovertwodx
+           if(do_limiter_aniso)then
+              ! Limit the normal x-component
+              a0=Temp0(l,i,j  ,k)-Temp0(l,i-1,j  ,k)
+              b0=Temp0(l,i,j-1,k)-Temp0(l,i-1,j-1,k)
+              a =Temp (l,i,j  ,k)-Temp (l,i-1,j  ,k)
+              b =Temp (l,i,j-1,k)-Temp (l,i-1,j-1,k)
+              call L2_lim(a0,b0,a,b,alpha_limiter,dTdx1)
+              b0=Temp0(l,i,j+1,k)-Temp0(l,i-1,j+1,k)
+              b =Temp (l,i,j+1,k)-Temp (l,i-1,j+1,k)
+              call L2_lim(a0,b0,a,b,alpha_limiter,dTdx2)
+              dTdx1=dTdx1*oneoverdx
+              dTdx2=dTdx2*oneoverdx
+
+!!$              ! WARNING : this is a test to force asymetric
+!!$              dTdx1=a*oneoverdx
+!!$              dTdx2=a*oneoverdx
+
+              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i  ,j-1,k)
+              b0=Temp0(l,i  ,j+1,k)-Temp0(l,i  ,j  ,k)
+              c0=Temp0(l,i-1,j  ,k)-Temp0(l,i-1,j-1,k)
+              d0=Temp0(l,i-1,j+1,k)-Temp0(l,i-1,j  ,k)
+
+              a =Temp (l,i  ,j  ,k)-Temp (l,i  ,j-1,k)
+              b =Temp (l,i  ,j+1,k)-Temp (l,i  ,j  ,k)
+              c =Temp (l,i-1,j  ,k)-Temp (l,i-1,j-1,k)
+              d =Temp (l,i-1,j+1,k)-Temp (l,i-1,j  ,k)
+              if    (slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdyPlus0 ,dTdyPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdyMinus0,dTdyMinus)
+                 call MinMod_lim(dTdyPlus0,dTdyMinus0,dTdyPlus,dTdyMinus,dTdy0,dTdy)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(a0,b0,a,b,dTdyPlus0 ,dTdyPlus )
+              !   call MonCen_lim(c0,d0,c,d,dTdyMinus0,dTdyMinus)
+              !   call MonCen_lim(dTdyPlus0,dTdyMinus0,dTdyPlus,dTdyMinus,dTdy0,dTdy)
+              !   if(abs(dTdy0).le.0.25d0*(a+b+c+d))write(*,*)'Limiting the slope',indpass(l,i,j,k)
+              endif
+              dTdy1=dTdy*oneoverdx
+              dTdy2=dTdy*oneoverdx
+           else
+              dTdx1=(Temp(l,i  ,j  ,k)+Temp(l,i  ,j-1,k) &
+                   - Temp(l,i-1,j  ,k)-Temp(l,i-1,j-1,k))*oneovertwodx
+              dTdx2=(Temp(l,i  ,j+1,k)+Temp(l,i  ,j  ,k) &
+                   - Temp(l,i-1,j+1,k)-Temp(l,i-1,j  ,k))*oneovertwodx        
+
+              dTdy1=(Temp(l,i  ,j  ,k)+Temp(l,i-1,j  ,k) &
+                   - Temp(l,i  ,j-1,k)-Temp(l,i-1,j-1,k))*oneovertwodx
+              dTdy2=(Temp(l,i  ,j+1,k)+Temp(l,i-1,j+1,k) &
+                   - Temp(l,i  ,j  ,k)-Temp(l,i-1,j  ,k))*oneovertwodx
+           endif
         endif
         
         bx1=0.5d0*(bf(l,i  ,j-1,k,1)+bf(l,i  ,j  ,k,1))
@@ -279,7 +323,7 @@ else
            oneminuskperpx2 = oneminuskperp
         endif
 
-        if(compute .ne. 3)then   
+        if(compute .ne. 3)then
            fx1=kparax1*(bx1*oneminuskperpx1*(bx1*dTdx1+by1*dTdy1)+kperpx1*dTdx1)
            fx2=kparax2*(bx2*oneminuskperpx2*(bx2*dTdx2+by2*dTdy2)+kperpx2*dTdx2)
         else ! Preconditionner
@@ -300,32 +344,100 @@ else
         
         ! Centered symmetric scheme
         if(compute .ne. 3)then   
-           dTdx1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i  ,j-1,k-1) &
-                - Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdx2=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i  ,j  ,k-1) &
-                - Temp(l,i-1,j+1,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i-1,j+1,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
-           dTdx3=(Temp(l,i  ,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
-                - Temp(l,i-1,j  ,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
-           dTdx4=(Temp(l,i  ,j+1,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  ) &
-                - Temp(l,i-1,j+1,k+1)-Temp(l,i-1,j  ,k+1)-Temp(l,i-1,j+1,k  )-Temp(l,i-1,j  ,k  ))*oneoverfourdx
+           if(do_limiter_aniso)then
+              ! Limit the normal x-component
+              ! T:Top , M:Middle, B:Bottom in k
+              ! L:Left, C:Center, R:Right  in j
+!!$              ii=i-1
+!!$              jj=j-1;kk=k+1;TL=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j         ;TC=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j+1       ;TR=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j-1;kk=k  ;ML=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j         ;MC=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j+1       ;MR=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j-1;kk=k-1;BL=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j         ;BC=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+!!$              jj=j+1       ;BR=Temp(l,i,jj,kk)-Temp(l,ii,jj,kk)
+              
+              dTdx1=(Temp(l,i,j,k)-Temp(l,i-1,j,k))*oneoverdx
+              dTdx2=dTdx1
+              dTdx3=dTdx1
+              dTdx4=dTdx1
 
-           dTdy1=(Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i-1,j  ,k-1) &
-                - Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdy2=(Temp(l,i  ,j+1,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i-1,j+1,k-1) &
-                - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
-           dTdy3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  ) &
-                - Temp(l,i  ,j-1,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
-           dTdy4=(Temp(l,i  ,j+1,k+1)+Temp(l,i-1,j+1,k+1)+Temp(l,i  ,j+1,k  )+Temp(l,i-1,j+1,k  ) &
-                - Temp(l,i  ,j  ,k+1)-Temp(l,i-1,j  ,k+1)-Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  ))*oneoverfourdx
-           
-           dTdz1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i-1,j-1,k  ) &
-                - Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdz2=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i-1,j  ,k  ) &
-                - Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j+1,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
-           dTdz3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i-1,j-1,k+1) &
-                - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
-           dTdz4=(Temp(l,i  ,j+1,k+1)+Temp(l,i-1,j+1,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1) &
-                - Temp(l,i  ,j+1,k  )-Temp(l,i-1,j+1,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  ))*oneoverfourdx
+              ! Limit the transverse y-component
+              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i  ,j-1,k)
+              b0=Temp0(l,i  ,j+1,k)-Temp0(l,i  ,j  ,k)
+              c0=Temp0(l,i-1,j  ,k)-Temp0(l,i-1,j-1,k)
+              d0=Temp0(l,i-1,j+1,k)-Temp0(l,i-1,j  ,k)
+              a =Temp (l,i  ,j  ,k)-Temp (l,i  ,j-1,k)
+              b =Temp (l,i  ,j+1,k)-Temp (l,i  ,j  ,k)
+              c =Temp (l,i-1,j  ,k)-Temp (l,i-1,j-1,k)
+              d =Temp (l,i-1,j+1,k)-Temp (l,i-1,j  ,k)
+              if(slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdyPlus0 ,dTdyPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdyMinus0,dTdyMinus)
+                 call MinMod_lim(dTdyPlus0,dTdyMinus0,dTdyPlus,dTdyMinus,dTdy0,dTdy)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(as,b,dTdyMinus)
+              !   call MonCen_lim(c,d,dTdyPlus )
+              !   call MonCen_lim(dTdyMinus,dTdyPlus,dTdy)
+              endif
+              dTdy1=dTdy*oneoverdx
+              dTdy2=dTdy1
+              dTdy3=dTdy1
+              dTdy4=dTdy1
+
+              ! Limit the transverse z-component
+              a0=Temp0(l,i  ,j,k  )-Temp0(l,i  ,j,k-1)
+              b0=Temp0(l,i  ,j,k+1)-Temp0(l,i  ,j,k  )
+              c0=Temp0(l,i-1,j,k  )-Temp0(l,i-1,j,k-1)
+              d0=Temp0(l,i-1,j,k+1)-Temp0(l,i-1,j,k  )
+              a =Temp (l,i  ,j,k  )-Temp (l,i  ,j,k-1)
+              b =Temp (l,i  ,j,k+1)-Temp (l,i  ,j,k  )
+              c =Temp (l,i-1,j,k  )-Temp (l,i-1,j,k-1)
+              d =Temp (l,i-1,j,k+1)-Temp (l,i-1,j,k  )
+              if(slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdzPlus0 ,dTdzPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdzMinus0,dTdzMinus)
+                 call MinMod_lim(dTdzPlus0,dTdzMinus0,dTdzPlus,dTdzMinus,dTdz0,dTdz)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(a,b,dTdzMinus)
+              !   call MonCen_lim(c,d,dTdzPlus )
+              !   call MonCen_lim(dTdzMinus,dTdzPlus,dTdz)
+              endif
+              dTdz1=dTdz*oneoverdx
+              dTdz2=dTdz1
+              dTdz3=dTdz1
+              dTdz4=dTdz1
+
+           else
+              dTdx1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i  ,j-1,k-1) &
+                   - Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdx2=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i  ,j  ,k-1) &
+                   - Temp(l,i-1,j+1,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i-1,j+1,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
+              dTdx3=(Temp(l,i  ,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
+                   - Temp(l,i-1,j  ,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
+              dTdx4=(Temp(l,i  ,j+1,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  ) &
+                   - Temp(l,i-1,j+1,k+1)-Temp(l,i-1,j  ,k+1)-Temp(l,i-1,j+1,k  )-Temp(l,i-1,j  ,k  ))*oneoverfourdx
+              
+              dTdy1=(Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i-1,j  ,k-1) &
+                   - Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdy2=(Temp(l,i  ,j+1,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i-1,j+1,k-1) &
+                   - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
+              dTdy3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  ) &
+                   - Temp(l,i  ,j-1,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
+              dTdy4=(Temp(l,i  ,j+1,k+1)+Temp(l,i-1,j+1,k+1)+Temp(l,i  ,j+1,k  )+Temp(l,i-1,j+1,k  ) &
+                   - Temp(l,i  ,j  ,k+1)-Temp(l,i-1,j  ,k+1)-Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  ))*oneoverfourdx
+              
+              dTdz1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i-1,j-1,k  ) &
+                   - Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdz2=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i-1,j  ,k  ) &
+                   - Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j+1,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
+              dTdz3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i-1,j-1,k+1) &
+                   - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
+              dTdz4=(Temp(l,i  ,j+1,k+1)+Temp(l,i-1,j+1,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1) &
+                   - Temp(l,i  ,j+1,k  )-Temp(l,i-1,j+1,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  ))*oneoverfourdx
+           endif
         end if
 
         bx1=0.25d0*(bf(l,i  ,j-1,k-1,1)+bf(l,i  ,j  ,k-1,1)+bf(l,i  ,j-1,k  ,1)+bf(l,i  ,j  ,k  ,1))
@@ -453,11 +565,7 @@ else
   enddo
   enddo
   enddo
-endif
 
-  if (slopelim_cond)then
-     ! TODO
-  endif
 endif
 
 end subroutine cmpXcrflx
@@ -465,7 +573,7 @@ end subroutine cmpXcrflx
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpYcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+subroutine cmpYcrflx(Temp,Temp0,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   use amr_parameters
   use const             
   use hydro_parameters
@@ -479,10 +587,10 @@ subroutine cmpYcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
 
   ! Primitive variables
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Dpara,kperp
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp0,Dpara,kperp
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
 
-  real(dp)::Bnorm,fy,oneovertwodx,oneoverfourdx,dx_loc
+  real(dp)::Bnorm,fy,oneoverdx,oneovertwodx,oneoverfourdx,dx_loc
   real(dp)::dTdx1,dTdx2,dTdx3,dTdx4
   real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
   real(dp)::dTdz1,dTdz2,dTdz3,dTdz4
@@ -498,6 +606,11 @@ subroutine cmpYcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   integer::i,j,k,l
   integer::ilo,ihi,klo,khi
 
+  real(dp)::a0,b0,c0,d0,a,b,c,d
+  real(dp)::dTdx0,dTdxMinus0,dTdxPlus0,dTdz0,dTdzMinus0,dTdzPlus0
+  real(dp)::dTdx,dTdxMinus,dTdxPlus,dTdz,dTdzMinus,dTdzPlus
+
+  oneoverdx    =1.00d0/dx
   oneovertwodx =0.50d0/dx
   oneoverfourdx=0.25d0/dx
   oneminuskperp=1.0d0-k_perp
@@ -525,7 +638,6 @@ if(isotrope_cond)then
 
 else
 
-  if (.not.slopelim_cond)then
   do k=klo,khi
   do j=jf1,jf2
   do i=ilo,ihi
@@ -538,15 +650,63 @@ else
 !!$        1------2
         
         if(compute .ne. 3)then
-           dTdx1=(Temp(l,i  ,j  ,k)+Temp(l,i  ,j-1,k) &
-                - Temp(l,i-1,j  ,k)-Temp(l,i-1,j-1,k))*oneovertwodx
-           dTdx2=(Temp(l,i+1,j  ,k)+Temp(l,i+1,j-1,k) &
-             - Temp(l,i  ,j  ,k)-Temp(l,i  ,j-1,k))*oneovertwodx        
+           if(do_limiter_aniso)then
+              ! Limit the normal component
+              a0=Temp0(l,i  ,j,k)-Temp0(l,i  ,j-1,k)
+              b0=Temp0(l,i-1,j,k)-Temp0(l,i-1,j-1,k)
+              a =Temp (l,i  ,j,k)-Temp (l,i  ,j-1,k)
+              b =Temp (l,i-1,j,k)-Temp (l,i-1,j-1,k)
+              call L2_lim(a0,b0,a,b,alpha_limiter,dTdy1)
+              b0=Temp0(l,i+1,j,k)-Temp0(l,i+1,j-1,k)
+              b =Temp (l,i+1,j,k)-Temp (l,i+1,j-1,k)
+              call L2_lim(a0,b0,a,b,alpha_limiter,dTdy2)
+              dTdy1=dTdy1*oneoverdx
+              dTdy2=dTdy2*oneoverdx
+
+!!$              ! WARNING : this is a test to force asymetric
+!!$              dTdy1=a*oneoverdx
+!!$              dTdy2=a*oneoverdx
+
+              
+              ! Limit the transverse x-component
+!!$              a0=Temp0(l,i  ,j-1,k)-Temp0(l,i-1,j-1,k)
+!!$              b0=Temp0(l,i+1,j-1,k)-Temp0(l,i  ,j-1,k)
+!!$              c0=Temp0(l,i  ,j,k  )-Temp0(l,i-1,j,k  )
+!!$              d0=Temp0(l,i+1,j,k  )-Temp0(l,i  ,j,k  )
+!!$              a =Temp (l,i  ,j-1,k)-Temp (l,i-1,j-1,k)
+!!$              b =Temp (l,i+1,j-1,k)-Temp (l,i  ,j-1,k)
+!!$              c =Temp (l,i  ,j,k  )-Temp (l,i-1,j,k  )
+!!$              d =Temp (l,i+1,j,k  )-Temp (l,i  ,j,k  )
+              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i-1,j  ,k)
+              b0=Temp0(l,i+1,j  ,k)-Temp0(l,i  ,j  ,k)
+              c0=Temp0(l,i  ,j-1,k)-Temp0(l,i-1,j-1,k)
+              d0=Temp0(l,i+1,j-1,k)-Temp0(l,i  ,j-1,k)
+              a =Temp (l,i  ,j  ,k)-Temp (l,i-1,j  ,k)
+              b =Temp (l,i+1,j  ,k)-Temp (l,i  ,j  ,k)
+              c =Temp (l,i  ,j-1,k)-Temp (l,i-1,j-1,k)
+              d =Temp (l,i+1,j-1,k)-Temp (l,i  ,j-1,k)
+              if(slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdxPlus0 ,dTdxPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdxMinus0,dTdxMinus)
+                 call MinMod_lim(dTdxPlus0,dTdxMinus0,dTdxPlus,dTdxMinus,dTdx0,dTdx)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(a0,b0,a,b,dTdxPlus0 ,dTdxPlus )
+              !   call MonCen_lim(c0,d0,c,d,dTdxMinus0,dTdxMinus)
+              !   call MonCen_lim(dTdxPlus0,dTdxMinus0,dTdxPlus,dTdxMinus,dTdx0,dTdx)
+              endif
+              dTdx1=dTdx*oneoverdx
+              dTdx2=dTdx*oneoverdx
+           else
+              dTdx1=(Temp(l,i  ,j  ,k)+Temp(l,i  ,j-1,k) &
+                   - Temp(l,i-1,j  ,k)-Temp(l,i-1,j-1,k))*oneovertwodx
+              dTdx2=(Temp(l,i+1,j  ,k)+Temp(l,i+1,j-1,k) &
+                   - Temp(l,i  ,j  ,k)-Temp(l,i  ,j-1,k))*oneovertwodx        
            
-           dTdy1=(Temp(l,i  ,j  ,k)+Temp(l,i-1,j  ,k) &
-                - Temp(l,i  ,j-1,k)-Temp(l,i-1,j-1,k))*oneovertwodx
-           dTdy2=(Temp(l,i  ,j  ,k)+Temp(l,i+1,j  ,k) &
-                - Temp(l,i  ,j-1,k)-Temp(l,i+1,j-1,k))*oneovertwodx
+              dTdy1=(Temp(l,i  ,j  ,k)+Temp(l,i-1,j  ,k) &
+                   - Temp(l,i  ,j-1,k)-Temp(l,i-1,j-1,k))*oneovertwodx
+              dTdy2=(Temp(l,i  ,j  ,k)+Temp(l,i+1,j  ,k) &
+                   - Temp(l,i  ,j-1,k)-Temp(l,i+1,j-1,k))*oneovertwodx
+           end if
         end if
 
         bx1=0.5d0*(bf(l,i  ,j-1,k,1)+bf(l,i  ,j  ,k,1))
@@ -622,32 +782,99 @@ else
         
         ! Centered symmetric scheme
         if(compute .ne. 3)then
-           dTdx1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i  ,j-1,k-1) &
-                - Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdx2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i+1,j-1,k-1) &
-                - Temp(l,i  ,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
-           dTdx3=(Temp(l,i  ,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
-                - Temp(l,i-1,j  ,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
-           dTdx4=(Temp(l,i+1,j  ,k+1)+Temp(l,i+1,j-1,k+1)+Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  ) &
-                - Temp(l,i  ,j  ,k+1)-Temp(l,i  ,j-1,k+1)-Temp(l,i  ,j  ,k  )-Temp(l,i  ,j-1,k  ))*oneoverfourdx
-           
-           dTdy1=(Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i-1,j  ,k-1) &
-                - Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdy2=(Temp(l,i+1,j  ,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i  ,j  ,k-1) &
-                - Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
-           dTdy3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  ) &
-                - Temp(l,i  ,j-1,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
-           dTdy4=(Temp(l,i+1,j  ,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i+1,j  ,k  )+Temp(l,i  ,j  ,k  ) &
-                - Temp(l,i+1,j-1,k+1)-Temp(l,i  ,j-1,k+1)-Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  ))*oneoverfourdx
-           
-           dTdz1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i-1,j-1,k  ) &
-                - Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdz2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
-                - Temp(l,i+1,j  ,k-1)-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
-           dTdz3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i-1,j-1,k+1) &
-                - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
-           dTdz4=(Temp(l,i+1,j  ,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i+1,j-1,k+1)+Temp(l,i  ,j-1,k+1) &
-                - Temp(l,i+1,j  ,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  ))*oneoverfourdx
+           if(do_limiter_aniso)then
+              ! Limit the normal y-component
+              ! T:Top , M:Middle, B:Bottom in k
+              ! L:Left, C:Center, R:Right  in i
+!!$              jj=j-1
+!!$              ii=i-1;kk=k+1;TL=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i         ;TC=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i+1       ;TR=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i-1;kk=k  ;ML=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i         ;MC=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i+1       ;MR=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i-1;kk=k-1;BL=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i         ;BC=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+!!$              ii=i+1       ;BR=Temp(l,ii,j,kk)-Temp(l,ii,jj,kk)
+              dTdy1=(Temp(l,i,j,k)-Temp(l,i,j-1,k))*oneoverdx
+              dTdy2=dTdy1
+              dTdy3=dTdy1
+              dTdy4=dTdy1
+
+              ! Limit the transverse x-component
+              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i-1,j  ,k)
+              b0=Temp0(l,i+1,j  ,k)-Temp0(l,i  ,j  ,k)
+              c0=Temp0(l,i  ,j-1,k)-Temp0(l,i-1,j-1,k)
+              d0=Temp0(l,i+1,j-1,k)-Temp0(l,i  ,j-1,k)
+              a =Temp (l,i  ,j  ,k)-Temp (l,i-1,j  ,k)
+              b =Temp (l,i+1,j  ,k)-Temp (l,i  ,j  ,k)
+              c =Temp (l,i  ,j-1,k)-Temp (l,i-1,j-1,k)
+              d =Temp (l,i+1,j-1,k)-Temp (l,i  ,j-1,k)
+              if(slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdxPlus0 ,dTdxPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdxMinus0,dTdxMinus)
+                 call MinMod_lim(dTdxPlus0,dTdxMinus0,dTdxPlus,dTdxMinus,dTdx0,dTdx)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(a,b,dTdxMinus)
+              !   call MonCen_lim(c,d,dTdxPlus )
+              !   call MonCen_lim(dTdxMinus,dTdxPlus,dTdx)
+              endif
+              dTdx1=dTdx*oneoverdx
+              dTdx2=dTdx1
+              dTdx3=dTdx1
+              dTdx4=dTdx1
+
+              ! Limit the transverse z-component
+              a0=Temp0(l,i,j  ,k  )-Temp0(l,i,j  ,k-1)
+              b0=Temp0(l,i,j  ,k+1)-Temp0(l,i,j  ,k  )
+              c0=Temp0(l,i,j-1,k  )-Temp0(l,i,j-1,k-1)
+              d0=Temp0(l,i,j-1,k+1)-Temp0(l,i,j-1,k  )
+              a =Temp (l,i,j  ,k  )-Temp (l,i,j  ,k-1)
+              b =Temp (l,i,j  ,k+1)-Temp (l,i,j  ,k  )
+              c =Temp (l,i,j-1,k  )-Temp (l,i,j-1,k-1)
+              d =Temp (l,i,j-1,k+1)-Temp (l,i,j-1,k  )
+              if(slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdzPlus0 ,dTdzPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdzMinus0,dTdzMinus)
+                 call MinMod_lim(dTdzPlus0,dTdzMinus0,dTdzPlus,dTdzMinus,dTdz0,dTdz)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(a,b,dTdzMinus)
+              !   call MonCen_lim(c,d,dTdzPlus )
+              !   call MonCen_lim(dTdzMinus,dTdzPlus,dTdz)
+              endif
+              dTdz1=dTdz*oneoverdx
+              dTdz2=dTdz1
+              dTdz3=dTdz1
+              dTdz4=dTdz1
+
+           else
+              dTdx1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i  ,j-1,k-1) &
+                   - Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdx2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i+1,j-1,k-1) &
+                   - Temp(l,i  ,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
+              dTdx3=(Temp(l,i  ,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
+                   - Temp(l,i-1,j  ,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
+              dTdx4=(Temp(l,i+1,j  ,k+1)+Temp(l,i+1,j-1,k+1)+Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  ) &
+                   - Temp(l,i  ,j  ,k+1)-Temp(l,i  ,j-1,k+1)-Temp(l,i  ,j  ,k  )-Temp(l,i  ,j-1,k  ))*oneoverfourdx
+              
+              dTdy1=(Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i-1,j  ,k-1) &
+                   - Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdy2=(Temp(l,i+1,j  ,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i  ,j  ,k-1) &
+                   - Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
+              dTdy3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  ) &
+                   - Temp(l,i  ,j-1,k+1)-Temp(l,i-1,j-1,k+1)-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
+              dTdy4=(Temp(l,i+1,j  ,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i+1,j  ,k  )+Temp(l,i  ,j  ,k  ) &
+                   - Temp(l,i+1,j-1,k+1)-Temp(l,i  ,j-1,k+1)-Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  ))*oneoverfourdx
+              
+              dTdz1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i-1,j-1,k  ) &
+                   - Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdz2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
+                   - Temp(l,i+1,j  ,k-1)-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
+              dTdz3=(Temp(l,i  ,j  ,k+1)+Temp(l,i-1,j  ,k+1)+Temp(l,i  ,j-1,k+1)+Temp(l,i-1,j-1,k+1) &
+                   - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  ))*oneoverfourdx
+              dTdz4=(Temp(l,i+1,j  ,k+1)+Temp(l,i  ,j  ,k+1)+Temp(l,i+1,j-1,k+1)+Temp(l,i  ,j-1,k+1) &
+                   - Temp(l,i+1,j  ,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  ))*oneoverfourdx
+           endif
         end if
 
         bx1=0.25d0*(bf(l,i  ,j-1,k-1,1)+bf(l,i  ,j  ,k-1,1)+bf(l,i  ,j-1,k  ,1)+bf(l,i  ,j  ,k  ,1))
@@ -789,11 +1016,6 @@ else
   enddo
   enddo
   enddo
-  endif
-
-  if (slopelim_cond)then
-     ! TODO
-  endif
 endif
 
 end subroutine cmpYcrflx
@@ -801,7 +1023,7 @@ end subroutine cmpYcrflx
 !#########################################################################
 !#########################################################################
 !#########################################################################
-subroutine cmpZcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
+subroutine cmpZcrflx(Temp,Temp0,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   use amr_parameters
   use const             
   use hydro_parameters
@@ -815,10 +1037,10 @@ subroutine cmpZcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
 
   ! Primitive variables
   real(dp),dimension(1:nvector,iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf  
-  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Dpara,kperp
+  real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::Temp,Temp0,Dpara,kperp
   real(dp),dimension(1:nvector,iu1:iu2,ju1:ju2,ku1:ku2)::ffdx
 
-  real(dp)::Bnorm,fz,oneovertwodx,oneoverfourdx,dx_loc
+  real(dp)::Bnorm,fz,oneoverdx,oneovertwodx,oneoverfourdx,dx_loc
   real(dp)::dTdx1,dTdx2,dTdx3,dTdx4
   real(dp)::dTdy1,dTdy2,dTdy3,dTdy4
   real(dp)::dTdz1,dTdz2,dTdz3,dTdz4
@@ -830,10 +1052,15 @@ subroutine cmpZcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
   real(dp)::kperpz1,kperpz2,kperpz3,kperpz4
   real(dp)::oneminuskperpz1,oneminuskperpz2,oneminuskperpz3,oneminuskperpz4
 
+  real(dp)::a0,b0,c0,d0,a,b,c,d
+  real(dp)::dTdx0,dTdxMinus0,dTdxPlus0,dTdy0,dTdyMinus0,dTdyPlus0
+  real(dp)::dTdx,dTdxMinus,dTdxPlus,dTdy,dTdyMinus,dTdyPlus
+
   ! Local scalar variables
   integer::i,j,k,l
   integer::ilo,ihi,jlo,jhi
 
+  oneoverdx    =1.00d0/dx
   oneovertwodx =0.50d0/dx
   oneoverfourdx=0.25d0/dx
   oneminuskperp=1.0d0-k_perp
@@ -861,7 +1088,6 @@ subroutine cmpZcrflx(Temp,bf,myflux,dx,dt,ngrid,compute,ffdx,kpar,Dpara,kperp)
 
 else
 
-  if (.not.slopelim_cond)then
   do k=kf1,kf2
   do j=jlo,jhi
   do i=ilo,ihi
@@ -878,33 +1104,100 @@ else
         
         ! Centered symmetric scheme
         if(compute .ne. 3)then        
-           dTdx1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i  ,j-1,k-1) &
-                - Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdx2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i+1,j-1,k-1) &
-                - Temp(l,i  ,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
-           dTdx3=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i  ,j  ,k-1) &
+           if(do_limiter_aniso)then
+              ! Limit the normal z-component
+              ! T:Top , M:Middle, B:Bottom in j
+              ! L:Left, C:Center, R:Right  in i
+!!$              kk=k-1
+!!$              ii=i-1;jj=j+1;TL=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i         ;TC=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i+1       ;TR=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i-1;jj=j  ;ML=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i         ;MC=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i+1       ;MR=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i-1;jj=j-1;BL=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i         ;BC=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+!!$              ii=i+1       ;BR=Temp(l,ii,jj,k)-Temp(l,ii,jj,kk)
+              dTdz1=(Temp(l,i,j,k)-Temp(l,i,j,k-1))*oneoverdx
+              dTdz2=dTdz1
+              dTdz3=dTdz1
+              dTdz4=dTdz1
+
+              ! Limit the transverse x-component
+              a0=Temp0(l,i  ,j,k  )-Temp0(l,i-1,j,k  )
+              b0=Temp0(l,i+1,j,k  )-Temp0(l,i  ,j,k  )
+              c0=Temp0(l,i  ,j,k-1)-Temp0(l,i-1,j,k-1)
+              d0=Temp0(l,i+1,j,k-1)-Temp0(l,i  ,j,k-1)
+              a =Temp (l,i  ,j,k  )-Temp (l,i-1,j,k  )
+              b =Temp (l,i+1,j,k  )-Temp (l,i  ,j,k  )
+              c =Temp (l,i  ,j,k-1)-Temp (l,i-1,j,k-1)
+              d =Temp (l,i+1,j,k-1)-Temp (l,i  ,j,k-1)
+              if(slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdxPlus0 ,dTdxPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdxMinus0,dTdxMinus)
+                 call MinMod_lim(dTdxPlus0,dTdxMinus0,dTdxPlus,dTdxMinus,dTdx0,dTdx)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(a,b,dTdxMinus)
+              !   call MonCen_lim(c,d,dTdxPlus )
+              !   call MonCen_lim(dTdxMinus,dTdxPlus,dTdx)
+              endif
+              dTdx1=dTdx*oneoverdx
+              dTdx2=dTdx1
+              dTdx3=dTdx1
+              dTdx4=dTdx1
+
+              ! Limit the transverse y-component
+              a0=Temp0(l,i,j  ,k  )-Temp0(l,i,j-1,k  )
+              b0=Temp0(l,i,j+1,k  )-Temp0(l,i,j  ,k  )
+              c0=Temp0(l,i,j  ,k-1)-Temp0(l,i,j-1,k-1)
+              d0=Temp0(l,i,j+1,k-1)-Temp0(l,i,j  ,k-1)
+              a =Temp (l,i,j  ,k  )-Temp (l,i,j-1,k  )
+              b =Temp (l,i,j+1,k  )-Temp (l,i,j  ,k  )
+              c =Temp (l,i,j  ,k-1)-Temp (l,i,j-1,k-1)
+              d =Temp (l,i,j+1,k-1)-Temp (l,i,j  ,k-1)
+              if(slope_limiter_aniso == 1)then
+                 call MinMod_lim(a0,b0,a,b,dTdyPlus0 ,dTdyPlus )
+                 call MinMod_lim(c0,d0,c,d,dTdyMinus0,dTdyMinus)
+                 call MinMod_lim(dTdyPlus0,dTdyMinus0,dTdyPlus,dTdyMinus,dTdy0,dTdy)
+              !elseif(slope_limiter_aniso == 2)then
+              !   call MonCen_lim(a,b,dTdyMinus)
+              !   call MonCen_lim(c,d,dTdyPlus )
+              !   call MonCen_lim(dTdyMinus,dTdyPlus,dTdy)
+              endif
+              dTdy1=dTdy*oneoverdx
+              dTdy2=dTdy1
+              dTdy3=dTdy1
+              dTdy4=dTdy1
+
+           else
+              dTdx1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i  ,j-1,k-1) &
+                   - Temp(l,i-1,j  ,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdx2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i+1,j-1,k-1) &
+                   - Temp(l,i  ,j  ,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
+              dTdx3=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i  ,j  ,k-1) &
                 - Temp(l,i-1,j+1,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i-1,j+1,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
-           dTdx4=(Temp(l,i+1,j+1,k  )+Temp(l,i+1,j  ,k  )+Temp(l,i+1,j+1,k-1)+Temp(l,i+1,j  ,k-1) &
-                - Temp(l,i  ,j+1,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1))*oneoverfourdx
-           
-           dTdy1=(Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i-1,j  ,k-1) &
-                - Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdy2=(Temp(l,i+1,j  ,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i  ,j  ,k-1) &
-                - Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
-           dTdy3=(Temp(l,i  ,j+1,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i-1,j+1,k-1) &
-                - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
-           dTdy4=(Temp(l,i+1,j+1,k  )+Temp(l,i  ,j+1,k  )+Temp(l,i+1,j+1,k-1)+Temp(l,i  ,j+1,k-1) &
-                - Temp(l,i+1,j  ,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i+1,j  ,k-1)-Temp(l,i  ,j  ,k-1))*oneoverfourdx
-           
-           dTdz1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i-1,j-1,k  ) &
-                - Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
-           dTdz2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
-                - Temp(l,i+1,j  ,k-1)-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
-           dTdz3=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i-1,j  ,k  ) &
-                - Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j+1,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
-           dTdz4=(Temp(l,i+1,j+1,k  )+Temp(l,i+1,j  ,k  )+Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  ) &
-                - Temp(l,i+1,j+1,k-1)-Temp(l,i+1,j  ,k-1)-Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1))*oneoverfourdx
-        end if
+              dTdx4=(Temp(l,i+1,j+1,k  )+Temp(l,i+1,j  ,k  )+Temp(l,i+1,j+1,k-1)+Temp(l,i+1,j  ,k-1) &
+                   - Temp(l,i  ,j+1,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1))*oneoverfourdx
+              
+              dTdy1=(Temp(l,i  ,j  ,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i  ,j  ,k-1)+Temp(l,i-1,j  ,k-1) &
+                   - Temp(l,i  ,j-1,k  )-Temp(l,i-1,j-1,k  )-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdy2=(Temp(l,i+1,j  ,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i+1,j  ,k-1)+Temp(l,i  ,j  ,k-1) &
+                   - Temp(l,i+1,j-1,k  )-Temp(l,i  ,j-1,k  )-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
+              dTdy3=(Temp(l,i  ,j+1,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i  ,j+1,k-1)+Temp(l,i-1,j+1,k-1) &
+                   - Temp(l,i  ,j  ,k  )-Temp(l,i-1,j  ,k  )-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
+              dTdy4=(Temp(l,i+1,j+1,k  )+Temp(l,i  ,j+1,k  )+Temp(l,i+1,j+1,k-1)+Temp(l,i  ,j+1,k-1) &
+                   - Temp(l,i+1,j  ,k  )-Temp(l,i  ,j  ,k  )-Temp(l,i+1,j  ,k-1)-Temp(l,i  ,j  ,k-1))*oneoverfourdx
+              
+              dTdz1=(Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  )+Temp(l,i-1,j  ,k  )+Temp(l,i-1,j-1,k  ) &
+                   - Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1)-Temp(l,i-1,j  ,k-1)-Temp(l,i-1,j-1,k-1))*oneoverfourdx
+              dTdz2=(Temp(l,i+1,j  ,k  )+Temp(l,i+1,j-1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i  ,j-1,k  ) &
+                   - Temp(l,i+1,j  ,k-1)-Temp(l,i+1,j-1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i  ,j-1,k-1))*oneoverfourdx
+              dTdz3=(Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  )+Temp(l,i-1,j+1,k  )+Temp(l,i-1,j  ,k  ) &
+                   - Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1)-Temp(l,i-1,j+1,k-1)-Temp(l,i-1,j  ,k-1))*oneoverfourdx
+              dTdz4=(Temp(l,i+1,j+1,k  )+Temp(l,i+1,j  ,k  )+Temp(l,i  ,j+1,k  )+Temp(l,i  ,j  ,k  ) &
+                   - Temp(l,i+1,j+1,k-1)-Temp(l,i+1,j  ,k-1)-Temp(l,i  ,j+1,k-1)-Temp(l,i  ,j  ,k-1))*oneoverfourdx
+           end if
+        endif
         
         bx1=0.25d0*(bf(l,i  ,j-1,k-1,1)+bf(l,i  ,j  ,k-1,1)+bf(l,i  ,j-1,k  ,1)+bf(l,i  ,j  ,k  ,1))
         bx2=0.25d0*(bf(l,i+1,j-1,k-1,1)+bf(l,i+1,j  ,k-1,1)+bf(l,i+1,j-1,k  ,1)+bf(l,i+1,j  ,k  ,1))
@@ -1046,11 +1339,6 @@ else
   enddo
   enddo
   enddo
-  endif
-
-  if (slopelim_cond)then
-     ! TODO
-  endif
 endif
 
 end subroutine cmpZcrflx
@@ -1058,3 +1346,106 @@ end subroutine cmpZcrflx
 !###########################################################
 !###########################################################
 !###########################################################
+subroutine L2_lim(a,b,a2,b2,alpha,l2result)
+  use amr_parameters,only :dp
+  implicit none
+  real(dp)::a,b,a2,b2,alpha,l2result
+  real(dp)::mean,aoveralpha,aalpha,mymin,mymax
+  
+  mean=0.5d0*(a+b)
+  aoveralpha=a/alpha
+  aalpha=a*alpha
+
+  mymin=MIN(aalpha,aoveralpha)
+  mymax=MAX(aalpha,aoveralpha)
+
+  if    (mean.le.mymin)then
+!!$     l2result=MIN(a2/alpha,a2*alpha)
+     if(aoveralpha.lt.aalpha)then
+        l2result=a2/alpha
+     else
+        l2result=a2*alpha
+     endif
+  elseif(mean.ge.mymax)then
+!!$     l2result=MAX(a2/alpha,a2*alpha)
+     if(aoveralpha.gt.aalpha)then
+        l2result=a2/alpha
+     else
+        l2result=a2*alpha
+     endif
+  else
+     l2result=0.5d0*(a2+b2)
+  endif
+
+end subroutine
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine L4_lim(a,b,c,d,alpha,l4result)
+  use amr_parameters,only :dp
+  implicit none
+  real(dp)::a,b,c,d,alpha,l4result
+  real(dp)::mean,aoveralpha,aalpha,mymin,mymax
+  
+  mean=0.125d0*(a+b+c+d)
+  aoveralpha=a/alpha
+  aalpha=a*alpha
+
+  mymin=MIN(aalpha,aoveralpha)
+  mymax=MAX(aalpha,aoveralpha)
+
+  l4result= MAX(mymin,MIN(mean,mymax))
+
+end subroutine
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine MinMod_lim(a,b,a2,b2,minmodresult,minmodresult2)
+  use amr_parameters,only :dp
+  implicit none
+  real(dp)::a,b,a2,b2,minmodresult,minmodresult2
+  
+  if(a*b.le.0d0)then 
+     minmodresult =0d0
+     minmodresult2=0d0
+  else
+     if(a.gt.0.0d0)then
+        if(a.lt.b)then
+           minmodresult =a
+           minmodresult2=a2
+        else
+           minmodresult =b
+           minmodresult2=b2
+        endif
+     else
+        if(a.lt.b)then
+           minmodresult =b
+           minmodresult2=b2
+        else
+           minmodresult =a
+           minmodresult2=a2
+        endif
+     endif
+  endif
+
+end subroutine
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine MonCen_lim(a,b,a2,b2,rr1,moncenresult)
+  use amr_parameters,only :dp
+  implicit none
+  real(dp)::a,b,a2,b2,aa,bb,r1,moncenresult,rr1,aa2,bb2,r2
+  
+  call MinMod_lim(a,b,a2,b2,r1,r2)
+
+  aa =2d0*r1
+  aa2=2d0*r2
+  bb =0.5d0*(a +b )
+  bb2=0.5d0*(a2+b2)
+  call MinMod_lim(aa,bb,aa2,bb2,rr1,moncenresult)
+
+end subroutine
