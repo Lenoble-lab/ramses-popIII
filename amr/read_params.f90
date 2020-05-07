@@ -176,23 +176,15 @@ subroutine read_params
      call title(nrestart,nchar)
      info_file='output_'//TRIM(nchar)//'/info_'//TRIM(nchar)//'.txt'
      inquire(file=info_file, exist=info_ok)
-     do while(.not. info_ok .and. nrestart .gt. 1)
+     do while(.not. info_ok .and. nrestart .gt. 0)
         nrestart = nrestart - 1
         call title(nrestart,nchar)
         info_file='output_'//TRIM(nchar)//'/info_'//TRIM(nchar)//'.txt'
         inquire(file=info_file, exist=info_ok)
      enddo
-  endif
-
-#ifndef WITHOUTMPI
-  call MPI_BCAST(info_ok,1,MPI_LOGICAL,0,MPI_COMM_WORLD,ierr)
-#endif
-
-  if (nrestart .gt. 0 .and. .not. info_ok) then
-     if (myid==1) then
-         write(*,*) "Error: Could not find restart file"
+     if (.not. info_ok) then
+        write(*,*) "Could not find restart file, so starting from scratch!!"
      endif
-     call clean_stop
   endif
 
 #ifndef WITHOUTMPI
