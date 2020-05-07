@@ -111,7 +111,7 @@ subroutine read_hydro_params(nml_ok)
        & ,eps_star,jeans_ncells,sf_virial,sf_trelax,sf_tdiss,sf_model&
        & ,sf_log_properties,sf_imf,sf_compressive &
        & ,T2thres_SF, fstar_min, nsn2mass, star_maker, n_gmc, sf_lam &
-       & ,sf_lmax
+       & ,sf_lmax, eps_star_loc
 
   ! Units parameters
   namelist/units_params/units_density,units_time,units_length
@@ -283,7 +283,7 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   ! Check for star formation
   !--------------------------------------------------
-  if(eps_star>0)then
+  if(eps_star>0.or.eps_star_loc>0)then
      ! For historical reference:
      ! t_star=0.1635449d0*(n_star/0.1d0)**(-0.5d0)/eps_star
      star=.true.
