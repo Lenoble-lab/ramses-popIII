@@ -1114,17 +1114,19 @@ subroutine get_sfeff_non_virial()
 #endif
               ! prevent numerical crash due to negative temperature
               cs2  = max(cs2,smallc**2)
+              !rho_local = d
+              rho_local = rho(ind_cell(i)) ! be careful with dark matter particles
               if(sf_lam.gt.0) then ! Jeans length criterion
                  ! Calculate "turbulent" Jeans length in cell units, lamjt 
                  ! (see e.g. Chandrasekhar 51, Bonazzola et al 87, Federrath & Klessen 2012 eq 36)
-                 lamjt = (pi*trgv + sqrt(pi*pi*trgv*trgv + 36.0*pi*cs2*factG*d*dx_loc**2))/(6.0*factG*d*dx_loc**2)
+                 lamjt = (pi*trgv + sqrt(pi*pi*trgv*trgv + 36.0*pi*cs2*factG*rho_local*dx_loc**2))/(6.0*factG*rho_local*dx_loc**2)
                  if (lamjt > sf_lam) ok(i) = .false. ! Jeans length resolved: gas is stable 
               endif
               if(ok(i)) then ! Jeans length not resolved --> form stars to lower density and stabilise gas
                  ! corresponding virial parameter for homogeneous sphere <= 1.5 in turbulent dominated 
                  ! limit and <= 0.5 in pressure dominated limit (in good agreement with observations,
                  ! at least for massive (>= 10^5 M_sun) clouds see Kauffmann, Pillai, Goldsmith 2013, Fig.1)  
-                 alpha0 = 5d0/(pi*factG*d)*(trgv + cs2)/dx_loc**2
+                 alpha0 = 5d0/(pi*factG*rho_local)*(trgv + cs2)/dx_loc**2
                  ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
                  ! e_cts is the unresolved (for us) proto-stellar feedback: i.e. the dense gas core-to-star efficiency
                  e_cts = 0.5  ! would be 1.0 without feedback (Federrath & Klessen 2012)
