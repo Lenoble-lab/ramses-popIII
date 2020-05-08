@@ -153,7 +153,7 @@ module amr_parameters
   real(dp)::d_sink = -1              ! Sink particle density threshold in user units
   real(dp)::m_star =-1               ! Star particle mass in units of mass_sph
   real(dp)::n_star =0.1d0            ! Star formation density threshold in H/cc
-  real(dp)::eps_star=0               ! Star formation efficiency
+  real(dp)::eps_star=0               ! Global star formation efficiency
   real(dp)::T2_star=0                ! Typical ISM polytropic temperature
   real(dp)::g_star =1.6d0            ! Typical ISM polytropic index
   real(dp)::jeans_ncells=-1          ! Jeans polytropic EOS
@@ -376,20 +376,19 @@ module amr_parameters
   logical ::mechanical_bpass=.false.  ! use the SN rates based on bpass_v2_300 model
 
   ! Star formation stuff:
-  character(len=10)::star_maker='density' ! density,hopkins, cen, padoan
+  character(len=10)::star_maker='density' ! density, federrath, FK2
   real(dp)::T2thres_SF=2d4    ! Temperature threshold
   real(dp)::fstar_min=1d0     ! Mstar,min = nH*dx_min^3*fstar_min
   real(dp)::M_SNII=10d0       ! Mean progenitor mass of the TypeII SNe
   real(dp)::sf_lam=-1.        ! Jeans length criterion for Thermo-turbulent SF
   logical::sf_lmax=.false.    ! Form stars only on maximum allowed level
   character(len=8 )::star_imf=''          ! salpeter,kroupa,(chabrier)
-  ! Density above which Hopkins and Cen SF routines are evaluated:
-  real(dp)::n_gmc=1D-1
-  ! Star particle mass in units of the number of SN:
-  integer ::nsn2mass=-1
-  ! nlevelmax that is actually used
-  integer ::nlevelmax_current=0
-  ! POPIII stars ?
+  real(dp)::n_gmc=1D-1        ! Density above which Hopkins and Cen SF routines are evaluated
+  integer ::nsn2mass=-1       ! Star particle mass in units of the number of SN
+  real(dp)::eps_star_loc=0.5d0! Local star formation efficiency, unresolved (for us) proto-stellar feedback
+  ! The dense gas core-to-star efficiency would be 1.0 without feedback (Federrath & Klessen 2012)
+  integer ::nlevelmax_current=0           ! nlevelmax that is actually used
+  ! POPIII stars ?  
   logical  :: pop3=.false.
   real(dp) :: pop3_mass = -1.
   real(dp) :: Zcrit_pop3 = 1e-4
