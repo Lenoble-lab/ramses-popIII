@@ -1035,7 +1035,6 @@ subroutine get_sfeff_non_virial()
   real(dp)::px_div,py_div,pz_div,Jx,Jy,Jz,rho_local
   real(dp) :: uavg,vavg,wavg,dtot
   integer::idir
-  real(dp)::e_cts
   logical::isConvergent
   ! TODO: when f2008 is obligatory - remove this and replace erfc_pre_f08 below by
   ! the f2008 intrinsic erfc() function:
@@ -1127,13 +1126,11 @@ subroutine get_sfeff_non_virial()
                  ! limit and <= 0.5 in pressure dominated limit (in good agreement with observations,
                  ! at least for massive (>= 10^5 M_sun) clouds see Kauffmann, Pillai, Goldsmith 2013, Fig.1)  
                  alpha0 = 5d0/(pi*factG*rho_local)*(trgv + cs2)/dx_loc**2
-                 ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
-                 ! e_cts is the unresolved (for us) proto-stellar feedback: i.e. the dense gas core-to-star efficiency
-                 e_cts = 0.5  ! would be 1.0 without feedback (Federrath & Klessen 2012)
+                 ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41)
                  phi_t = 0.57 ; theta = 0.33 ! best fit values of the Padoan & Nordlund multi-scale sf model to GMC simulation data 
                  sigs  = log(1.0+0.16*trgv/cs2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
                  scrit = log(0.067/theta**2*alpha0*trgv/cs2) ! best fit from Padoan & Nordlund MS model again 
-                 sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
+                 sfr_ff(i) = eps_star_loc/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
                  alpha_fk(i)=alpha0
               endif
            endif
@@ -1330,12 +1327,10 @@ subroutine get_sfeff_non_virial()
                  alpha0 = 5d0/(pi*factG*rho_local)*(trgv + cs2)/dx_loc**2
                  alpha_fk(i) =  alpha0
                  ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
-                 ! e_cts is the unresolved (for us) proto-stellar feedback: i.e. the dense gas core-to-star efficiency
-                 e_cts = 0.5  ! would be 1.0 without feedback (Federrath & Klessen 2012)
                  phi_t = 0.57 ; theta = 0.33 ! best fit values of the Padoan & Nordlund multi-scale sf model to GMC simulation data 
                  sigs  = log(1.0+0.16*trgv/cs2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
                  scrit = log(0.067/theta**2*alpha0*trgv/cs2) ! best fit from Padoan & Nordlund MS model again 
-                 sfr_ff(i) = e_cts/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
+                 sfr_ff(i) = eps_star_loc/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
               endif
               
            endif
