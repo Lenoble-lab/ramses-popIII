@@ -237,11 +237,6 @@ module amr_parameters
   real(dp)::alpha_limiter=1.0d0 ! Choose the alpha parameter in the limiter of the normal component (0<alpha<=1) => 1 switches to asymmetric scheme (other values are not good slope limiters)
   real(dp)::epsilon_restartbicg=0.0d0 ! Criterion to restart the value of rzero in BiCGSTAB when rho^2 below some threshold
   integer::slope_limiter_aniso=0 ! Choose your slope_limiter for anisotropic diffusion (0:none,1:MinMod, 2:MonCen)
-  real(dp)::Etotcool=0.0d0    ! Local amount of ecr lost to cooling
-  real(dp)::Etotcool_all=0.0d0! Total amount of ecr lost to cooling
-  real(dp)::Etot_injected_all=0.0d0! Total amount of ecr lost to cooling
-  real(dp)::Etot_injected=0.0d0! Local amount of ecr lost to cooling
-  real(dp)::fcr=0.0d0         ! Fraction of jet CR energy
 
   ! Output times
   real(dp),dimension(1:MAXOUT)::aout=1.1d0      ! Output expansion factors

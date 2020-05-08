@@ -571,7 +571,6 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
            uold(ind_leaf(i),ndim+2) = T2(i) + T2min(i) + ekk(i) + emag(i) &
                 & + err(i)*(exp(-dtcool/tcr_cool)+tcr_cool/tcr_heat*(1d0-exp(-dtcool/tcr_cool)))
            uold(ind_leaf(i),inener) = err(i)*exp(-dtcool/tcr_cool) 
-           Etotcool=Etotcool+err(i)*(1.0d0-exp(-dtcool/tcr_cool))*vol_loc
         end do
      endif
 #endif

@@ -786,7 +786,6 @@ if(fix_temp_diff.and.Etype==2)then
    do i=1,nb_ind
       this = liste_ind(i)
       do igroup=1,ncr
-         Etot_injected=Etot_injected+vol_loc*MAX(smallcr-unew(this,ind_cr+igroup),0.0d0)
          unew(this,ind_cr+igroup)=MAX(unew(this,ind_cr+igroup),smallcr)
       end do
    enddo
