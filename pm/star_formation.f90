@@ -613,6 +613,7 @@ subroutine star_formation(ilevel)
               mdebris=mdebris+eta_sn*n*mstar1
               ! Remove ejecta from the long lived star mass
               mp(ind_part(i))=n*mstar1-eta_sn*n*mstar1
+              mp0(ind_part(i))=mp(ind_part(i))
               ! Set GMC particle variables
               tp(ind_debris(i))=birth_epoch  ! Birth epoch
               mp(ind_debris(i))=mdebris      ! Mass
