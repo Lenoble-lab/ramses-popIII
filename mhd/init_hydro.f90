@@ -56,12 +56,8 @@ subroutine init_hydro
      else
         fileloc='output_'//TRIM(nchar)//'/hydro_'//TRIM(nchar)//'.out'
      endif
-
-
-
      call title(myid,nchar)
      fileloc=TRIM(fileloc)//TRIM(nchar)
-
      ! Wait for the token
 #ifndef WITHOUTMPI
      if(IOGROUPSIZE>0) then
@@ -71,8 +67,6 @@ subroutine init_hydro
         end if
      endif
 #endif
-
-
      open(unit=ilun,file=fileloc,form='unformatted')
      read(ilun)ncpu2
      read(ilun)nvar2
@@ -80,20 +74,6 @@ subroutine init_hydro
      read(ilun)nlevelmax2
      read(ilun)nboundary2
      read(ilun)gamma2
-     if(myid==1)then
-        write(*,*)'Restart - Non-thermal pressure / Passive scalar mapping'
-        write(*,'(A50)')"__________________________________________________"
-        do i=1,nvar2-(ndim+2)
-            if(remap_pscalar(i).gt.0) then
-               write(*,'(A,I3,A,I3)') ' Restart var',i+ndim+2,' loaded in var',remap_pscalar(i)
-            else if(remap_pscalar(i).gt.-1)then
-               write(*,'(A,I3,A)') ' Restart var',i+ndim+2,' read but not loaded'
-            else
-               write(*,'(A,I3,A)') ' Restart var',i+ndim+2,' not read'
-            endif
-        enddo
-        write(*,'(A50)')"__________________________________________________"
-     endif
 #ifdef RT
      if((neq_chem.or.rt).and.nvar2.lt.nvar)then ! OK to add ionization fraction vars
         ! Convert birth times for RT postprocessing:
@@ -146,8 +126,7 @@ subroutine init_hydro
               ! Loop over cells
               do ind=1,twotondim
                  iskip=ncoarse+(ind-1)*ngridmax
-
-                 ! Read density and velocities --> density and momenta
+                 ! Loop over conservative variables
                  do ivar=1,4
                     read(ilun)xx
                     if(ivar==1)then ! Read density
@@ -172,7 +151,6 @@ subroutine init_hydro
                        uold(ind_grid(i)+iskip,ivar)=xx(i)
                     end do
                  end do
-
 #if NENER>0
                  ! Read non-thermal pressures --> non-thermal energies
                  do ivar=9,8+nener
@@ -182,8 +160,8 @@ subroutine init_hydro
                     end do
                  end do
 #endif
-                 ! Read thermal pressure --> total fluid energy
-                 read(ilun)xx
+
+                 read(ilun)xx ! Read pressure
                  do i=1,ncache
                     e=xx(i)/(gamma-1d0)
                     d=max(uold(ind_grid(i)+iskip,1),smallr)
@@ -201,7 +179,7 @@ subroutine init_hydro
 
                     uold(ind_grid(i)+iskip,5)=e+0.5*d*(u**2+v**2+w**2)+0.5*(A**2+B**2+C**2)
                  end do
-#if NVAR>8+NENER
+#if NVAR > 8+NENER
                  do ivar=9+nener,nvar ! Read passive scalars if any
                     read(ilun)xx
                     do i=1,ncache
@@ -215,7 +193,6 @@ subroutine init_hydro
         end do
      end do
      close(ilun)
-
      ! Send the token
 #ifndef WITHOUTMPI
      if(IOGROUPSIZE>0) then
@@ -227,13 +204,12 @@ subroutine init_hydro
      endif
 #endif
 
-
-
 #ifndef WITHOUTMPI
      if(debug)write(*,*)'hydro.tmp read for processor ',myid
      call MPI_BARRIER(MPI_COMM_WORLD,info)
 #endif
      if(verbose)write(*,*)'HYDRO backup files read completed'
+
   end if
 
 end subroutine init_hydro
