@@ -543,6 +543,9 @@ subroutine output_header(filename)
         write(ilun,'(a)',advance='no')'tform '
         if(metal) then
            write(ilun,'(a)',advance='no')'metal '
+           if(is_oxygen) then
+              write(ilun,'(a)',advance='no')'metalII '
+           endif
         endif
         write(ilun,'(a)',advance='no')'imass '
      endif
