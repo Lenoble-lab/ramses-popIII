@@ -292,11 +292,11 @@ SUBROUTINE output_rt_stats
      call MPI_ALLREDUCE(loopCodes_loc,    loopCodes_all, 20, &
           MPI_DOUBLE_PRECISION,           MPI_MAX,       MPI_COMM_WORLD, info)
      cells_loc = cells_all ; tot_loc = tot_all
-     max_cool_loopcnt = int(max_all,kind=8) ; loopCodes_loc = loopCodes_all
+     loopCodes_loc = loopCodes_all
 #endif
      if(myid .eq. 1) then
         if(cells_loc .eq. 0) cells_loc=1.
-        write(*, 111) tot_loc/cells_loc,max_cool_loopcnt,rt_advect
+        write(*, 111) tot_loc/cells_loc,max_all,rt_advect
         loopCodes_tot = SUM(loopCodes_loc)
         if(loopCodes_tot .gt. 0.) then
            write(*, 112) dble(loopCodes_loc(1:8))/dble(loopCodes_tot)
