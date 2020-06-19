@@ -114,7 +114,7 @@ subroutine crdiffusion_cg (ilevel)
   ! 1: Etot     -> Etot-Ecr
   ! 2: Etot-Ecr -> Etot
   !===================================================================
-  call cmp_energy_cr(1,vol_loc)
+  call cmp_energy_cr(1)
 
   do irad=1,ncr
      ind_cr = 8+irad
@@ -453,7 +453,7 @@ end do
 !=============================
 ! Update energy value
 !=============================
-call cmp_energy_cr(2,vol_loc)
+call cmp_energy_cr(2)
 
 ! Update boundaries
 call make_virtual_fine_dp(uold(1,5),ilevel)
@@ -766,14 +766,14 @@ end subroutine make_boundary_crdiffusion
 !################################################################
 !################################################################ 
 !################################################################
-subroutine cmp_energy_cr(Etype,vol_loc)
+subroutine cmp_energy_cr(Etype)
 use amr_commons
 use hydro_commons
 !  use radiation_parameters
 implicit none
 integer,intent(in) :: Etype ! Etype=1 : beginning ; Etype=2 : end
 integer ::i,this,igroup,ind_cr
-real(dp)::rho,ecr,TCR,coef,vol_loc
+real(dp)::rho,ecr,TCR,coef
 real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
 
 ! Conversion factor from user units to cgs units

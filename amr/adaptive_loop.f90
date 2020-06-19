@@ -86,6 +86,9 @@ subroutine adaptive_loop
      eint_tot=0.0D0  ! Reset total internal energy
 #ifdef SOLVERmhd
      emag_tot=0.0D0  ! Reset total magnetic energy
+#if NCR>0
+     ecrs_tot=0.0D0  ! Reset total cosmic rays energy
+#endif
 #endif
 
      ! Make new refinements

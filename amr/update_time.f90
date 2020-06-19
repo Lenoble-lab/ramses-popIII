@@ -270,7 +270,13 @@ subroutine update_time(ilevel)
               write(*,777)nstep_coarse,mcons,econs,epot_tot,ekin_tot
            end if
 #ifdef SOLVERmhd
-           write(*,'(" emag=",ES9.2)') emag_tot
+#if NCR>0           
+555        format(' emag=',1pe9.2,' ecrs=',1pe9.2)
+           write(*,555) emag_tot, ecrs_tot
+#else
+555        format(' emag=',1pe9.2)
+           write(*,555) emag_tot
+#endif
 #endif
            if(pic)then
               write(*,888)nstep,t,dt,aexp,&

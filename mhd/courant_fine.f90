@@ -4,9 +4,15 @@ subroutine courant_fine(ilevel)
   use poisson_commons
   use mpi_mod
   implicit none
+#if NCR>0
+  integer,parameter::ncomm=5
+  real(kind=8)::ecrs_loc,ecrs_all
+#else
+  integer,parameter::ncomm=4
+#endif 
 #ifndef WITHOUTMPI
   integer::info
-  real(kind=8),dimension(4)::comm_buffin,comm_buffout
+  real(kind=8),dimension(ncomm)::comm_buffin,comm_buffout
 #endif
   integer::ilevel
   !----------------------------------------------------------------------
@@ -30,6 +36,9 @@ subroutine courant_fine(ilevel)
   ekin_all=0.0d0; ekin_loc=0.0d0
   emag_all=0.0d0; emag_loc=0.0d0
   eint_all=0.0d0; eint_loc=0.0d0
+#if NCR>0
+  ecrs_all=0.0d0; ecrs_loc=0.0d0
+#endif
   dt_all=dtnew(ilevel); dt_loc=dt_all
 
   ! Mesh spacing at that level
@@ -122,6 +131,14 @@ subroutine courant_fine(ilevel)
         end do
 #endif
 
+        ! Compute cosmic rays energy
+#if NCR>0
+        do ivar=1,nener
+           do i=1,nleaf
+              ecrs_loc=ecrs_loc+uu(i,8+ivar)*vol
+           end do
+        end do        
+#endif
         ! Compute CFL time-step
         if(nleaf>0)then
            call cmpdt(uu,gg,dx,dt_lev,nleaf)
@@ -140,7 +157,10 @@ subroutine courant_fine(ilevel)
   comm_buffin(2)=ekin_loc
   comm_buffin(3)=eint_loc
   comm_buffin(4)=emag_loc
-  call MPI_ALLREDUCE(comm_buffin,comm_buffout,4,MPI_DOUBLE_PRECISION,MPI_SUM,&
+#if NCR>0
+  comm_buffin(5)=ecrs_loc
+#endif
+  call MPI_ALLREDUCE(comm_buffin,comm_buffout,ncomm,MPI_DOUBLE_PRECISION,MPI_SUM,&
        &MPI_COMM_WORLD,info)
   call MPI_ALLREDUCE(dt_loc     ,dt_all      ,1,MPI_DOUBLE_PRECISION,MPI_MIN,&
        &MPI_COMM_WORLD,info)
@@ -148,12 +168,18 @@ subroutine courant_fine(ilevel)
   ekin_all=comm_buffout(2)
   eint_all=comm_buffout(3)
   emag_all=comm_buffout(4)
+#if NCR>0
+  ecrs_all=comm_buffout(5)
+#endif
 #endif
 #ifdef WITHOUTMPI
   mass_all=mass_loc
   ekin_all=ekin_loc
   eint_all=eint_loc
   emag_all=emag_loc
+#if NCR>0
+  ecrs_all=ecrs_loc
+#endif
   dt_all=dt_loc
 #endif
 
@@ -161,6 +187,9 @@ subroutine courant_fine(ilevel)
   ekin_tot=ekin_tot+ekin_all
   eint_tot=eint_tot+eint_all
   emag_tot=emag_tot+emag_all
+#if NCR>0
+  ecrs_tot=ecrs_tot+ecrs_all
+#endif
   dtnew(ilevel)=MIN(dtnew(ilevel),dt_all)
 
 111 format('   Entering courant_fine for level ',I2)
