@@ -5,6 +5,9 @@
 subroutine init_refine
   use amr_commons
   use pm_commons
+#ifdef SOLVERmhd
+  use hydro_commons,only:napot
+#endif
   implicit none
   !-------------------------------------------
   ! This routine builds the initial AMR grid
@@ -13,6 +16,11 @@ subroutine init_refine
 
   if(myid==1)write(*,*)'Building initial AMR grid'
   init=.true.
+
+#ifdef SOLVERmhd
+  ! Generate the uniform grid of vector potentials
+  if(napot>0)call generate_randomapot
+#endif
 
   ! Base refinement
   do ilevel=1,levelmin
@@ -132,8 +140,100 @@ subroutine init_refine_2
   endif
 #endif
 
+#ifdef SOLVERmhd
+  deallocate(apotx,apoty,apotz)
+#endif 
+  
 end subroutine init_refine_2
+
+#ifdef SOLVERmhd
 !################################################################
 !################################################################
 !################################################################
 !################################################################
+subroutine generate_randomapot
+  use amr_commons
+  use hydro_commons, ONLY: apotx,apoty,apotz,napot,napotsmall,ncellpot,seedpot
+  implicit none
+  integer::i,j,k,icelll,icellr,napot_loc,size
+  integer, allocatable :: seed(:)
+
+  if(verbose)write(*,*)'Entering generate_randomA'
+
+  if(myid==1)write(*,*)'Asking for random A pot on a grid with ncells (1D)=',napot
+  if(napot>napotsmall)then
+     if(myid==1)write(*,*)'Changing for random A pot on a grid with ncells (1D)=',napotsmall
+     if(myid==1)write(*,*)'replicated ',napot/napotsmall,' times'
+     napot_loc=napotsmall
+  else
+     napot_loc=napot
+  endif
+  ncellpot=(napot_loc+1)*(napot_loc+1)*(napot_loc+1)
+
+  allocate(apotx(ncellpot))
+  if(myid==1)write(*,'(f8.6,A)')sizeof(apotx)*3d0/1d9,' GB of memory being used for Apot'
+  allocate(apoty(ncellpot))
+  allocate(apotz(ncellpot))
+
+  call random_seed(size = size)
+  allocate(seed(size))
+  seed(:)=seedpot
+  call random_seed(put=seed)
+  call random_number(apotx)
+  call random_number(apoty)
+  call random_number(apotz)
+
+  ! Copy the left-most faces into the right-most faces (x-direction)
+  do j=1,napot_loc+1
+  do k=1,napot_loc+1
+     icellr=icell_apot(napot_loc+1,j,k,napot_loc+1)
+     icelll=icell_apot(1          ,j,k,napot_loc+1)
+     apotx(icellr)=apotx(icelll)
+     apoty(icellr)=apoty(icelll)
+     apotz(icellr)=apotz(icelll)
+  enddo
+  enddo
+  ! Copy the front-most faces into the back-most faces (y-direction)
+  do i=1,napot_loc+1
+  do k=1,napot_loc+1
+     icellr=icell_apot(i,napot_loc+1,k,napot_loc+1)
+     icelll=icell_apot(i,1          ,k,napot_loc+1)
+     apotx(icellr)=apotx(icelll)
+     apoty(icellr)=apoty(icelll)
+     apotz(icellr)=apotz(icelll)
+  enddo
+  enddo
+  ! Copy the bottom-most faces into the top-most faces (z-direction)
+  do i=1,napot_loc+1
+  do j=1,napot_loc+1
+     icellr=icell_apot(i,j,napot_loc+1,napot_loc+1)
+     icelll=icell_apot(i,j,1          ,napot_loc+1)
+     apotx(icellr)=apotx(icelll)
+     apoty(icellr)=apoty(icelll)
+     apotz(icellr)=apotz(icelll)
+  enddo
+  enddo
+
+  apotx=apotx/dble(napot_loc)
+  apoty=apoty/dble(napot_loc)
+  apotz=apotz/dble(napot_loc)
+
+#if NDIM==2
+  apotx=0.0d0
+  apoty=0.0d0
+#endif
+
+contains
+
+function icell_apot(i,j,k,nx)
+  implicit none
+  integer::i,j,k,nx
+  integer::icell_apot
+
+  icell_apot=i+(j-1)*nx+(k-1)*nx*nx
+end function icell_apot
+
+
+
+end subroutine generate_randomapot
+#endif

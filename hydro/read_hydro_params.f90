@@ -140,7 +140,7 @@ subroutine read_hydro_params(nml_ok)
        & ,semi_implicit,alfven_diff_coeff,flinj,Tfloor,RelVar,TCRmax,TCRmin &
        & ,streaming_diffusion,streaming_heating,DCRmax,nlength_str,cooling_cr,fudge_streamboost &
        & ,debug_bicg,do_limiter_aniso,slope_limiter_aniso,alpha_limiter,epsilon_restartbicg     &
-       & ,fecr
+       & ,fecr, napot, napotsmall
 #endif
 
   ! Read namelist file

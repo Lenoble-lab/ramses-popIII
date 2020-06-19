@@ -34,6 +34,9 @@ module hydro_parameters
   logical ::testcase=.false.
   real(dp)::fudge_kspitzer,fudge_sat,fudge_mfp
   real(dp)::dt_max_user=-1d0 ! Joki: put in ifdef NCR?
+  integer::napot=0,napotsmall=512
+  integer::ncellpot
+  integer,dimension(1)::seedpot=1234
 
   ! Size of hydro kernel
   integer,parameter::iu1=-1

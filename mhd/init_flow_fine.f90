@@ -345,6 +345,53 @@ subroutine init_flow_fine(ilevel)
 #endif
               end do
            end do
+           ! End loop over cells        
+        end do
+        ! End loop over grids
+     end if
+
+     ! Initialize with random B-field
+     if(napot>0)then
+        ! Loop over grids by vector sweeps
+        do igrid=1,ncache,nvector
+           ngrid=MIN(nvector,ncache-igrid+1)
+           do i=1,ngrid
+              ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
+           end do
+           ! Loop over cells
+           do ind=1,twotondim
+              ! Gather cell indices
+              iskip=ncoarse+(ind-1)*ngridmax
+              do i=1,ngrid
+                 ind_cell(i)=iskip+ind_grid(i)
+              end do
+              ! Gather cell centre positions
+              do idim=1,ndim
+                 do i=1,ngrid
+                    xx(i,idim)=xg(ind_grid(i),idim)+xc(ind,idim)
+                 end do
+              end do
+              ! Rescale position from code units to user units
+              do idim=1,ndim
+                 do i=1,ngrid
+                    xx(i,idim)=(xx(i,idim)-skip_loc(idim))*scale
+                 end do
+              end do
+              ! Call initial condition routine
+              call condinit(xx,uu,dx_loc,ngrid)
+              ! Scatter left B values
+              do ivar=5,8
+                 do i=1,ngrid
+                    uold(ind_cell(i),ivar)=uu(i,ivar)
+                 end do
+              end do
+              ! Scatter right B values
+              do ivar=nvar+1,nvar+3
+                 do i=1,ngrid
+                    uold(ind_cell(i),ivar)=uu(i,ivar)
+                 end do
+              end do
+           end do
            ! End loop over cells
         end do
         ! End loop over grids

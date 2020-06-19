@@ -13,6 +13,7 @@ module hydro_commons
   real(dp):: dt_imp                              ! Implicit timestep 
   integer :: niter=0                             ! Total number of iteration                 
   real(dp):: epsilon_diff=1d-6                   ! CG iteration break criteria                
+  real(dp),allocatable,dimension(:)::apotx,apoty,apotz ! MHD ICs
 #endif
 end module hydro_commons
 
