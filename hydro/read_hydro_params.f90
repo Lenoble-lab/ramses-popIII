@@ -626,6 +626,15 @@ subroutine read_hydro_params(nml_ok)
 
   ! Last variable is ichem
 
+  if(ichem>nvar) then
+     if(myid.eq.1) then
+        write(*,*) 'There are not enough variables '
+        write(*,*) 'NVAR=',nvar
+        write(*,*) 'Needed: ',ichem
+     endif
+     call clean_stop
+  endif
+
 #ifdef SOLVERmhd
   !-----------------------------------
   ! Set magnetic slope limiters
