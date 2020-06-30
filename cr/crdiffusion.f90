@@ -8,7 +8,10 @@ subroutine crdiffusion_cg (ilevel)
   include 'mpif.h'
 #endif
   !===========================================================================
-  ! Y. Dubois (06/2019): BiCGSTAB with slope limiter
+  ! Y. Dubois (05/15/2020): STS with RKL2 (adapted from Meyer+12)
+  ! Y. Dubois (05/14/2020): Automatic switch to use an explcit or an implicit
+  ! solver depending on the ratio of time steps
+  ! Y. Dubois (06/2019)   : BiCGSTAB with slope limiter
   ! (adapted from CG from Dubois & Commerçon (2016))
   ! Iterative solver with Preconditionned Bi-Conjugate Gradient Stabilized 
   ! method to solve A x = b, where b is the vector of olf variables, x is 
@@ -69,6 +72,9 @@ subroutine crdiffusion_cg (ilevel)
   integer ::ind_cr,ivar,irad
   logical::continue_loop
   real(dp),dimension(2)::omega_cg,rho_cg
+  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_omega,scale_tau,scale_kappa
+  real(dp)::dt_cond,ratio_timestep
+  integer::s_rkl2
 
   if(verbose)write(*,111)
   if(numbtot(1,ilevel)==0)return
@@ -81,6 +87,10 @@ subroutine crdiffusion_cg (ilevel)
   dx_loc=dx*scale
   surf_loc = dx_loc**(ndim-1)
   vol_loc  = dx_loc**ndim
+
+  ! Conversion factor from user units to cgs units
+  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  scale_kappa = scale_l**2/scale_t
 
   allocate(liste_ind (1:twotondim*active(ilevel)%ngrid))
 
@@ -149,8 +159,56 @@ subroutine crdiffusion_cg (ilevel)
 #endif
   dener=max_ener/min_ener
 
-  nsub_imp=1
-!!$     dt_imp=dt_imp/real(nsub_imp)
+  !===================================================
+  ! Compute Diffusion explicit time step : only works
+  ! with constant diffusion coef, not streaming or 
+  ! varying efficiencies diff coef which are computed
+  ! later in crdiffusion_fine.f90
+  !===================================================
+  if(explicit_diff.or.autoswitch_diff.or.sts_diff)then
+     dt_cond=0.5d0*dx_loc**2/(Dcr/scale_kappa)/dble(ndim)
+     ratio_timestep=dt_cond/dtnew(ilevel)
+     if(ratio_timestep<1.0)then
+        nsub_imp=int(1d0/ratio_timestep)+1
+        s_rkl2=int(0.5d0*(-1d0+sqrt(1d0+4d0*(4d0/ratio_timestep+1d0))))+1
+     else
+        nsub_imp=1
+        s_rkl2=1
+     endif
+  else
+     nsub_imp=1
+  endif
+  if(myid==1)write(*,'(A,pe12.3,A,pe12.3,A,I5,A,pe12.3)')'dt_diff:',dt_cond,',ratio_dt:',ratio_timestep,',nstep_diff:',nsub_imp,',dt_imp:',dt_imp/dble(nsub_imp)
+  if(autoswitch_diff)then
+     if(nsub_imp.le.nmax_explicit)then
+        explicit_diff=.true.
+     else
+        explicit_diff=.false. !just to be sure (but it's redundant)
+        nsub_imp=1
+     endif
+  endif
+  dt_imp=dt_imp/real(nsub_imp)
+  if(autoswitch_diff)then
+     if(myid==1)then
+        if(explicit_diff)then
+           write(*,*)'Doing ',nsub_imp,' subcycled explicit steps for CR diffusion'
+        else
+           write(*,*)'Doing ',nsub_imp,' subcycled implicit steps for CR diffusion'
+        endif
+     endif
+  endif
+  if(sts_diff.and.myid==1)then
+     write(*,*)'It should be doing ',s_rkl2,' STS sub-time steps for half a RKL-2 step'
+!!$     write(*,*)'mu =',mu_rkl2(2),mu_rkl2(3)
+!!$     write(*,*)'mut=',mut_rkl2(1,3),mut_rkl2(2,3),mut_rkl2(3,3)
+!!$     write(*,*)'nu =',nu_rkl2(2),nu_rkl2(3)
+!!$     write(*,*)'gt =',gt_rkl2(2,3),gt_rkl2(3,3)
+     if(s_rkl2>3)then
+!!$     dt_imp=0.5d0*dt_exp ! Choose to use the hydro time step (s is set up according to this choice)
+!!$                         ! And half that because this is Runge-Kutta 2
+     endif
+  endif
+
   if(myid==1)write(*,'(A,I4,A,e12.3,A,I4,E12.3)') '(CRdiff) ilevel',ilevel,' MAXIMUM OF DENER=',dener,' NSUB_IMP=',nsub_imp,error_cg_loc
 
   do isub=1,nsub_imp
@@ -162,6 +220,22 @@ subroutine crdiffusion_cg (ilevel)
 
      ! Update physical boundaries
      call make_boundary_crdiffusion(ilevel,ind_cr)
+     if(explicit_diff)then
+
+        if(sts_diff.and.s_rkl2>3)then
+           !Tricky part...
+           call cmp_matrixA_crdiffusion(ilevel,0,ind_cr)
+
+
+        else
+           call cmp_matrixA_crdiffusion(ilevel,0,ind_cr)
+           call cmp_energy_cr(2)
+           ! Update boundaries
+           call make_virtual_fine_dp(uold(1,5     ),ilevel)
+           call make_virtual_fine_dp(uold(1,ind_cr),ilevel)
+        endif
+
+     else
 
      !===================================================
      ! Compute r1 = b1 - A1x1 and store it into unew(i,1)
@@ -446,6 +520,7 @@ if(dener>1)then
      if(myid==1) write(*,'(A,i4,A,4e11.3)')' BiCGSTAB :',iter, ' error=',error/error_ini,error_ini,error_cg_loc,error
      niter=niter+iter     
   end if
+  end if
   end do
   !End loop over subcycles
 end do
@@ -453,15 +528,19 @@ end do
 !=============================
 ! Update energy value
 !=============================
-call cmp_energy_cr(2)
-
-! Update boundaries
-call make_virtual_fine_dp(uold(1,5),ilevel)
-do ivar=1,ncr
-  call make_virtual_fine_dp(uold(1,ind_cr),ilevel)
-end do
+if(.not.explicit_diff)then
+   call cmp_energy_cr(2)
+   ! Update boundaries
+   call make_virtual_fine_dp(uold(1,5),ilevel)
+   do irad=1,ncr
+      call make_virtual_fine_dp(uold(1,ind_cr),ilevel)
+   end do
+endif
 !  call upload_fine(ilevel)
 !  call upload_fine(ilevel-1)
+
+! Reset explicit_diff to false to allow for the next step to decide
+if(autoswitch_diff)explicit_diff=.false.
 
 
 111 format('   Entering conduction_cg')
@@ -517,13 +596,88 @@ subroutine cX_plus_Y_to_Z (cste,vectX,vectY,vectZ)! vectZ = cste*vectX+vectY
 
 end subroutine cX_plus_Y_to_Z
 
+!################################################################
+function a_rkl2(j)
+  implicit none
+  integer::j
+  real(dp)::a_rkl2
+  
+  a_rkl2=1d0-b_rkl2(j)
 
+end function a_rkl2
+!################################################################
+function b_rkl2(j)
+  implicit none
+  integer::j
+  real(dp)::b_rkl2
+  real(dp)::x
+  
+  if(j==0.or.j==1.or.j==2)then
+     b_rkl2=1d0/3d0
+  else
+     x=dble(j)
+     b_rkl2=(x*x+x-2d0)/(2d0*x*(x+1d0))
+  endif
+
+end function b_rkl2
+!################################################################
+function mu_rkl2(j)
+  implicit none
+  integer::j
+  real(dp)::mu_rkl2
+  real(dp)::x
+  
+  x=dble(j)
+  mu_rkl2=(2d0*x-1d0)/x * b_rkl2(j)/b_rkl2(j-1)
+
+end function mu_rkl2
+!################################################################
+function nu_rkl2(j)
+  implicit none
+  integer::j
+  real(dp)::nu_rkl2
+  real(dp)::x
+  
+  x=dble(j)
+  nu_rkl2=(1d0-x)/x * b_rkl2(j)/b_rkl2(j-2)
+
+end function nu_rkl2
+!################################################################
+function mut_rkl2(j,s)
+  implicit none
+  integer::j,s
+  real(dp)::mut_rkl2
+  real(dp)::x,y
+  
+  y=dble(s)
+  if(j==1)then
+     mut_rkl2=4d0/(3d0*(y*y+y-2d0))
+  else
+     x=dble(j)
+     mut_rkl2=4d0*(2d0*x-1d0)/(x*(y*y+y-2d0)) * b_rkl2(j)/b_rkl2(j-1)
+  endif
+
+end function mut_rkl2
+!################################################################
+function gt_rkl2(j,s)
+  implicit none
+  integer::j,s
+  real(dp)::gt_rkl2
+  real(dp)::x
+
+  x=dble(j)
+  gt_rkl2=-a_rkl2(j-1)*mut_rkl2(j,s)
+
+end function gt_rkl2
+!################################################################
 end subroutine crdiffusion_cg
+
 !###########################################################
 !###########################################################
 !###########################################################
 !###########################################################
 subroutine cmp_matrixA_crdiffusion (ilevel,compute,igroup)
+
   !------------------------------------------------------------------
   ! This routine computes the matrix A to vect_in and create vect_out
   ! compute = 1 : residu             	return B - Ax
@@ -805,7 +959,7 @@ do i=1,nb_ind
      unew(this,5)=uold(this,5)-ecr ! Store old total energy minus CR energy
      do igroup=1,ncr
         unew(this,ind_cr+igroup) = uold(this,ind_cr+igroup)
-!        print*,unew(this,ind_cr+igroup),'1'
+!!$        print*,unew(this,ind_cr+igroup),'1'
      end do
 
   elseif(Etype==2)then
@@ -814,7 +968,7 @@ do i=1,nb_ind
      do igroup=1,ncr
         uold(this,ind_cr+igroup) = unew(this,ind_cr+igroup)
         uold(this,5) = uold(this,5) + unew(this,ind_cr+igroup)
-!        print*,unew(this,ind_cr+igroup),'2'
+!!$        print*,unew(this,ind_cr+igroup),'2'
      end do
      if(TCRmax.gt.0.0d0)then
         do igroup=1,ncr
