@@ -189,13 +189,15 @@ SUBROUTINE rt_godfine1(ind_grid, ncache, ilevel, dt)
   real(dp)::dx,scale,oneontwotondim
 
   logical,dimension(1:nvector),save:: rt_per_bnd=.false.
-  integer::ind_nbor
+  integer::ind_nbor, tracegroup
   real(dp)::dx8,maxDist,rt_c_diff
 
+#ifdef NTRACEGROUPS
   !Photon tracer stuff
-  integer::hindex, hstart, hfin, tracegroup
+  integer::hindex, hstart, hfin
   real(dp),dimension(ntraceGroups)::tracedn,traceup,tracecell
   real(dp)::cellphotdens,fluxup,fluxdn
+#endif
 !------------------------------------------------------------------------
   oneontwotondim = 1d0/dble(twotondim) ! 1/8 in 3D
 
