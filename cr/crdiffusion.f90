@@ -72,7 +72,7 @@ subroutine crdiffusion_cg (ilevel)
   integer ::ind_cr,ivar,irad
   logical::continue_loop
   real(dp),dimension(2)::omega_cg,rho_cg
-  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_omega,scale_tau,scale_kappa
+  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_kappa
   real(dp)::dt_cond,ratio_timestep
   integer::s_rkl2
 
@@ -178,7 +178,7 @@ subroutine crdiffusion_cg (ilevel)
   else
      nsub_imp=1
   endif
-  if(myid==1)write(*,'(A,pe12.3,A,pe12.3,A,I5,A,pe12.3)')'dt_diff:',dt_cond,',ratio_dt:',ratio_timestep,',nstep_diff:',nsub_imp,',dt_imp:',dt_imp/dble(nsub_imp)
+  if(myid==1)write(*,'(A,1pe12.3,A,1pe12.3,A,I5,A,1pe12.3)')'dt_diff:',dt_cond,',ratio_dt:',ratio_timestep,',nstep_diff:',nsub_imp,',dt_imp:',dt_imp/dble(nsub_imp)
   if(autoswitch_diff)then
      if(nsub_imp.le.nmax_explicit)then
         explicit_diff=.true.
