@@ -75,6 +75,7 @@ subroutine crdiff_split(uin,flux,dx,dt,ngrid,compute,fdx,igroup)
         
         ffdx(l,i,j,k)=fdx(l,i,j,k)
 
+        if(compute==0)Ecr(l,i,j,k)=uin(l,i,j,k,igroup)
         if(compute==1)Ecr(l,i,j,k)=uin(l,i,j,k,igroup)
         if(compute==2)Ecr(l,i,j,k)=uin(l,i,j,k,1)
         if(compute==4)Ecr(l,i,j,k)=uin(l,i,j,k,2)
@@ -236,10 +237,17 @@ else
 !!$              dTdx1=a*oneoverdx
 !!$              dTdx2=a*oneoverdx
 
-              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i  ,j-1,k)
-              b0=Temp0(l,i  ,j+1,k)-Temp0(l,i  ,j  ,k)
-              c0=Temp0(l,i-1,j  ,k)-Temp0(l,i-1,j-1,k)
-              d0=Temp0(l,i-1,j+1,k)-Temp0(l,i-1,j  ,k)
+              if(compute==0)then
+                 a0=Temp (l,i  ,j  ,k)-Temp (l,i  ,j-1,k)
+                 b0=Temp (l,i  ,j+1,k)-Temp (l,i  ,j  ,k)
+                 c0=Temp (l,i-1,j  ,k)-Temp (l,i-1,j-1,k)
+                 d0=Temp (l,i-1,j+1,k)-Temp (l,i-1,j  ,k)
+              else
+                 a0=Temp0(l,i  ,j  ,k)-Temp0(l,i  ,j-1,k)
+                 b0=Temp0(l,i  ,j+1,k)-Temp0(l,i  ,j  ,k)
+                 c0=Temp0(l,i-1,j  ,k)-Temp0(l,i-1,j-1,k)
+                 d0=Temp0(l,i-1,j+1,k)-Temp0(l,i-1,j  ,k)
+              endif
 
               a =Temp (l,i  ,j  ,k)-Temp (l,i  ,j-1,k)
               b =Temp (l,i  ,j+1,k)-Temp (l,i  ,j  ,k)
@@ -365,10 +373,17 @@ else
               dTdx4=dTdx1
 
               ! Limit the transverse y-component
-              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i  ,j-1,k)
-              b0=Temp0(l,i  ,j+1,k)-Temp0(l,i  ,j  ,k)
-              c0=Temp0(l,i-1,j  ,k)-Temp0(l,i-1,j-1,k)
-              d0=Temp0(l,i-1,j+1,k)-Temp0(l,i-1,j  ,k)
+              if(compute==0)then
+                 a0=Temp (l,i  ,j  ,k)-Temp (l,i  ,j-1,k)
+                 b0=Temp (l,i  ,j+1,k)-Temp (l,i  ,j  ,k)
+                 c0=Temp (l,i-1,j  ,k)-Temp (l,i-1,j-1,k)
+                 d0=Temp (l,i-1,j+1,k)-Temp (l,i-1,j  ,k)
+              else
+                 a0=Temp0(l,i  ,j  ,k)-Temp0(l,i  ,j-1,k)
+                 b0=Temp0(l,i  ,j+1,k)-Temp0(l,i  ,j  ,k)
+                 c0=Temp0(l,i-1,j  ,k)-Temp0(l,i-1,j-1,k)
+                 d0=Temp0(l,i-1,j+1,k)-Temp0(l,i-1,j  ,k)
+              endif
               a =Temp (l,i  ,j  ,k)-Temp (l,i  ,j-1,k)
               b =Temp (l,i  ,j+1,k)-Temp (l,i  ,j  ,k)
               c =Temp (l,i-1,j  ,k)-Temp (l,i-1,j-1,k)
@@ -388,10 +403,17 @@ else
               dTdy4=dTdy1
 
               ! Limit the transverse z-component
-              a0=Temp0(l,i  ,j,k  )-Temp0(l,i  ,j,k-1)
-              b0=Temp0(l,i  ,j,k+1)-Temp0(l,i  ,j,k  )
-              c0=Temp0(l,i-1,j,k  )-Temp0(l,i-1,j,k-1)
-              d0=Temp0(l,i-1,j,k+1)-Temp0(l,i-1,j,k  )
+              if(compute==0)then
+                 a0=Temp (l,i  ,j,k  )-Temp (l,i  ,j,k-1)
+                 b0=Temp (l,i  ,j,k+1)-Temp (l,i  ,j,k  )
+                 c0=Temp (l,i-1,j,k  )-Temp (l,i-1,j,k-1)
+                 d0=Temp (l,i-1,j,k+1)-Temp (l,i-1,j,k  )
+              else
+                 a0=Temp0(l,i  ,j,k  )-Temp0(l,i  ,j,k-1)
+                 b0=Temp0(l,i  ,j,k+1)-Temp0(l,i  ,j,k  )
+                 c0=Temp0(l,i-1,j,k  )-Temp0(l,i-1,j,k-1)
+                 d0=Temp0(l,i-1,j,k+1)-Temp0(l,i-1,j,k  )
+              endif
               a =Temp (l,i  ,j,k  )-Temp (l,i  ,j,k-1)
               b =Temp (l,i  ,j,k+1)-Temp (l,i  ,j,k  )
               c =Temp (l,i-1,j,k  )-Temp (l,i-1,j,k-1)
@@ -677,10 +699,17 @@ else
 !!$              b =Temp (l,i+1,j-1,k)-Temp (l,i  ,j-1,k)
 !!$              c =Temp (l,i  ,j,k  )-Temp (l,i-1,j,k  )
 !!$              d =Temp (l,i+1,j,k  )-Temp (l,i  ,j,k  )
-              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i-1,j  ,k)
-              b0=Temp0(l,i+1,j  ,k)-Temp0(l,i  ,j  ,k)
-              c0=Temp0(l,i  ,j-1,k)-Temp0(l,i-1,j-1,k)
-              d0=Temp0(l,i+1,j-1,k)-Temp0(l,i  ,j-1,k)
+              if(compute==0)then
+                 a0=Temp (l,i  ,j  ,k)-Temp (l,i-1,j  ,k)
+                 b0=Temp (l,i+1,j  ,k)-Temp (l,i  ,j  ,k)
+                 c0=Temp (l,i  ,j-1,k)-Temp (l,i-1,j-1,k)
+                 d0=Temp (l,i+1,j-1,k)-Temp (l,i  ,j-1,k)
+              else
+                 a0=Temp0(l,i  ,j  ,k)-Temp0(l,i-1,j  ,k)
+                 b0=Temp0(l,i+1,j  ,k)-Temp0(l,i  ,j  ,k)
+                 c0=Temp0(l,i  ,j-1,k)-Temp0(l,i-1,j-1,k)
+                 d0=Temp0(l,i+1,j-1,k)-Temp0(l,i  ,j-1,k)
+              endif
               a =Temp (l,i  ,j  ,k)-Temp (l,i-1,j  ,k)
               b =Temp (l,i+1,j  ,k)-Temp (l,i  ,j  ,k)
               c =Temp (l,i  ,j-1,k)-Temp (l,i-1,j-1,k)
@@ -802,10 +831,17 @@ else
               dTdy4=dTdy1
 
               ! Limit the transverse x-component
-              a0=Temp0(l,i  ,j  ,k)-Temp0(l,i-1,j  ,k)
-              b0=Temp0(l,i+1,j  ,k)-Temp0(l,i  ,j  ,k)
-              c0=Temp0(l,i  ,j-1,k)-Temp0(l,i-1,j-1,k)
-              d0=Temp0(l,i+1,j-1,k)-Temp0(l,i  ,j-1,k)
+              if(compute==0)then
+                 a0=Temp (l,i  ,j  ,k)-Temp (l,i-1,j  ,k)
+                 b0=Temp (l,i+1,j  ,k)-Temp (l,i  ,j  ,k)
+                 c0=Temp (l,i  ,j-1,k)-Temp (l,i-1,j-1,k)
+                 d0=Temp (l,i+1,j-1,k)-Temp (l,i  ,j-1,k)
+              else
+                 a0=Temp0(l,i  ,j  ,k)-Temp0(l,i-1,j  ,k)
+                 b0=Temp0(l,i+1,j  ,k)-Temp0(l,i  ,j  ,k)
+                 c0=Temp0(l,i  ,j-1,k)-Temp0(l,i-1,j-1,k)
+                 d0=Temp0(l,i+1,j-1,k)-Temp0(l,i  ,j-1,k)
+              endif
               a =Temp (l,i  ,j  ,k)-Temp (l,i-1,j  ,k)
               b =Temp (l,i+1,j  ,k)-Temp (l,i  ,j  ,k)
               c =Temp (l,i  ,j-1,k)-Temp (l,i-1,j-1,k)
@@ -825,10 +861,17 @@ else
               dTdx4=dTdx1
 
               ! Limit the transverse z-component
-              a0=Temp0(l,i,j  ,k  )-Temp0(l,i,j  ,k-1)
-              b0=Temp0(l,i,j  ,k+1)-Temp0(l,i,j  ,k  )
-              c0=Temp0(l,i,j-1,k  )-Temp0(l,i,j-1,k-1)
-              d0=Temp0(l,i,j-1,k+1)-Temp0(l,i,j-1,k  )
+              if(compute==0)then
+                 a0=Temp (l,i,j  ,k  )-Temp (l,i,j  ,k-1)
+                 b0=Temp (l,i,j  ,k+1)-Temp (l,i,j  ,k  )
+                 c0=Temp (l,i,j-1,k  )-Temp (l,i,j-1,k-1)
+                 d0=Temp (l,i,j-1,k+1)-Temp (l,i,j-1,k  )
+              else
+                 a0=Temp0(l,i,j  ,k  )-Temp0(l,i,j  ,k-1)
+                 b0=Temp0(l,i,j  ,k+1)-Temp0(l,i,j  ,k  )
+                 c0=Temp0(l,i,j-1,k  )-Temp0(l,i,j-1,k-1)
+                 d0=Temp0(l,i,j-1,k+1)-Temp0(l,i,j-1,k  )
+              endif
               a =Temp (l,i,j  ,k  )-Temp (l,i,j  ,k-1)
               b =Temp (l,i,j  ,k+1)-Temp (l,i,j  ,k  )
               c =Temp (l,i,j-1,k  )-Temp (l,i,j-1,k-1)
@@ -1124,10 +1167,17 @@ else
               dTdz4=dTdz1
 
               ! Limit the transverse x-component
-              a0=Temp0(l,i  ,j,k  )-Temp0(l,i-1,j,k  )
-              b0=Temp0(l,i+1,j,k  )-Temp0(l,i  ,j,k  )
-              c0=Temp0(l,i  ,j,k-1)-Temp0(l,i-1,j,k-1)
-              d0=Temp0(l,i+1,j,k-1)-Temp0(l,i  ,j,k-1)
+              if(compute==0)then
+                 a0=Temp (l,i  ,j,k  )-Temp (l,i-1,j,k  )
+                 b0=Temp (l,i+1,j,k  )-Temp (l,i  ,j,k  )
+                 c0=Temp (l,i  ,j,k-1)-Temp (l,i-1,j,k-1)
+                 d0=Temp (l,i+1,j,k-1)-Temp (l,i  ,j,k-1)
+              else
+                 a0=Temp0(l,i  ,j,k  )-Temp0(l,i-1,j,k  )
+                 b0=Temp0(l,i+1,j,k  )-Temp0(l,i  ,j,k  )
+                 c0=Temp0(l,i  ,j,k-1)-Temp0(l,i-1,j,k-1)
+                 d0=Temp0(l,i+1,j,k-1)-Temp0(l,i  ,j,k-1)
+              endif
               a =Temp (l,i  ,j,k  )-Temp (l,i-1,j,k  )
               b =Temp (l,i+1,j,k  )-Temp (l,i  ,j,k  )
               c =Temp (l,i  ,j,k-1)-Temp (l,i-1,j,k-1)
@@ -1147,10 +1197,17 @@ else
               dTdx4=dTdx1
 
               ! Limit the transverse y-component
-              a0=Temp0(l,i,j  ,k  )-Temp0(l,i,j-1,k  )
-              b0=Temp0(l,i,j+1,k  )-Temp0(l,i,j  ,k  )
-              c0=Temp0(l,i,j  ,k-1)-Temp0(l,i,j-1,k-1)
-              d0=Temp0(l,i,j+1,k-1)-Temp0(l,i,j  ,k-1)
+              if(compute==0)then
+                 a0=Temp (l,i,j  ,k  )-Temp (l,i,j-1,k  )
+                 b0=Temp (l,i,j+1,k  )-Temp (l,i,j  ,k  )
+                 c0=Temp (l,i,j  ,k-1)-Temp (l,i,j-1,k-1)
+                 d0=Temp (l,i,j+1,k-1)-Temp (l,i,j  ,k-1)
+              else
+                 a0=Temp0(l,i,j  ,k  )-Temp0(l,i,j-1,k  )
+                 b0=Temp0(l,i,j+1,k  )-Temp0(l,i,j  ,k  )
+                 c0=Temp0(l,i,j  ,k-1)-Temp0(l,i,j-1,k-1)
+                 d0=Temp0(l,i,j+1,k-1)-Temp0(l,i,j  ,k-1)
+              endif
               a =Temp (l,i,j  ,k  )-Temp (l,i,j-1,k  )
               b =Temp (l,i,j+1,k  )-Temp (l,i,j  ,k  )
               c =Temp (l,i,j  ,k-1)-Temp (l,i,j-1,k-1)

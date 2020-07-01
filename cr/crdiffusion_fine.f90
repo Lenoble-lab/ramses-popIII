@@ -413,8 +413,10 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
            k3=1+k2
            ! Update conservative variables new state vector
            do i=1,ncache
-              if(son(ind_cell(i))==0)then        
-                 if(compute==1)then
+              if(son(ind_cell(i))==0)then
+                 if(compute==0)then
+                    residu_loc(i,i3   ,j3   ,k3   )=uold(ind_cell(i),igroup)
+                 else if(compute==1)then
                     residu_loc(i,i3   ,j3   ,k3   )=0.0d0
                  else if(compute==2)then
                     residu_loc(i,i3   ,j3   ,k3   )=unew(ind_cell(i),3)
@@ -449,9 +451,15 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
         ! Update conservative variables new state vector
         do i=1,ncache
            if(son(ind_cell(i))==0)then
-              residu_loc(i,i3   ,j3   ,k3   )=residu_loc(i,i3   ,j3   ,k3   )+ &
-                   & (flux(i,i3   ,j3   ,k3   ,5,idim) &
-                   & -flux(i,i3+i0,j3+j0,k3+k0,5,idim))
+              if(compute==0)then
+                 residu_loc(i,i3   ,j3   ,k3   )=residu_loc(i,i3   ,j3   ,k3   )+ &
+                      & (flux(i,i3+i0,j3+j0,k3+k0,5,idim) &
+                      & -flux(i,i3   ,j3   ,k3   ,5,idim))
+              else
+                 residu_loc(i,i3   ,j3   ,k3   )=residu_loc(i,i3   ,j3   ,k3   )+ &
+                      & (flux(i,i3   ,j3   ,k3   ,5,idim) &
+                      & -flux(i,i3+i0,j3+j0,k3+k0,5,idim))
+              endif
            endif
         end do
      end do
@@ -477,7 +485,9 @@ subroutine crdifffine1(ind_grid,ncache,ilevel,compute,igroup)
            ! Update conservative variables new state vector
            do i=1,ncache
               if(son(ind_cell(i))==0)then
-                 if(compute==1)then
+                 if(compute==0)then
+                    unew(ind_cell(i),igroup) = residu_loc(i,i3   ,j3   ,k3  ) ! Update the CR pressure
+                 else if(compute==1)then
                     unew(ind_cell(i),1     ) = -residu_loc(i,i3   ,j3   ,k3  ) ! r_0 of PBiCGSTAB
                     unew(ind_cell(i),nvar+2) = -residu_loc(i,i3   ,j3   ,k3  ) ! rzero of PBiCGSTAB
                  else if(compute==2)then

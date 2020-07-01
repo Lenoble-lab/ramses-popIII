@@ -237,6 +237,10 @@ module amr_parameters
   real(dp)::alpha_limiter=1.0d0 ! Choose the alpha parameter in the limiter of the normal component (0<alpha<=1) => 1 switches to asymmetric scheme (other values are not good slope limiters)
   real(dp)::epsilon_restartbicg=0.0d0 ! Criterion to restart the value of rzero in BiCGSTAB when rho^2 below some threshold
   integer::slope_limiter_aniso=0 ! Choose your slope_limiter for anisotropic diffusion (0:none,1:MinMod, 2:MonCen)
+  logical::explicit_diff=.false.    !Uses an explicit solver, only works for a run without streaming for now
+  logical::autoswitch_diff=.false.  !Allows to switch between implicit and explicit solver. Uses explicit if dt_hydro/dt_diff < nmax_explicit, implicit otherwise
+  logical::sts_diff=.false.
+  integer::nmax_explicit=100        !Limit for hydro to diffusion timestep ratio to define if explicit or implicit solver will be used
 
   ! Output times
   real(dp),dimension(1:MAXOUT)::aout=1.1d0      ! Output expansion factors
