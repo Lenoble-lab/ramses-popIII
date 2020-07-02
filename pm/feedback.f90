@@ -1453,9 +1453,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
               ! --- Reduce star particle mass
               mp(ind_part(j))=mp(ind_part(j))-mejecta
-              if(mp(ind_part(j)).le.0.0)then
-                 write(*,*) "Error, mp=0 from ejecta, type II"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-              endif
+            !   if(mp(ind_part(j)).le.0.0)then
+            !      write(*,*) "Error, mp=0 from ejecta, type II"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+            !   endif
            endif
         endif
         
@@ -1512,9 +1512,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
               ! --- Reduce star particle mass
               mp(ind_part(j))=mp(ind_part(j))-masslossIa
-              if(mp(ind_part(j)).le.0.0)then
-                 write(*,*) "Error, mp=0 from ejecta, type Ia"               !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-              endif
+            !   if(mp(ind_part(j)).le.0.0)then
+            !      write(*,*) "Error, mp=0 from ejecta, type Ia"               !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+            !   endif
            endif
         endif
      endif
@@ -1539,9 +1539,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
            ! --- Reduce star particle mass
            mp(ind_part(j))=mp(ind_part(j))-masslossFW
-           if(mp(ind_part(j)).le.0.0)then
-              write(*,*) "Error, mp=0 from ejecta, fast winds"               !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-           endif
+         !   if(mp(ind_part(j)).le.0.0)then
+         !      write(*,*) "Error, mp=0 from ejecta, fast winds"               !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+         !   endif
            
            call p_w(t1,t2,mett,theint)                                       !------ Get specific momentum
            ptot(j)=ptot(j)+mp0(ind_part(j))*theint/scale_v                   !------ scale by vol_loc later
@@ -1569,9 +1569,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
 
            ! --- Reduce star particle mass
            mp(ind_part(j))=mp(ind_part(j))-masslossW
-           if(mp(ind_part(j)).le.0.0)then
-              write(*,*) "Error, mp=0 from ejecta, slow winds"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-           endif
+         !   if(mp(ind_part(j)).le.0.0)then
+         !      write(*,*) "Error, mp=0 from ejecta, slow winds"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+         !   endif
         endif
      endif
      !---------------------------
