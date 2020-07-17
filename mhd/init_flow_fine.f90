@@ -380,7 +380,7 @@ subroutine init_flow_fine(ilevel)
               ! Call initial condition routine
               call condinit(xx,uu,dx_loc,ngrid)
               ! Scatter left B values
-              do ivar=5,8
+              do ivar=6,8
                  do i=1,ngrid
                     uold(ind_cell(i),ivar)=uu(i,ivar)
                  end do
