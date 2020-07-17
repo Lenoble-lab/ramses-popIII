@@ -1078,7 +1078,8 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   real(dp)::MBmin,MBmax,Mremnant,SNIametals,numII,ENSN,SNIaFe,SNIaO
   real(dp)::mstarmin,mstarmax,NumSNIa
   real(dp)::masslossIa,ESNIa
-  real(dp)::masslossW,metalsW
+  real(dp)::masslossFW,masslossW,metalsW
+  real(dp)::max_massloss,m_not_lost
   real(dp)::theint,t1,t2
   real(dp)::Mwindmin,Mwindmax,mett
   real(dp)::vol_loc2
@@ -1291,6 +1292,7 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
   ptot(:)=0.0d0
   mlossFe(:)=0.0 !new
   mlossO(:)=0.0  !new
+  m_not_lost=0.0 !nex (Maxime)
   
   if(cosmo) then
      ! Find neighboring expansion factors                                 
@@ -1321,7 +1323,7 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
      mejecta=0.0
      numII=0.0
      zloss=0.0
-     
+
      if(cosmo) then
         if(use_proper_time)then    !Correct as tp is in proper, and dteff is proper. Now get to yrs
            call getAgeGyr(tp(ind_part(j)), t1)          !  End-of-dt age [Gyrs]
@@ -1438,7 +1440,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
               endif
               
               ! -------  Stellar mass loss and SNII massloading
-              mejecta=numII*(0.7682*meanmass**1.056)*scale_m       !------- Woosley Weaver 1995, Raiteri 1996 
+              max_massloss=mp(ind_part(j))-0.1*mp0(ind_part(j))
+              mejecta=min(numII*(0.7682*meanmass**1.056)*scale_m,max_massloss)       !------- Woosley Weaver 1995, Raiteri 1996 
+              m_not_lost=m_not_lost+max(numII*(0.7682*meanmass**1.056)*scale_m-max_massloss,0.0)
               mloss(j)=mloss(j)+mejecta/vol_loc(j)
               ethermal(j)=ethermal(j)+numII*ENSN/vol_loc(j)        !------- ENSN per SNII event (cooled away in low res cases)
               
@@ -1446,12 +1450,12 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
               meanmassM=min(meanmass,40.0)                         !------ yields from very massive stars assumed to be same as
               mlossFe(j)=mlossFe(j)+numII*0.375d0*exp(-17.94d0/meanmassM)*scale_m/vol_loc(j)  !------ Wosley & Heger (2007)
               mlossO(j)=mlossO(j)+numII*27.66d0*exp(-51.81d0/meanmassM)*scale_m/vol_loc(j)    !------ Wosley & Heger (2007)
-              
+
               ! --- Reduce star particle mass
               mp(ind_part(j))=mp(ind_part(j))-mejecta
-              if(mp(ind_part(j)).le.0.0)then
-                 write(*,*) "Error, mp=0 from ejecta, type II"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-              endif
+            !   if(mp(ind_part(j)).le.0.0)then
+            !      write(*,*) "Error, mp=0 from ejecta, type II"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+            !   endif
            endif
         endif
         
@@ -1472,7 +1476,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
            
            if(NumSNIa>0.0) then         
               ! -- SNIA mass loss
-              masslossIa=NumSNIa*Mremnant 
+              max_massloss=mp(ind_part(j))-0.1*mp0(ind_part(j))
+              masslossIa=min(NumSNIa*Mremnant,max_massloss)
+              m_not_lost=m_not_lost+max(NumSNIa*Mremnant-max_massloss,0.0)
               mloss(j)=mloss(j)+masslossIa/vol_loc(j)
               
               ! ------ Momentum, same approch as for typeII
@@ -1503,12 +1509,12 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
                  mlossFe(j)=mlossFe(j)+NumSNIa*SNIaFe/vol_loc(j)
                  mlossO(j)=mlossO(j)+NumSNIa*SNIaO/vol_loc(j)
               endif
-              
-              ! -- Reduce star particle mass
+
+              ! --- Reduce star particle mass
               mp(ind_part(j))=mp(ind_part(j))-masslossIa
-              if(mp(ind_part(j)).le.0.0)then
-                 write(*,*) "Error, mp=0 from ejecta, type Ia"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-              endif
+            !   if(mp(ind_part(j)).le.0.0)then
+            !      write(*,*) "Error, mp=0 from ejecta, type Ia"               !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+            !   endif
            endif
         endif
      endif
@@ -1521,18 +1527,21 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         !--------------------------- High mass stars, fast winds
         !---------------------------
         if(t2.ge.0.0.and.t1.le.twind) then
-           call fm_w(t1,t2,mett,theint)                                            !------- Get fraction os stellar mass lost in winds
-           mloss(j)=mloss(j)+mp0(ind_part(j))*theint/vol_loc(j)  
-           mlossFe(j)=mlossFe(j)+zp(ind_part(j))*mp0(ind_part(j))*theint/vol_loc(j)
+           call fm_w(t1,t2,mett,theint)                                      !------- Get fraction os stellar mass lost in winds
+           max_massloss=mp(ind_part(j))-0.1*mp0(ind_part(j))
+           masslossFW=min(mp0(ind_part(j))*theint,max_massloss)
+           m_not_lost=m_not_lost+max(mp0(ind_part(j))*theint-max_massloss,0.0)
+           mloss(j)=mloss(j)+masslossFW/vol_loc(j)  
+           mlossFe(j)=mlossFe(j)+zp(ind_part(j))*masslossFW/vol_loc(j)
            if(is_oxygen) then !No proper yields, just metals from stars (to be included in the future)
-              mlossO(j)=mlossO(j)+zp_ox(ind_part(j))*mp0(ind_part(j))*theint/vol_loc(j)
+              mlossO(j)=mlossO(j)+zp_ox(ind_part(j))*masslossFW/vol_loc(j)
            endif
-           
-           ! -- Reduce star particle mass                                                                               
-           mp(ind_part(j))=mp(ind_part(j))-mp0(ind_part(j))*theint
-           if(mp(ind_part(j)).le.0.0)then
-              write(*,*) "Error, mp=0 from ejecta, fast winds"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-           endif
+
+           ! --- Reduce star particle mass
+           mp(ind_part(j))=mp(ind_part(j))-masslossFW
+         !   if(mp(ind_part(j)).le.0.0)then
+         !      write(*,*) "Error, mp=0 from ejecta, fast winds"               !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+         !   endif
            
            call p_w(t1,t2,mett,theint)                                       !------ Get specific momentum
            ptot(j)=ptot(j)+mp0(ind_part(j))*theint/scale_v                   !------ scale by vol_loc later
@@ -1545,7 +1554,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         !---------------------------
         if(mstarmin<=Mwindmax.and.mstarmax>=Mwindmin.and.mstarmin<=mstarmax) then     
            call AGBmassloss(mstarmin,mstarmax,theint)                        !------ Integration limits are from m_i to m_(i-1)
-           masslossW=theint*mp0(ind_part(j))                     
+           max_massloss=mp(ind_part(j))-0.1*mp0(ind_part(j))
+           masslossW=min(mp0(ind_part(j))*theint,max_massloss)
+           m_not_lost=m_not_lost+max(mp0(ind_part(j))*theint-max_massloss,0.0)
            mloss(j)=mloss(j)+masslossW/vol_loc(j)
            if(metal)then
               metalsW=zp(ind_part(j))                                        !------ Same as host
@@ -1555,11 +1566,12 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
                  mlossO(j)=mlossO(j)+masslossW*metalsW/vol_loc(j)
               endif
            endif
-           ! Reduce star particle mass
+
+           ! --- Reduce star particle mass
            mp(ind_part(j))=mp(ind_part(j))-masslossW
-           if(mp(ind_part(j)).le.0.0)then
-              write(*,*) "Error, mp=0 from ejecta, slow winds"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
-           endif
+         !   if(mp(ind_part(j)).le.0.0)then
+         !      write(*,*) "Error, mp=0 from ejecta, slow winds"              !------ Oscar: at mp< few 100 Msun, stochastic SN can trigger this. To be solved...
+         !   endif
         endif
      endif
      !---------------------------
@@ -1591,7 +1603,9 @@ subroutine agertz_feedbk(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
         endif
      endif
   enddo
-  
+  if(m_not_lost.gt.0.0) then
+     write(*,*) "Mass not lost due to 10% threshold: ", m_not_lost, " Msun"
+  endif
   !---------------------------
   !--------------------------- Radiation pressure magnitude (abbove step is finding mass in young stars)
   !---------------------------
