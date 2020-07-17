@@ -177,7 +177,7 @@ subroutine generate_randomapot
 
   call random_seed(size = size)
   allocate(seed(size))
-  seed(:)=seedpot
+  seed(:)=seedpot(1)
   call random_seed(put=seed)
   call random_number(apotx)
   call random_number(apoty)
