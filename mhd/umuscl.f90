@@ -1734,14 +1734,26 @@ SUBROUTINE cmp_mag_flx(qRT,irt1,irt2,jrt1,jrt2,krt1,krt2, &
                   EstarRRy=uRR  *BRR    -vstar*AstarRR
                   EstarRR =ustar*BstarRR-vstar*AstarRR
 
-                  calfvenL=max(abs(ALR)/sqrt(rstarLRx),abs(AstarLR)/sqrt(rstarLR), &
-                       &       abs(ALL)/sqrt(rstarLLx),abs(AstarLL)/sqrt(rstarLL),smallc)
-                  calfvenR=max(abs(ARR)/sqrt(rstarRRx),abs(AstarRR)/sqrt(rstarRR), &
-                       &       abs(ARL)/sqrt(rstarRLx),abs(AstarRL)/sqrt(rstarRL),smallc)
-                  calfvenB=max(abs(BLL)/sqrt(rstarLLy),abs(BstarLL)/sqrt(rstarLL), &
-                       &       abs(BRL)/sqrt(rstarRLy),abs(BstarRL)/sqrt(rstarRL),smallc)
-                  calfvenT=max(abs(BLR)/sqrt(rstarLRy),abs(BstarLR)/sqrt(rstarLR), &
-                       &       abs(BRR)/sqrt(rstarRRy),abs(BstarRR)/sqrt(rstarRR),smallc)
+                  calfvenL=max(abs(ALR)/sqrt(max(rstarLRx,smallc))      &
+                       &       ,abs(AstarLR)/sqrt(max(rstarLR,smallc))  &
+                       &       ,abs(ALL)/sqrt(max(rstarLLx,smallc))     &
+                       &       ,abs(AstarLL)/sqrt(max(rstarLL,smallc)), smallc)
+
+                  calfvenR=max(abs(ARR)/sqrt(max(rstarRRx,smallc))      &
+                       &       ,abs(AstarRR)/sqrt(max(rstarRR,smallc))  &
+                       &       ,abs(ARL)/sqrt(max(rstarRLx,smallc))     &
+                       &       ,abs(AstarRL)/sqrt(max(rstarRL,smallc)), smallc)
+                  
+                  calfvenB=max(abs(BLL)/sqrt(max(rstarLLy,smallc))      &
+                       &       ,abs(BstarLL)/sqrt(max(rstarLL,smallc))  &
+                       &       ,abs(BRL)/sqrt(max(rstarRLy,smallc))     &
+                       &       ,abs(BstarRL)/sqrt(max(rstarRL,smallc)), smallc)
+                  
+                  calfvenT=max(abs(BLR)/sqrt(max(rstarLRy,smallc)) &
+                       &       ,abs(BstarLR)/sqrt(max(rstarLR,smallc)) &
+                       &       ,abs(BRR)/sqrt(max(rstarRRy,smallc))    &
+                       &       ,abs(BstarRR)/sqrt(max(rstarRR,smallc)),smallc)
+                  
                   SAL=min(ustar-calfvenL,zero); SAR=max(ustar+calfvenR,zero)
                   SAB=min(vstar-calfvenB,zero); SAT=max(vstar+calfvenT,zero)
                   AstarT=(SAR*AstarRR-SAL*AstarLR)/(SAR-SAL); AstarB=(SAR*AstarRL-SAL*AstarLL)/(SAR-SAL)

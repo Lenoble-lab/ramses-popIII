@@ -483,9 +483,11 @@ subroutine add_pdv_source_terms(ilevel)
               divu_loc(i) = divu_loc(i) + (veld(i,idim,idim)-velg(i,idim,idim)) &
                    &                    / (dx_g(i,idim)     +dx_d(i,idim))
 #if NCR>0
-              do igroup=1,ncr
-                 gradEcr(i,idim,igroup) = (Ercd(i,idim,igroup)-Ercg(i,idim,igroup))/(dx_g(i,idim)+dx_d(i,idim))
-              end do
+              if(streaming_heating) then
+                 do igroup=1,ncr
+                    gradEcr(i,idim,igroup) = (Ercd(i,idim,igroup)-Ercg(i,idim,igroup))/(dx_g(i,idim)+dx_d(i,idim))
+                 end do
+              endif
 #endif
            enddo
         end do
