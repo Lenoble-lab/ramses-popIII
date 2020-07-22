@@ -446,7 +446,7 @@ subroutine init_flow_fine(ilevel)
            end do
            ! Compute passive variable density
 #if NVAR > 8
-           do ivar=9,nvar
+           do ivar=9+nener,nvar
               do i=1,ngrid
                  rr=uold(ind_cell(i),1)
                  uold(ind_cell(i),ivar)=rr*uold(ind_cell(i),ivar)
