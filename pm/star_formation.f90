@@ -778,7 +778,7 @@ subroutine get_sfeff_virial()
 #if NENER>0
         ! Add radiation pressure to sound speed calculation
         do irad = 0,nener-1
-           cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+           cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0)
         end do
 #endif
         ! prevent numerical crash due to negative temperature
@@ -1105,11 +1105,11 @@ subroutine get_sfeff_non_virial()
               ur    = (d1*uold(ind_nbor(1,1),3) + d*uold(ind_cell(i),3))/(d1+d)
               trgv  = trgv + (ur-ul)**2
               ! now compute sound speed squared = cs^2 
-              cs2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma
+              cs2  = uold(ind_cell(i),5)*(gamma -1.0)
 #if NENER>0
               ! Add non-thermal pressure to sound speed calculation
               do irad = 0,nener-1
-                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0)
               end do
 #endif
               ! prevent numerical crash due to negative temperature
@@ -1304,12 +1304,12 @@ subroutine get_sfeff_non_virial()
               ur    = (darr(1)*varr(1) + d*varr(0))/(darr(1)+d)
               trgv  = trgv + (ur-ul)**2
               ! now compute sound speed squared = cs^2 
-              cs2  = uold(ind_cell(i),5)*(gamma -1.0)*gamma
+              cs2  = uold(ind_cell(i),5)*(gamma -1.0)
               ! prevent numerical crash due to negative temperature
 #if NENER>0
               ! Add radiation pressure to sound speed calculation
               do irad = 0,nener-1
-                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0) * gamma_rad(irad+1)
+                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0)
               end do
 #endif
               cs2  = max(cs2,smallc**2)
