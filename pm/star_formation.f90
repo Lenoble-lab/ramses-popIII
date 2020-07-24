@@ -776,10 +776,10 @@ subroutine get_sfeff_virial()
         ! Compute sound speed squared
         cs2       = (gamma-1.0d0)*uold(ind_cell(i),5)
 #if NENER>0
-        ! Add radiation pressure to sound speed calculation
-        do irad = 0,nener-1
-           cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0)
-        end do
+        !! Add radiation pressure to sound speed calculation
+        !do irad = 0,nener-1
+        !   cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0)
+        !end do
 #endif
         ! prevent numerical crash due to negative temperature
         cs2       = max(cs2,smallc**2)
@@ -1107,10 +1107,11 @@ subroutine get_sfeff_non_virial()
               ! now compute sound speed squared = cs^2 
               cs2  = uold(ind_cell(i),5)*(gamma -1.0)
 #if NENER>0
-              ! Add non-thermal pressure to sound speed calculation
-              do irad = 0,nener-1
-                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0)
-              end do
+              !! Add non-thermal pressure to sound speed calculation
+              !do irad = 0,nener-1
+              !   cs2 = cs2 + uold(ind_cell(i),inener+irad) &
+              !        / d * (gamma_rad(irad+1)-1.0)
+              !end do
 #endif
               ! prevent numerical crash due to negative temperature
               cs2  = max(cs2,smallc**2)
@@ -1307,10 +1308,11 @@ subroutine get_sfeff_non_virial()
               cs2  = uold(ind_cell(i),5)*(gamma -1.0)
               ! prevent numerical crash due to negative temperature
 #if NENER>0
-              ! Add radiation pressure to sound speed calculation
-              do irad = 0,nener-1
-                 cs2 = cs2 + uold(ind_cell(i),inener+irad) / d * (gamma_rad(irad+1)-1.0)
-              end do
+              !! Add radiation pressure to sound speed calculation
+              !do irad = 0,nener-1
+              !   cs2 = cs2 + uold(ind_cell(i),inener+irad) &
+              !       / d * (gamma_rad(irad+1)-1.0)
+              !end do
 #endif
               cs2  = max(cs2,smallc**2)
               !rho_local = d
