@@ -141,7 +141,7 @@ subroutine init_refine_2
 #endif
 
 #ifdef SOLVERmhd
-  deallocate(apotx,apoty,apotz)
+  if(napot>0)deallocate(apotx,apoty,apotz)
 #endif 
   
 end subroutine init_refine_2
