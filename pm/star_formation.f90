@@ -1032,7 +1032,7 @@ subroutine get_sfeff_non_virial()
   !-----------------------------------------------------------------
   implicit none
   real(dp),dimension(0:twondim) ::darr,uarr,varr,warr
-  real(dp)::d_gmc,lamjt
+  real(dp)::lamjt
   real(dp)::px_div,py_div,pz_div,Jx,Jy,Jz,rho_local
   real(dp) :: uavg,vavg,wavg,dtot
   integer::idir
