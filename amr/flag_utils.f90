@@ -342,6 +342,8 @@ subroutine userflag_fine(ilevel)
      endif
   endif
 
+  if(.not. cosmo) nlevelmax_current = nlevelmax
+
   if(prevent_refine)return
 
   ! Set position of cell centers relative to grid center
