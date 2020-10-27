@@ -38,10 +38,10 @@ module rt_parameters
   integer::iIons=6                                  !    Starting index of ion states in U
   ! Ionization energies
   real(dp),dimension(nIons)::ionEvs                 !                       Set in rt_init
-  real(dp),parameter::ionEv_HI    = 11.20
-  real(dp),parameter::ionEv_HII   = 13.60
-  real(dp),parameter::ionEv_HeII  = 24.59
-  real(dp),parameter::ionEv_HeIII = 54.42
+  real(dp),parameter::ionEv_HI    = 11.20d0
+  real(dp),parameter::ionEv_HII   = 13.60d0
+  real(dp),parameter::ionEv_HeII  = 24.59d0
+  real(dp),parameter::ionEv_HeIII = 54.42d0
   logical::isHe=.true.                              !     He ionization fractions tracked?
   logical::isH2=.false.                             !                          H2 tracked?
   integer::ixHI=0, ixHII=0, ixHeII=0, ixHeIII=0     !      Indexes of ionization fractions
