@@ -111,7 +111,7 @@ subroutine read_hydro_params(nml_ok)
        & ,eps_star,jeans_ncells,sf_virial,sf_trelax,sf_tdiss,sf_model&
        & ,sf_log_properties,sf_imf,sf_compressive &
        & ,T2thres_SF, fstar_min, nsn2mass, star_maker, n_gmc, sf_lam &
-       & ,sf_lmax, eps_star_loc
+       & ,sf_lmax, eps_star_loc, sf_kick_kms, sf_kick_pow
 
   ! Units parameters
   namelist/units_params/units_density,units_time,units_length

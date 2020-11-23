@@ -51,7 +51,8 @@ subroutine star_formation(ilevel)
 #ifndef WITHOUTMPI
   real(kind=8)::mlost,mtot
 #endif
-  real(kind=8)::PoissMean
+  real(kind=8)::RandNum,PoissMean
+  real(dp)::v_kick(1:3),v_kick_mag
   real(dp),dimension(1:3)::skip_loc
   real(dp)::dx,dx_loc,scale,vol_loc,dx_min,vol_min,d1,d2,d3,d4,d5,d6
   real(dp)::mdebris
@@ -586,6 +587,35 @@ subroutine star_formation(ilevel)
            vp(ind_part(i),1)   = u
            vp(ind_part(i),2)   = v
            vp(ind_part(i),3)   = w
+
+           ! Random kick -------------------
+           if(sf_kick_kms .gt. 0d0) then
+              call ranf(localseed,RandNum)
+              v_kick(1) = (Randnum - 0.5) * 2.
+              call ranf(localseed,RandNum)
+              v_kick(2) = (Randnum - 0.5) * 2.
+              call ranf(localseed,RandNum)
+              v_kick(3) = (Randnum - 0.5) * 2.
+              v_kick_mag = sqrt(sum((v_kick(1:3))**2))
+              if(v_kick_mag .gt. 0d0) then
+                 v_kick = v_kick / v_kick_mag ! Normalize to unit length
+              endif
+              call ranf(localseed,RandNum)
+              if(sf_kick_pow < 0) then
+                 v_kick_mag = (0.1**(sf_kick_pow+1)+((1.1**(sf_kick_pow+1))-(0.1**(sf_kick_pow+1)))*(Randnum+0.1))**(1./(sf_kick_pow+1))
+                 v_kick_mag = v_kick_mag/((0.1**(sf_kick_pow+1)+((1.1**(sf_kick_pow+1))-(0.1**(sf_kick_pow+1)))*1.1)**(1./(sf_kick_pow+1)))
+                 v_kick_mag = v_kick_mag * sf_kick_kms*1d5 / scale_v
+              else
+               ! 0-sf_kick km/s kick:
+                 v_kick_mag = Randnum * sf_kick_kms*1d5 / scale_v
+              endif
+              v_kick = v_kick * v_kick_mag
+              vp(ind_part(i),1)   = vp(ind_part(i),1) + v_kick(1)
+              vp(ind_part(i),2)   = vp(ind_part(i),2) + v_kick(2)
+              vp(ind_part(i),3)   = vp(ind_part(i),3) + v_kick(3)
+           endif
+           ! End random kick ---------------------------------------------
+
            if (metal) then
               zp(ind_part(i)) = zg  ! Initial star metallicity
               if(is_oxygen) zp_ox(ind_part(i))=zg_ox
