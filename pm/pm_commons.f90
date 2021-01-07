@@ -459,9 +459,6 @@ subroutine init_mechanical
 #endif
   if (snIa) call init_snIa_yield
 
-  ! This is not to double count SN feedback
-  if (trim(feedback_model).eq.'mechanical') f_w = -1
-
   ! Binary stellar evolution
   if (mechanical_bpass) call init_SNII_bpass_v2_300
 

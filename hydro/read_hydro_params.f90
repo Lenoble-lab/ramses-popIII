@@ -111,7 +111,7 @@ subroutine read_hydro_params(nml_ok)
        & ,eps_star,jeans_ncells,sf_virial,sf_trelax,sf_tdiss,sf_model&
        & ,sf_log_properties,sf_imf,sf_compressive &
        & ,T2thres_SF, fstar_min, nsn2mass, star_maker, n_gmc, sf_lam &
-       & ,sf_lmax, eps_star_loc
+       & ,sf_lmax, eps_star_loc, sf_kick_kms, sf_kick_pow
 
   ! Units parameters
   namelist/units_params/units_density,units_time,units_length
@@ -343,7 +343,6 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   if(sn2_real_delay)        t_sne=50.               ! SNe explode up to 50 Myr. 
   !Note: t_sne<<50 would reduce the SN rate per particle if sn2_real_delay=.true. 
-  if(TRIM(feedback_model).eq.'mechanical')   f_w=-1 ! prevent thermal or kinetic feedback
   if(myid==1) then
      if(is_oxygen) write(*,*) 'is_oxygen=.true., so tracking oxygen abundance'
      if(TRIM(feedback_model).ne.'agertz' .and. is_oxygen) &

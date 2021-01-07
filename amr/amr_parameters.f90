@@ -385,6 +385,9 @@ module amr_parameters
   real(dp)::n_gmc=1D-1        ! Density above which Hopkins and Cen SF routines are evaluated
   integer ::nsn2mass=-1       ! Star particle mass in units of the number of SN
   real(dp)::eps_star_loc=0.5d0! Local star formation efficiency, unresolved (for us) proto-stellar feedback
+  ! Runaway stars:
+  real(dp)::sf_kick_kms=-1    ! Upper value of the speed distribution. No runaway stars if negative.
+  real(dp)::sf_kick_pow=1d0   ! Index of the power law (used only if negative).
   ! The dense gas core-to-star efficiency would be 1.0 without feedback (Federrath & Klessen 2012)
   integer ::nlevelmax_current=0           ! nlevelmax that is actually used
   ! POPIII stars ?  
