@@ -550,7 +550,7 @@ recursive subroutine amr_step(ilevel,icount)
 #if NCR>0
      ! Cosmic ray diffusion step
      if(cr_diffusion)then
-        if(fecr.le.0. .or. nstar_tot.gt.0) then
+        if(fecr.gt.0. .and. nstar_tot.gt.0) then
                                call timer('Cosmic rays diffusion','start')
            call crdiffusion_cg(ilevel)
         else
