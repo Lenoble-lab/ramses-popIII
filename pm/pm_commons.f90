@@ -25,6 +25,8 @@ module pm_commons
   real(dp),allocatable,dimension(:,:,:)::fsink_partial,sink_jump
   real(dp),allocatable,dimension(:,:)  ::lsink,lsink_new,lsink_all
   real(dp),allocatable,dimension(:,:)  ::xsink,xsink_new,xsink_all
+  real(dp),allocatable,dimension(:)::acc_rate,acc_lum !sink accretion rate and luminosity
+
   real(dp),allocatable,dimension(:,:)  ::weighted_density,weighted_volume,weighted_ethermal,weighted_divergence
   real(dp),allocatable,dimension(:,:,:)::weighted_momentum
   real(dp),allocatable,dimension(:)    ::rho_sink_tff
@@ -458,9 +460,6 @@ subroutine init_mechanical
    endif
 #endif
   if (snIa) call init_snIa_yield
-
-  ! This is not to double count SN feedback
-  if (trim(feedback_model).eq.'mechanical') f_w = -1
 
   ! Binary stellar evolution
   if (mechanical_bpass) call init_SNII_bpass_v2_300
