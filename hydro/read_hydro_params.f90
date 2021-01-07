@@ -343,7 +343,6 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   if(sn2_real_delay)        t_sne=50.               ! SNe explode up to 50 Myr. 
   !Note: t_sne<<50 would reduce the SN rate per particle if sn2_real_delay=.true. 
-  if(TRIM(feedback_model).eq.'mechanical')   f_w=-1 ! prevent thermal or kinetic feedback
   if(myid==1) then
      if(is_oxygen) write(*,*) 'is_oxygen=.true., so tracking oxygen abundance'
      if(TRIM(feedback_model).ne.'agertz' .and. is_oxygen) &
