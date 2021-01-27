@@ -275,11 +275,17 @@ subroutine init_flow_fine(ilevel)
               if(ivar==2)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
               if(ivar==3)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
               if(ivar==4)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
-#if NENER>0 && NCR>0
+#if NENER>NCR
               if(ivar==5)init_array=(1.0+init_array)*T2_start/scale_T2/(1d0+mu_ion/mu_electron)
               if(ivar==9)init_array=(1.0+init_array)*T2_start/scale_T2/(1d0+mu_electron/mu_ion)
+#if NCR>0
+              if(ivar==10)init_array=(1.0+init_array)*T2_start*1d-10
+#endif
 #else
               if(ivar==5)init_array=(1.0+init_array)*T2_start/scale_T2
+#if NCR>0
+              if(ivar==9)init_array=(1.0+init_array)*T2_start/scale_T2*1d-10
+#endif
 #endif
            endif
            ! Loop over cells
