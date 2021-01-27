@@ -228,6 +228,9 @@ recursive subroutine amr_step(ilevel,icount)
      if(hydro.and.star.and.trim(feedback_model).eq.'mechanical') then
                                call timer('feedback','start')
         call mechanical_feedback_fine(ilevel,icount)
+        do ivar=1,nvar
+           call make_virtual_fine_dp(uold(1,ivar),ilevel)
+        end do
      endif
   endif
 
