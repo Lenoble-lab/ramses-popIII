@@ -118,7 +118,7 @@ subroutine hydro_refine(ug,um,ud,ok,nn,ilevel)
   implicit none
   ! dummy arguments
   integer nn,ilevel
-#if NENER>0 .OR. NVAR>8+NENER
+#if NENER>0 || NVAR>8+NENER
   integer::irad
 #endif
   real(dp)::ug(1:nvector,1:nvar+3)
