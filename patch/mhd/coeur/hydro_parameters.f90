@@ -115,8 +115,8 @@ module hydro_parameters
 
  ! Cloud parameters
    real(dp)::delta_rho=0.0
-   real(dp)::alpha=0.54
-   real(dp)::beta=0.08
+   real(dp)::alpha_dense_core=0.54
+   real(dp)::beta_dense_core=0.08
    real(dp)::crit=0.0
 
 end module hydro_parameters
