@@ -283,7 +283,7 @@ subroutine read_hydro_params(nml_ok)
   !--------------------------------------------------
   ! Check for star formation
   !--------------------------------------------------
-  if(eps_star>0.or.eps_star_loc>0)then
+  if(eps_star>0.and.eps_star_loc>0)then
      ! For historical reference:
      ! t_star=0.1635449d0*(n_star/0.1d0)**(-0.5d0)/eps_star
      star=.true.
@@ -581,29 +581,27 @@ subroutine read_hydro_params(nml_ok)
 #ifdef SOLVERmhd
   ! Hard-coded variables are rho,v*ndim,P,B*ndim
   ! MHD only works in 3D, so ndim=3
-  ifixed=8
+  ifixed=8+1
 #else
   ! Hard-coded variables are rho,v*ndim,P
-  ifixed=ndim+2
+  ifixed=ndim+2+1
 #endif
-  inener=ifixed+1
-  imetal=inener+nener
-  idelay=imetal
-  if(metal)idelay=imetal+1
-  if(metal .and. is_oxygen) idelay=imetal+2 ! Second metal variable for oxygen
-  ivirial1=idelay
-  ivirial2=idelay
-  if(delayed_cooling)then
-     ivirial1=idelay+1
-     ivirial2=idelay+1
-  endif
-  if(sf_virial)then
-     if(sf_compressive) ivirial2=ivirial1+1
-  endif
-  ixion=ivirial2
-  if(sf_virial)ixion=ivirial2+1
-  ichem=ixion
-  if(aton)ichem=ixion+1
+  ! ifixed is next available variable index
+  inener = ifixed
+  ifixed = ifixed + nener
+  imetal = ifixed
+  if(metal) ifixed = ifixed+1
+  if(is_oxygen) ifixed = ifixed+1
+  idelay = ifixed
+  if(delayed_cooling) ifixed = ifixed+1
+  ivirial1 = ifixed
+  if(sf_virial) ifixed = ifixed+1
+  ivirial2 = ifixed
+  if(sf_virial .and. sf_compressive) ifixed = ifixed+1
+  ixion = ifixed
+  if(aton) ifixed = ifixed+1
+  ichem = ifixed
+
   if(myid==1.and.hydro.and.(nvar>ndim+2)) then
      write(*,'(A50)')"__________________________________________________"
      write(*,*) 'Hydro var indices:'
@@ -625,11 +623,11 @@ subroutine read_hydro_params(nml_ok)
 
   ! Last variable is ichem
 
-  if(ichem>nvar) then
+  if(ifixed-1>nvar) then
      if(myid.eq.1) then
         write(*,*) 'There are not enough variables '
         write(*,*) 'NVAR=',nvar
-        write(*,*) 'Needed: ',ichem
+        write(*,*) 'Needed: ',ifixed-1
      endif
      call clean_stop
   endif
