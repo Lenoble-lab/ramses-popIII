@@ -2221,6 +2221,8 @@ subroutine mechanical_feedback_fine(ilevel,icount)
   allocate(L_star(1:nSEDgroups))
 #endif
  
+#if NDIM==3
+
   if(icount==2) return
   if(.not.hydro) return
   if(ndim.ne.3)  return
@@ -2477,10 +2479,12 @@ subroutine mechanical_feedback_fine(ilevel,icount)
    deallocate(L_star)
 #endif
 
+#endif
 end subroutine mechanical_feedback_fine
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchSN)
   use amr_commons
   use pm_commons
@@ -2982,9 +2986,11 @@ subroutine mech_fine(ind_grid,ind_pos_cell,np,ilevel,nSN,mSN,pSN,mZSN,nphSN,mchS
   end do ! loop over SN cell
 
 end subroutine mech_fine
+#endif
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine mech_fine_mpi(ilevel)
   use amr_commons
   use mechanical_commons
@@ -3401,9 +3407,11 @@ subroutine mech_fine_mpi(ilevel)
 #endif
 
 end subroutine mech_fine_mpi
+#endif
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine get_number_of_sn2(birth_time,dteff,zp_star,id_star,mass0,mass_t,nsn,done_star)
   use amr_commons, ONLY:dp,M_SNII,eta_sn
   use random
@@ -3480,9 +3488,11 @@ subroutine get_number_of_sn2(birth_time,dteff,zp_star,id_star,mass0,mass_t,nsn,d
   if(nsn_age2.ge.nsn_tot) done_star=.true.
 
 end subroutine get_number_of_sn2
+#endif
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine get_number_of_sn2_bpass(birth_time,dteff,zp_star,id_star,mass0,mass_t,nsn,done_star)
   use amr_commons, ONLY:dp,M_SNII
   use mechanical_commons
@@ -3545,6 +3555,7 @@ subroutine get_number_of_sn2_bpass(birth_time,dteff,zp_star,id_star,mass0,mass_t
   if(max_yr_sn.lt.age2) done_star=.true.
 
 end subroutine get_number_of_sn2_bpass
+#endif
 !################################################################
 !################################################################
 !################################################################
@@ -3576,7 +3587,7 @@ function ran1(idum)
    iv(j)=idum
    ran1=min(AM*iy,RNMX)
    return
-end
+end function ran1
 !################################################################
 !################################################################
 !################################################################
@@ -3711,6 +3722,7 @@ end subroutine mesh_info
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine get_icell_from_pos (fpos,ilevel_max,ind_grid,ind_cell,ilevel_out)
   use amr_commons
   implicit none
@@ -3767,9 +3779,11 @@ subroutine get_icell_from_pos (fpos,ilevel_max,ind_grid,ind_cell,ilevel_out)
   end do
 
 end subroutine get_icell_from_pos
+#endif
 !################################################################
 !################################################################
 !################################################################
+#if NDIM==3
 subroutine SNII_yield (zp_star, ej_m, ej_Z, ej_chem)
   use amr_commons, ONLY:dp
   use mechanical_commons, ONLY:nchem,chem_list
@@ -3857,6 +3871,7 @@ subroutine SNII_yield (zp_star, ej_m, ej_Z, ej_chem)
 #endif
 
 end subroutine SNII_yield
+#endif
 !################################################################
 !################################################################
 !################################################################
