@@ -4,19 +4,19 @@
 # Compilation time parameters
 
 # Do we want a debug build? 1=Yes, 0=No
-DEBUG = 1
+DEBUG = 0
 # Compiler flavor: GNU or INTEL
 COMPILER = GNU
 # Size of vector cache
 NVECTOR = 32
 # Number of dimensions
-NDIM = 3
+NDIM = 1
 # Float precision size
 NPRE = 8
 # hydro/mhd solver
-SOLVER = mhd
+SOLVER = hydro
 # Patch
-PATCH = ../patch/mhd/coeur
+PATCH = 
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
@@ -27,7 +27,7 @@ EXEC = ramses
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE = 0
 # Number of metal species
-NMETALS = 1
+NMETALS = 0
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
@@ -86,7 +86,7 @@ ifeq ($(COMPILER),GNU)
    F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none
    ifeq ($(DEBUG),1)
       F90 += -O0 -fbounds-check -Wuninitialized -Wall
-      FFLAGS += -ffpe-trap=zero,underflow,overflow,invalid -finit-real=nan
+      FFLAGS += -ffpe-trap=zero,overflow,invalid -finit-real=nan
    else
       F90 += -O3
    endif

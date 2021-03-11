@@ -190,7 +190,7 @@ module amr_parameters
   logical ::self_shielding=.false.
   logical ::pressure_fix=.false.
   logical ::nordlund_fix=.true.
-  logical ::cooling=.false.
+  logical ::cooling=.true.
   logical ::neq_chem=.false.            ! Non-equilbrium chemistry activated
   logical ::isothermal=.false.
   logical ::metal=.false.
