@@ -291,11 +291,11 @@ subroutine star_formation(ilevel)
                           b_turb    = 0.4
                           ! Fudge for alpha dependence (KM 2005).
                           phi_x     = 1.12
-                          ! The prefered value for eps_star = 1.0,
+                          ! The prefered value for eps_star_loc = 1.0,
                           ! which represents the theoretical maximum efficiency.
                           sigs      = log(1.0+(b_turb**2)*(M2))
                           scrit     = log(((pi**2)/5)*(phi_x**2)*alpha0*(M2))
-                          sfr_ff(i) = (eps_star/2.0)*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
+                          sfr_ff(i) = (eps_star_loc/2.0)*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
 
                        ! Multi-ff PN model
                        CASE (2)
@@ -307,7 +307,7 @@ subroutine star_formation(ilevel)
                           theta     = 0.97
                           sigs      = log(1.0+(b_turb**2)*(sigma2/cs2))
                           scrit     = log(0.067/(theta**2)*alpha0*(sigma2/cs2))
-                          sfr_ff(i) = (eps_star/(2.0*phi_t))*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
+                          sfr_ff(i) = (eps_star_loc/(2.0*phi_t))*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
 
                        ! Virial criterion threshold a la Hopkins
                        CASE (3)
@@ -334,12 +334,12 @@ subroutine star_formation(ilevel)
                           b_turb    = 0.4
                           ! Fudge for alpha dependence (KM 2005).
                           ! phi_x     = 1.12
-                          ! The prefered value for eps_star = 1.0,
+                          ! The prefered value for eps_star_loc = 1.0,
                           ! which represents the theoretical maximum efficiency.
                           sigs      = log(1.0+(b_turb**2)*(M2))
                           ! scrit     = log(alpha0*(1.0+(M2*(pi**2)/5.0)*(phi_x**2)))
                           scrit     = log(alpha0*(1.0+(2*(M2**2)/(1.0+M2))))
-                          sfr_ff(i) = (eps_star/2.0)*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
+                          sfr_ff(i) = (eps_star_loc/2.0)*exp(3.0/8.0*sigs)*(2.0-erfc((sigs-scrit)/sqrt(2.0*sigs)))
 
                        END SELECT
                  endif
