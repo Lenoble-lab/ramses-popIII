@@ -376,7 +376,7 @@ module amr_parameters
   logical ::mechanical_bpass=.false.              ! use the SN rates based on bpass_v2_300 model
 
   ! Star formation stuff:
-  character(len=10)::star_maker='density'         ! density, federrath, FK2
+  character(len=10)::star_maker='density'         ! density, federrath, FK2 or none
   real(dp)::T2thres_SF=2d4                        ! Temperature threshold
   real(dp)::fstar_min=1d0                         ! Mstar,min = nH*dx_min^3*fstar_min
   real(dp)::M_SNII=10d0                           ! Mean progenitor mass of the TypeII SNe
