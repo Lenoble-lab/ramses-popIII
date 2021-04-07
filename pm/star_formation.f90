@@ -983,7 +983,7 @@ subroutine get_sfeff_virial()
               sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2))
               scrit     = log(((pi**2)/5)*(phi_x**2)*alpha0*(sigma2/cs2))
 #endif
-              sfr_ff(i) = (eps_star*phi_t/2.0d0)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
+              sfr_ff(i) = (eps_star_loc*phi_t/2.0d0)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
               ! Multi-ff PN model
            CASE (2)
               ! Virial parameter
@@ -1014,7 +1014,7 @@ subroutine get_sfeff_virial()
               sigs      = log(1.0d0+(b_turb**2)*(sigma2/cs2))
               scrit     = log(0.067d0/(theta**2)*alpha0*(sigma2/cs2))
 #endif
-              sfr_ff(i) = (eps_star*phi_t/2)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
+              sfr_ff(i) = (eps_star_loc*phi_t/2)*exp(3.0d0/8.0d0*sigs)*(2.0d0-erfc_pre_f08((sigs-scrit)/sqrt(2.0d0*sigs)))
               ! Virial criterion simple model
            CASE (3)
               ! Laplacian rho
