@@ -1073,18 +1073,24 @@ subroutine get_sfeff_non_virial()
   !-----------------------------------------------------------------
   if (TRIM(star_maker)=='density') then
      do i=1,ngrid
-        d=uold(ind_cell(i),1)
-        ! Density criterion
-        if(d<=d0)ok(i)=.false.
-        ! Temperature criterion
-        if(ok(i))then
-           T2=uold(ind_cell(i),5)*scale_T2*(gamma-1.0d0)
-           nH=max(uold(ind_cell(i),1),smallr)*scale_nH
-           T_poly=T2_star*(nH/nISM)**(g_star-1.0d0)
-           T2=T2-T_poly
-           if(T2>T2thres_SF)ok(i)=.false.
+        if (ok(i))then
+           d=uold(ind_cell(i),1)
+           ! Density criterion
+           if(d<=d0)then
+              ok(i)=.false.
+           ! Temperature criterion
+           else
+              T2=uold(ind_cell(i),5)*scale_T2*(gamma-1.0d0)
+              nH=max(uold(ind_cell(i),1),smallr)*scale_nH
+              T_poly=T2_star*(nH/nISM)**(g_star-1.0d0)
+              T2=T2-T_poly
+              if(T2>T2thres_SF)then
+                 ok(i)=.false.
+              else
+                 sfr_ff(i)=eps_star
+              endif
+           endif
         endif
-        if(ok(i)) sfr_ff(i)=eps_star
      end do
      
   else if(TRIM(star_maker)=='federrath')then
