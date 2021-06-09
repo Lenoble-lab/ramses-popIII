@@ -724,7 +724,15 @@ subroutine output_frame()
                                             & + (uold(ind_cell(i),7)+uold(ind_cell(i),NVAR+2))**2 &
                                             & + (uold(ind_cell(i),8)+uold(ind_cell(i),NVAR+3))**2 )
 #endif
+
+#if NENER>0
+                                ! NENER (for CR) energy map case
+                                else if(movie_vars(kk).eq.i_mv_nener)then
+                                   ok_frame=.true.
+                                   uvar = uold(ind_cell(i),inener)
+#endif
                                 endif
+                                
 #ifdef RT
                                 ! Ionization fraction map
                                 if(movie_vars(kk).eq.i_mv_xhi)then
@@ -1087,6 +1095,10 @@ subroutine set_movie_vars()
      else if (movie_vars_txt(kk) .eq. 'pmag') then
         if(i_mv_pmag .eq. -1) i_mv_pmag = kk
         movie_vars(kk) = i_mv_pmag
+
+     else if (movie_vars_txt(kk) .eq. 'Pcr') then
+        if(i_mv_nener .eq. -1) i_mv_nener = kk
+        movie_vars(kk) = i_mv_nener
 
      else if (movie_vars_txt(kk) .eq. 'xH2') then
         if(i_mv_xh2 .eq. -1) i_mv_xh2 = kk
