@@ -169,6 +169,8 @@ recursive subroutine amr_step(ilevel,icount)
         ! Dump lightcone
         if(lightcone .and. ndim==3) call output_cone()
 
+        if (and_then_stop.EQV..true.) call clean_end
+
         if (output_now_all.EQV..true.) then
           output_now=.false.
         endif
