@@ -130,6 +130,7 @@ module amr_parameters
   integer::foutput=1000000                        ! Frequency of outputs
   logical::gadget_output=.false.                  ! Output in gadget format
   logical::output_now=.false.                     ! write output next step
+  logical::and_then_stop=.false.                  ! to call clean_end if true
   real(dp)::walltime_hrs=-1                       ! Wallclock time for submitted job
   real(dp)::minutes_dump=1                        ! Dump an output minutes before walltime ends
 
