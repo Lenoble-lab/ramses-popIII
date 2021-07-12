@@ -1,7 +1,7 @@
 &RUN_PARAMS 
 cosmo=.true.
 pic=.true.
-poisson=.true.
+hydro=.true.
 nrestart=0
 nremap=10
 nsubcycle=1,2
@@ -20,9 +20,9 @@ initfile(1)='/scratchdir/grafic_files'
 
 &AMR_PARAMS
 levelmin=7
-levelmax=14
+levelmax=18
 ngridtot=2000000
-nparttot=3000000
+nparttot=256**3
 nexpand=1
 /
 

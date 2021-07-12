@@ -9,13 +9,13 @@ subroutine units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
   !-----------------------------------------------------------------------
 
   ! scale_d converts mass density from user units into g/cc
-  scale_d = 3.9234d-18
+  scale_d = 1.066d-19
 
   ! scale_t converts time from user units into seconds
   scale_t = 1.0/sqrt(6.67d-8*scale_d)
 
   ! scale_l converts distance from user units into cm
-  scale_l = 4.947d+16
+  scale_l = 5.19d18
 
   ! scale_v convert velocity in user units into cm/s
   scale_v = scale_l / scale_t

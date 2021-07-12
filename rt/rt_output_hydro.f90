@@ -43,7 +43,7 @@ subroutine rt_backup_hydro(filename, filename_desc)
      end if
 
      rt_filename = TRIM(filedir)//'info_rt_'//TRIM(nchar)//'.txt'
-     call output_rtInfo(rt_filename)
+     !call output_rtInfo(rt_filename)
 
      ! File descriptor
      open(newunit=unit_info, file=trim(filename_desc), form='formatted')

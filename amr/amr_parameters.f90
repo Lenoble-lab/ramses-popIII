@@ -190,12 +190,13 @@ module amr_parameters
   logical ::self_shielding=.false.
   logical ::pressure_fix=.false.
   logical ::nordlund_fix=.true.
-  logical ::cooling=.true.
+  logical ::cooling=.false.
   logical ::neq_chem=.false.            ! Non-equilbrium chemistry activated
   logical ::isothermal=.false.
   logical ::metal=.false.
   logical ::haardt_madau=.false.
   logical ::delayed_cooling=.false.
+  logical ::improved_h2_cooling=.false.  ! Improved collisional dissociation (H2) cooling
   logical ::smbh=.false.
   logical ::agn=.false.
   logical ::use_proper_time=.false.

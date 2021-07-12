@@ -251,6 +251,7 @@ SUBROUTINE rt_solve_cooling(T2, xion, Np, Fp, p_gas, dNpdt, dFpdt        &
   ! Loop until all cells have tleft=0
   ! **********************************************
   nAct=nCell                                      ! Currently active cells
+  
   loopcnt=0 ; n_cool_cells=n_cool_cells+nCell     !             Statistics
   do while (nAct .gt. 0)      ! Iterate while there are still active cells
      loopcnt=loopcnt+1   ;   tot_cool_loopcnt=tot_cool_loopcnt+nAct
@@ -259,7 +260,7 @@ SUBROUTINE rt_solve_cooling(T2, xion, Np, Fp, p_gas, dNpdt, dFpdt        &
         i = indAct(ia)                        !                 Cell index
         call cool_step(i)
         if(loopcnt .gt. 100000) then
-           call display_coolinfo(.true., loopcnt, i, dt-tleft(i), dt     &
+        	call display_coolinfo(.true., loopcnt, i, dt-tleft(i), dt     &
                             ,ddt(i), nH(i), T2(i),  xion(:,i),  Np(:,i)  &
                             ,Fp(:,:,i),  p_gas(:,i)                      &
                             ,dT2, dXion, dNp, dFp, dp_gas, code, ilevel)
@@ -576,12 +577,19 @@ contains
        Crate = compCoolrate(TK,ne,nN,nI,dCdT2)       ! Cooling
        dCdT2 = dCdT2 * mu                            ! dC/dT2 = mu * dC/dT
        metal_tot=0d0 ; metal_prime=0d0               ! Metal cooling
-       if(Zsolar(icell) .gt. 0d0) &
+       if(Zsolar(icell) .gt. 0d0) then
+       		print*,'NONZERO METALLICIY'
             call rt_cmp_metals(T2(icell),nH(icell),mu,metal_tot          &
                               ,metal_prime,a_exp)
+       end if
        X_nHkb= X/(1.5 * nH(icell) * kB)            ! Multiplication factor
        rate  = X_nHkb*(Hrate - Crate - Zsolar(icell)*metal_tot)
+       !print*,'Cooling rate',X_nHkb*Crate
+       !print*,'cooling in sec',300/(X_nHkb*Crate)
+
        dRate = -X_nHkb*(dCdT2 + Zsolar(icell)*metal_prime)     ! dRate/dT2
+       !print*,'dRate*ddt',dRate*ddt(icell)
+       !print*,'Ion fraction',nN
        ! 1st order dt constr
        dUU   = ABS(MAX(T2_min_fix, T2(icell)+rate*ddt(icell))-T2(icell))
        ! New T2 value
@@ -709,7 +717,6 @@ contains
        code=6 ; RETURN
     endif
     fracMax=MAX(fracMax,dUU)
-
     ! HELIUM UPDATE*******************************************************
     if(isHe) then
        ! Update ne because of changed hydrogen ionisation:
@@ -791,7 +798,6 @@ contains
        code=8 ; RETURN
     endif
     fracMax=MAX(fracMax,dUU)
-
     if(rt_isTconst)then
        mu = getMu(dXion, dT2)
        dT2=rt_Tconst/mu

@@ -534,24 +534,34 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         ! KROME: from 2dim array of RAMSES to 1dim array for KROME
         unoneq(1) = uold(ind_leaf(i),ndim+2+1) !E
         unoneq(2) = uold(ind_leaf(i),ndim+2+2) !H-
-        unoneq(3) = uold(ind_leaf(i),ndim+2+3) !H
-        unoneq(4) = uold(ind_leaf(i),ndim+2+4) !HE
-        unoneq(5) = uold(ind_leaf(i),ndim+2+5) !H2
-        unoneq(6) = uold(ind_leaf(i),ndim+2+6) !H+
-        unoneq(7) = uold(ind_leaf(i),ndim+2+7) !HE+
-        unoneq(8) = uold(ind_leaf(i),ndim+2+8) !H2+
-        unoneq(9) = uold(ind_leaf(i),ndim+2+9) !HE++
+        unoneq(3) = uold(ind_leaf(i),ndim+2+3) !D-
+        unoneq(4) = uold(ind_leaf(i),ndim+2+4) !H
+        unoneq(5) = uold(ind_leaf(i),ndim+2+5) !HE
+        unoneq(6) = uold(ind_leaf(i),ndim+2+6) !H2
+        unoneq(7) = uold(ind_leaf(i),ndim+2+7) !HD
+        unoneq(8) = uold(ind_leaf(i),ndim+2+8) !D
+        unoneq(9) = uold(ind_leaf(i),ndim+2+9) !H+
+        unoneq(10) = uold(ind_leaf(i),ndim+2+10) !HE+
+        unoneq(11) = uold(ind_leaf(i),ndim+2+11) !H2+
+        unoneq(12) = uold(ind_leaf(i),ndim+2+12) !D+
+        unoneq(13) = uold(ind_leaf(i),ndim+2+13) !HD+
+        unoneq(14) = uold(ind_leaf(i),ndim+2+14) !HE++
 
         ! KROME: from code units to 1/cm3 for KROME
         unoneq(1) = unoneq(1)*scale_d/9.10938188e-28 !E
         unoneq(2) = unoneq(2)*scale_d/1.6744434563759998e-24 !H-
-        unoneq(3) = unoneq(3)*scale_d/1.673532518188e-24 !H
-        unoneq(4) = unoneq(4)*scale_d/6.692065036376e-24 !HE
-        unoneq(5) = unoneq(5)*scale_d/3.347065036376e-24 !H2
-        unoneq(6) = unoneq(6)*scale_d/1.67262158e-24 !H+
-        unoneq(7) = unoneq(7)*scale_d/6.691154098188e-24 !HE+
-        unoneq(8) = unoneq(8)*scale_d/3.346154098188e-24 !H2+
-        unoneq(9) = unoneq(9)*scale_d/6.690243159999999e-24 !HE++
+        unoneq(3) = unoneq(3)*scale_d/3.346943456376e-24 !D-
+        unoneq(4) = unoneq(4)*scale_d/1.673532518188e-24 !H
+        unoneq(5) = unoneq(5)*scale_d/6.692065036376e-24 !HE
+        unoneq(6) = unoneq(6)*scale_d/3.347065036376e-24 !H2
+        unoneq(7) = unoneq(7)*scale_d/5.0195650363760004e-24 !HD
+        unoneq(8) = unoneq(8)*scale_d/3.346032518188e-24 !D
+        unoneq(9) = unoneq(9)*scale_d/1.67262158e-24 !H+
+        unoneq(10) = unoneq(10)*scale_d/6.691154098188e-24 !HE+
+        unoneq(11) = unoneq(11)*scale_d/3.346154098188e-24 !H2+
+        unoneq(12) = unoneq(12)*scale_d/3.34512158e-24 !D+
+        unoneq(13) = unoneq(13)*scale_d/5.0186540981880006e-24 !HD+
+        unoneq(14) = unoneq(14)*scale_d/6.690243159999999e-24 !HE++
 
         !get the mean molecular weight
         mu_noneq_old = krome_get_mu(unoneq(:))
@@ -570,13 +580,18 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         ! KROME: from KROME 1/cm3 to code units of RAMSES
         unoneq(1) = unoneq(1)*9.10938188e-28*iscale_d !E
         unoneq(2) = unoneq(2)*1.6744434563759998e-24*iscale_d !H-
-        unoneq(3) = unoneq(3)*1.673532518188e-24*iscale_d !H
-        unoneq(4) = unoneq(4)*6.692065036376e-24*iscale_d !HE
-        unoneq(5) = unoneq(5)*3.347065036376e-24*iscale_d !H2
-        unoneq(6) = unoneq(6)*1.67262158e-24*iscale_d !H+
-        unoneq(7) = unoneq(7)*6.691154098188e-24*iscale_d !HE+
-        unoneq(8) = unoneq(8)*3.346154098188e-24*iscale_d !H2+
-        unoneq(9) = unoneq(9)*6.690243159999999e-24*iscale_d !HE++
+        unoneq(3) = unoneq(3)*3.346943456376e-24*iscale_d !D-
+        unoneq(4) = unoneq(4)*1.673532518188e-24*iscale_d !H
+        unoneq(5) = unoneq(5)*6.692065036376e-24*iscale_d !HE
+        unoneq(6) = unoneq(6)*3.347065036376e-24*iscale_d !H2
+        unoneq(7) = unoneq(7)*5.0195650363760004e-24*iscale_d !HD
+        unoneq(8) = unoneq(8)*3.346032518188e-24*iscale_d !D
+        unoneq(9) = unoneq(9)*1.67262158e-24*iscale_d !H+
+        unoneq(10) = unoneq(10)*6.691154098188e-24*iscale_d !HE+
+        unoneq(11) = unoneq(11)*3.346154098188e-24*iscale_d !H2+
+        unoneq(12) = unoneq(12)*3.34512158e-24*iscale_d !D+
+        unoneq(13) = unoneq(13)*5.0186540981880006e-24*iscale_d !HD+
+        unoneq(14) = unoneq(14)*6.690243159999999e-24*iscale_d !HE++
 
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
         uold(ind_leaf(i),ndim+2+1) = unoneq(1)
@@ -588,12 +603,17 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         uold(ind_leaf(i),ndim+2+7) = unoneq(7)
         uold(ind_leaf(i),ndim+2+8) = unoneq(8)
         uold(ind_leaf(i),ndim+2+9) = unoneq(9)
+        uold(ind_leaf(i),ndim+2+10) = unoneq(10)
+        uold(ind_leaf(i),ndim+2+11) = unoneq(11)
+        uold(ind_leaf(i),ndim+2+12) = unoneq(12)
+        uold(ind_leaf(i),ndim+2+13) = unoneq(13)
+        uold(ind_leaf(i),ndim+2+14) = unoneq(14)
 
         ! Compute temperature difference
         !  as T_new/mu - T_old/mu
         t2gas    = tgas/mu_noneq
         delta_T2(i) = t2gas - t2old
-        T2(i) = t2gas !new temperature
+        !T2(i) = t2gas !new temperature
       enddo
     endif
 

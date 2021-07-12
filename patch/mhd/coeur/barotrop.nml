@@ -10,11 +10,11 @@ nsubcycle=6*1,2
 /
 
 &AMR_PARAMS 
-levelmin=5	
-levelmax=18
-ngridmax=1000000
+levelmin=5
+levelmax=12
+ngridmax=400000
 nexpand=2
-boxlen=4.0
+boxlen=4
 /
 
 &BOUNDARY_PARAMS
@@ -29,16 +29,16 @@ kbound_max= 0, 0, 0, 0,-1,+1
 /
 
 &INIT_PARAMS
-alpha_dense_core=0.35
+alpha_dense_core=0.2
 beta_dense_core=0.0
 crit=0.0
 delta_rho=0.0
 /
 
 &OUTPUT_PARAMS
-foutput=50
-noutput=4
-tout=0,0.2714,0.5428,0.691262,0.8142,1.0857,2.
+foutput =50
+noutput=5
+tout=0.0,0.21,0.43,0.645,0.86,0.97,1.19
 /
 
 &POISSON_PARAMS 
@@ -55,9 +55,10 @@ riemann='llf'
 /
 
 &PHYSICS_PARAMS
+cooling = .true.
 n_star=1d-13
-T2_star=4.55
-g_star=0.6666667
+T2_star=245
+g_star=2
 /
 
 &REFINE_PARAMS 

@@ -6,9 +6,9 @@ nsubcycle=3*1,2
 /
 
 &AMR_PARAMS 
-levelmin=10
-levelmax=18
-ngridmax=2000
+levelmin=5
+levelmax=10
+ngridmax=20000
 nexpand=1
 boxlen=1.0
 /
@@ -28,7 +28,7 @@ x_center=0.25,0.75
 length_x=0.5,0.5
 d_region=1.0,0.125
 u_region=0.0,0.0
-p_region=7.105063382450475d-12,8.881329228063094d-13
+p_region=9.947088735430664e-12,9.920444747746474e-13
 /
 
 &UNITS_PARAMS
@@ -46,7 +46,7 @@ tout=2.45d4
 /
 
 &HYDRO_PARAMS
-gamma=1.4
+gamma=1.6667
 courant_factor=0.8
 slope_type=2
 riemann='hllc'
