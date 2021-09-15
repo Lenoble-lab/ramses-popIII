@@ -1366,7 +1366,7 @@ subroutine get_sfeff_non_virial()
                  alpha0 = 5d0/(pi*factG*rho_local)*(trgv + cs2)/dx_loc**2
                  alpha_fk(i) =  alpha0
                  ! compute star formation efficiency per free-fall time (Federrath & Klessen 2012 eq 41) 
-                 phi_t = 0.57 ; theta = 0.33 ! best fit values of the Padoan & Nordlund multi-scale sf model to GMC simulation data 
+                 phi_t = 0.57 ; theta = 0.33 ! best fit values of the PN multi-ff model, originally from FK2012 and updated with later results  
                  sigs  = log(1.0+0.16*trgv/cs2) ! factor 0.16 is b^2 where b=0.4 for a mixture of turbulence forcing modes
                  scrit = log(0.067/theta**2*alpha0*trgv/cs2) ! best fit from Padoan & Nordlund MS model again 
                  sfr_ff(i) = eps_star_loc/2.0*phi_t*exp(3.0/8.0*sigs)*(2.0-erfc_pre_f08((sigs-scrit)/sqrt(2.0*sigs)))
