@@ -36,7 +36,7 @@ delta_rho=0.0
 /
 
 &OUTPUT_PARAMS
-foutput =50
+foutput =1
 noutput=5
 tout=0.0,0.21,0.43,0.645,0.86,0.97,1.19
 /
@@ -54,11 +54,16 @@ scheme='muscl'
 riemann='llf'
 /
 
-&PHYSICS_PARAMS
-cooling = .true.
-n_star=1d-13
-T2_star=245
-g_star=2
+&COOLING_PARAMS
+cooling = .false.
+krome_chem = .true.
+/
+
+&SF_PARAMS
+!jeans_ncells = 4
+!n_star=1d-13
+T2_star=200
+g_star=1
 /
 
 &REFINE_PARAMS 

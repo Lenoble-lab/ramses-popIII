@@ -67,7 +67,8 @@ subroutine condinit(x,u,dx,nn)
      !q(i,nvar+3) = B0
 
      IF(rs .le. r0) THEN 
-       q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
+       !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
+       q(i,id) = d0
        q(i,iu) = omega0 * yy
        q(i,iv) = -omega0 * xx
        q(i,iw) = 0.0
@@ -83,27 +84,54 @@ subroutine condinit(x,u,dx,nn)
      ENDIF
   ENDDO
 
-  ! Convert primitive to conservative variables
+  ! ! Convert primitive to conservative variables
+  ! ! density -> density
+  ! u(1:nn,1)=q(1:nn,1)
+  ! ! velocity -> momentumdtcool
+  ! u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,2)**2
+  ! u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,3)**2
+  ! u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,4)**2
+  ! !kinetic + magnetic energy
+  ! !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,6)+q(1:nn,nvar+1))**2
+  ! !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,7)+q(1:nn,nvar+2))**2
+  ! !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,8)+q(1:nn,nvar+3))**2
+  ! ! pressure -> total fluid energy
+  ! u(1:nn,5)=u(1:nn,5)+q(1:nn,5)/(gamma-1.0d0)
+  ! ! magnetic field 
+  ! !u(1:nn,6:8)=q(1:nn,6:8)
+  ! !u(1:nn,nvar+1:nvar+3)=q(1:nn,nvar+1:nvar+3)
+
+
+    ! Convert primitive to conservative variables
   ! density -> density
   u(1:nn,1)=q(1:nn,1)
   ! velocity -> momentum
   u(1:nn,2)=q(1:nn,1)*q(1:nn,2)
+#if NDIM>1
   u(1:nn,3)=q(1:nn,1)*q(1:nn,3)
+#endif
+#if NDIM>2
   u(1:nn,4)=q(1:nn,1)*q(1:nn,4)
+#endif
   ! kinetic energy
-  u(1:nn,5)=0.0d0
-  u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,2)**2
-  u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,3)**2
-  u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,4)**2
-  !kinetic + magnetic energy
-  !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,6)+q(1:nn,nvar+1))**2
-  !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,7)+q(1:nn,nvar+2))**2
-  !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,8)+q(1:nn,nvar+3))**2
-  ! pressure -> total fluid energy
-  u(1:nn,5)=u(1:nn,5)+q(1:nn,5)/(gamma-1.0d0)
-  ! magnetic field 
-  !u(1:nn,6:8)=q(1:nn,6:8)
-  !u(1:nn,nvar+1:nvar+3)=q(1:nn,nvar+1:nvar+3)
+  u(1:nn,ndim+2)=0.0d0
+  u(1:nn,ndim+2)=u(1:nn,ndim+2)+0.5d0*q(1:nn,1)*q(1:nn,2)**2
+#if NDIM>1
+  u(1:nn,ndim+2)=u(1:nn,ndim+2)+0.5d0*q(1:nn,1)*q(1:nn,3)**2
+#endif
+#if NDIM>2
+  u(1:nn,ndim+2)=u(1:nn,ndim+2)+0.5d0*q(1:nn,1)*q(1:nn,4)**2
+#endif
+  ! thermal pressure -> total fluid energy
+  u(1:nn,ndim+2)=u(1:nn,ndim+2)+q(1:nn,ndim+2)/(gamma-1.0d0)
+#if NENER>0
+  ! radiative pressure -> radiative energy
+  ! radiative energy -> total fluid energy
+  do ivar=1,nener
+    u(1:nn,ndim+2+ivar)=q(1:nn,ndim+2+ivar)/(gamma_rad(ivar)-1.0d0)
+    u(1:nn,ndim+2)=u(1:nn,ndim+2)+u(1:nn,ndim+2+ivar)
+  enddo
+#endif
   
   if(krome_chem)then
 

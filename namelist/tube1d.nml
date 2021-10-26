@@ -38,6 +38,7 @@ units_length=3.0857d18 	!1pc in cm
 /
 &COOLING_PARAMS
 cooling=.true.
+krome_chem =
 /
 
 &OUTPUT_PARAMS

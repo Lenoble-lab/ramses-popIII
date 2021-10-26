@@ -468,7 +468,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       delta_T2(1:nleaf) = T2_new(1:nleaf) - T2(1:nleaf)
     else
       ! Compute net cooling at constant nH
-      if(cooling.and..not.neq_chem)then
+      if(cooling.and..not.neq_chem.and..not.krome_chem)then
         call solve_cooling(nH,T2,Zsolar,boost,dtcool,delta_T2,nleaf)
       endif
     endif
@@ -560,10 +560,15 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         tgas  = T2(i) * mu_noneq_old
         t2old = T2(i)
 
-        ! KROME: do chemistry
-        ! unoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
-        call krome(unoneq(:), tgas, dtcool)
+        ! print*, 'temp : ', tgas,t2old,mu_noneq_old
+        ! print*, 'dens : ', uold(ind_leaf(i),1)
 
+        if (uold(ind_leaf(i), 1) > 0.8) then
+          ! KROME: do chemistry
+          ! unoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
+          call krome(unoneq(:), tgas, dtcool)
+
+        endif
         !KROME: compute mu with the chemistry updated
         mu_noneq = krome_get_mu(unoneq(:))
 
@@ -593,6 +598,9 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         !  as T_new/mu - T_old/mu
         t2gas    = tgas/mu_noneq
         delta_T2(i) = t2gas - t2old
+
+        ! print*, 'delta T : ', delta_T2(i)
+
         !T2(i) = t2gas !new temperature
       enddo
     endif
