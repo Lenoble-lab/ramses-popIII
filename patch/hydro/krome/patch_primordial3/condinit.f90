@@ -84,24 +84,6 @@ subroutine condinit(x,u,dx,nn)
      ENDIF
   ENDDO
 
-  ! ! Convert primitive to conservative variables
-  ! ! density -> density
-  ! u(1:nn,1)=q(1:nn,1)
-  ! ! velocity -> momentumdtcool
-  ! u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,2)**2
-  ! u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,3)**2
-  ! u(1:nn,5)=u(1:nn,5)+0.5*q(1:nn,1)*q(1:nn,4)**2
-  ! !kinetic + magnetic energy
-  ! !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,6)+q(1:nn,nvar+1))**2
-  ! !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,7)+q(1:nn,nvar+2))**2
-  ! !u(1:nn,5)=u(1:nn,5)+0.125*(q(1:nn,8)+q(1:nn,nvar+3))**2
-  ! ! pressure -> total fluid energy
-  ! u(1:nn,5)=u(1:nn,5)+q(1:nn,5)/(gamma-1.0d0)
-  ! ! magnetic field 
-  ! !u(1:nn,6:8)=q(1:nn,6:8)
-  ! !u(1:nn,nvar+1:nvar+3)=q(1:nn,nvar+1:nvar+3)
-
-
     ! Convert primitive to conservative variables
   ! density -> density
   u(1:nn,1)=q(1:nn,1)
