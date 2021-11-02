@@ -5798,7 +5798,7 @@ contains
     !  = 121 user-provided JAC and internal generated sparsity
     !  =  22 internal-generated JAC but sparsity user-provided
     !  =  21 user-provided JAC and sparsity
-    MF = 222
+    MF = 21
     !end init DLSODES
     !****************************
 
@@ -5930,7 +5930,7 @@ contains
     itask = 1
     istate = 1
 
-    mf = 222 !internally evaluated sparsity and jacobian
+    mf = 21 !internally evaluated sparsity and jacobian
     tloc = 0d0 !initial time
 
     n(:) = 0d0 !initialize densities
