@@ -18,7 +18,7 @@ subroutine courant_fine(ilevel)
   integer,dimension(1:nvector),save::ind_grid,ind_cell,ind_leaf
 
   real(dp)::dt_lev,dx,vol,scale
-  real(kind=8)::mass_loc,ekin_loc,eint_loc,dt_loc
+  real(kind=8)::mass_loc,ekin_loc,eint_loc,dt_loc, rho_max_loc
   real(kind=8)::mass_all,ekin_all,eint_all,dt_all
   real(dp),dimension(1:nvector,1:nvar),save::uu
   real(dp),dimension(1:nvector,1:ndim),save::gg
@@ -29,6 +29,7 @@ subroutine courant_fine(ilevel)
   mass_all=0.0d0; mass_loc=0.0d0
   ekin_all=0.0d0; ekin_loc=0.0d0
   eint_all=0.0d0; eint_loc=0.0d0
+  rho_max_loc = 0.0d0
   dt_all=dtnew(ilevel); dt_loc=dt_all
 
   ! Mesh spacing at that level
@@ -97,6 +98,11 @@ subroutine courant_fine(ilevel)
               eint_loc=eint_loc-0.5d0*uu(i,1+ivar)**2/max(uu(i,1),smallr)*vol
            end do
         end do
+
+        !compute max rho
+        do i=1,nleaf
+           rho_max_loc = max(uu(i,1), rho_max_loc)
+        end do
 #if NENER>0
         do ivar=1,nener
            do i=1,nleaf
@@ -126,6 +132,8 @@ subroutine courant_fine(ilevel)
        &MPI_COMM_WORLD,info)
   call MPI_ALLREDUCE(dt_loc,dt_all,1,MPI_DOUBLE_PRECISION,MPI_MIN,&
        &MPI_COMM_WORLD,info)
+   call MPI_ALLREDUCE(rho_max_loc,rho_max_tot,1,MPI_DOUBLE_PRECISION,MPI_MAX,&
+       &MPI_COMM_WORLD,info)
   mass_all=comm_buffout(1)
   ekin_all=comm_buffout(2)
   eint_all=comm_buffout(3)
@@ -135,6 +143,7 @@ subroutine courant_fine(ilevel)
   ekin_all=ekin_loc
   eint_all=eint_loc
   dt_all=dt_loc
+  rho_max_tot=rho_max_loc
 #endif
   mass_tot=mass_tot+mass_all
   ekin_tot=ekin_tot+ekin_all
