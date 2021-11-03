@@ -5,6 +5,9 @@ use dump_utils, only : dump_header_info, generic_dump, dim_keys
 use mpi_mod
 use krome_commons
 use krome_getphys
+use cooling_module
+use krome_main
+use krome_user !array sizes and utils
 implicit none
 #ifndef WITHOUTMPI
 integer :: dummy_io, info2
@@ -26,6 +29,14 @@ integer :: irad
 logical :: dump_info_flag
 integer :: info_var_count
 character(len=100) :: field_name
+real*8::unoneq(krome_nmols), T_eos
+real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+real(kind=8),allocatable, dimension(:):: pressure_output, mu_output, temp_output
+real(kind=8)::dtcool,nISM,nCOM,damp_factor,cooling_switch,t_blast
+real(dp)::polytropic_constant=1
+
+! Conversion factor from user units to cgs units (to convert the temperature)
+call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
 if (verbose) write(*,*)'Entering backup_hydro'
 
@@ -71,7 +82,7 @@ do ilevel = 1, nlevelmax
         write(unit_out) ilevel
         write(unit_out) ncache
         if (ncache > 0) then
-            allocate(ind_grid(1:ncache), xdp(1:ncache))
+            allocate(ind_grid(1:ncache), xdp(1:ncache), pressure_output(1:ncache), mu_output(1:ncache), temp_output(1:ncache))
             ! Loop over level grids
             igrid = istart
             do i = 1, ncache
@@ -123,11 +134,54 @@ do ilevel = 1, nlevelmax
                 end do
 #endif
                 xdp(i) = (gamma-1d0)*xdp(i)
+                pressure_output(i) = xdp(i)
             end do
             field_name = 'pressure'
             call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
 #if NVAR > NDIM+2+NENER
-            ! Write passive scalars
+
+            !Write mu
+            do i = 1, ncache
+                !get krome abundancies
+                do ivar = ndim+3+nener, nvar
+                    unoneq(ivar - ndim - 3 - nener+1) = uold(ind_grid(i)+iskip,ivar)/max(uold(ind_grid(i)+iskip, 1), smallr)
+                end do
+                !get the mean molecular weight
+                mu_output(i) = krome_get_mu_x(unoneq(:))
+                
+                xdp(i) = mu_output(i)
+                field_name = 'mu'
+            end do
+            call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
+            
+            ! Write Tgas
+            do i = 1, ncache
+                xdp(i) = pressure_output(i)/max(uold(ind_grid(i)+iskip, 1), smallr) * mu_output(i) * scale_T2            
+                field_name = 'Tgas'
+                temp_output(i) = xdp(i)
+            end do
+            call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
+
+            ! Compute temperature from polytrope EOS
+            do i = 1, ncache
+                if(jeans_ncells>0)then
+                    polytropic_constant=2d0*(boxlen*jeans_ncells*0.5d0**dble(nlevelmax)*scale_l/aexp)**2/ &
+        & twopi*6.67d-8*scale_d*(scale_t/scale_l)**2
+                    T_eos = uold(ind_grid(i)+iskip, 1)*polytropic_constant*scale_T2
+                else
+                    T_eos = T2_star*(uold(ind_grid(i)+iskip, 1)/nISM)**(g_star-1.0d0)*scale_T2
+                endif
+
+                if(cooling)then
+                    ! Compute thermal temperature by subtracting polytrope
+                    xdp(i) = min(max(temp_output(i)-T_eos,T2_min_fix),T2max)
+                endif
+                field_name = 'T_eos'
+            end do
+            call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
+
+
+            ! Write KROME species
             names(:) = get_names()
             do ivar = ndim+3+nener, nvar
                 do i = 1, ncache
@@ -144,7 +198,7 @@ do ilevel = 1, nlevelmax
             ! We did one output, deactivate dumping of variables
             dump_info_flag = .false.
             end do
-            deallocate(ind_grid, xdp)
+            deallocate(ind_grid, xdp, pressure_output, mu_output, temp_output)
 
         end if
     end do
