@@ -26,7 +26,6 @@ module amr_commons
   real(dp)::rho_tot=0.0D0                       ! Mean density in the box
   real(dp)::t=0.0D0                             ! Time variable
   real(dp)::rho_max_tot=0.0D0                   ! Max density
-  real(dp)::T_max_tot=0.0D0                   ! Max density
 
   ! executable identification
   CHARACTER(LEN=80)::builddate,patchdir
