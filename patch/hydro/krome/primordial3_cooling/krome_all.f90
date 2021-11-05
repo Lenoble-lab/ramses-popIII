@@ -6739,6 +6739,8 @@ subroutine krome_dump(n,rwork,iwork,ni)
   kmax = maxval(k)
   write(fnum,*)
   write(fnum,*) "Rate coefficients (sorted) at Tgas",n(idx_Tgas)
+  write(fnum,*) "Initial density (g/cm**-3)", sum(get_mass()*ni(1:nmols))
+  write(fnum,*) "Density at icount = icount_max (g/cm**-3)", sum(get_mass()*n(1:nmols))
   write(fnum,*) "**********************"
   write(fnum,'(a5,2a12,a10)') "#","k","k %","  name"
   write(fnum,*) "**********************"
