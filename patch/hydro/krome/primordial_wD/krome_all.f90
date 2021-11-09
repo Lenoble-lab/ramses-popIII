@@ -3032,10 +3032,10 @@ contains
       n_c1 = 1d1**(logn_c1)
       n_c2 = 1d1**(logn_c2)
 
-      print*, "nH", n_H
-      print*, "n_c1", n_c1
-      print*, "n_c2", n_c2
-      print*, "p", p
+      ! print*, "nH", n_H
+      ! print*, "n_c1", n_c1
+      ! print*, "n_c2", n_c2
+      ! print*, "p", p
       
       
       logk_CID = logk_h1 - (logk_h1 - logk_l1) / (1.d0 + (n_H/n_c1)**p) &
