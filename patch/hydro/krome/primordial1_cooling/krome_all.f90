@@ -7062,7 +7062,7 @@ contains
     itol = 4 !both tolerances are scalar
     rtol(:) = 1.000000d-04 !relative tolerance
     atol(:) = 1.000000d-10 !absolute tolerance
-    icount_max = 10000 !maximum number of iterations
+    icount_max = 100000 !maximum number of iterations
 
     itask = 1
     iopt = 0

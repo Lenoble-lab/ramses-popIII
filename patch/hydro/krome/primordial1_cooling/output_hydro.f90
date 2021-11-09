@@ -148,7 +148,6 @@ do ilevel = 1, nlevelmax
                 end do
                 !get the mean molecular weight
                 mu_output(i) = krome_get_mu_x(unoneq(:))
-                
                 xdp(i) = mu_output(i)
                 field_name = 'mu'
             end do

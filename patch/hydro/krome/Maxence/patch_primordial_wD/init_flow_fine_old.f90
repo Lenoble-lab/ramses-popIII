@@ -262,21 +262,25 @@ subroutine init_flow_fine(ilevel)
         endif
       endif
 
-      ! Initial values for chemical abundances (mass fraction).
-      ! KROME: initialize the species according to the default values suggested by KROME
-      if(krome_chem) then
+      if(krome_chem)then
 
         if(ivar==ndim+2+1)  init_array = 4.4d-10  !E
         if(ivar==ndim+2+2)  init_array = 1e-40  !H-
-        if(ivar==ndim+2+3)  init_array = 0.75  !H
-        if(ivar==ndim+2+4)  init_array = 0.24899  !HE
-        if(ivar==ndim+2+5)  init_array = 1d-03  !H2
-        if(ivar==ndim+2+6)  init_array = 8.2d-07  !H+
-        if(ivar==ndim+2+7)  init_array = 1e-40  !HE+
-        if(ivar==ndim+2+8)  init_array = 1e-40  !H2+
-        if(ivar==ndim+2+9)  init_array = 1e-40  !HE++
+        if(ivar==ndim+2+3)  init_array = 1e-40  !D-
+        if(ivar==ndim+2+4)  init_array = 0.75  !H
+        if(ivar==ndim+2+5)  init_array = 0.24899  !HE
+        if(ivar==ndim+2+6)  init_array = 1d-03  !H2
+        if(ivar==ndim+2+7)  init_array = 3d-07   !HD
+        if(ivar==ndim+2+8)  init_array = 1.95d-05  !D
+        if(ivar==ndim+2+9)  init_array = 8.2e-07  !H+
+        if(ivar==ndim+2+10)  init_array = 1e-40  !HE+
+        if(ivar==ndim+2+11)  init_array = 1e-40  !H2+
+        if(ivar==ndim+2+12)  init_array = 2.132d-11  !D+
+        if(ivar==ndim+2+13)  init_array = 1e-40  !HD+
+        if(ivar==ndim+2+14)  init_array = 1e-40  !HE++
 
-      end if
+      endif
+
 
       if(ncache>0)then
 

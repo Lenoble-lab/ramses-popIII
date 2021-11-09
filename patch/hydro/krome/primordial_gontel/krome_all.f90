@@ -3742,9 +3742,9 @@ contains
     cool = cool+ 8.7d-27*sqrt(temp)*(temp/1.d3)**(-0.2)&
         /(1.d0+(temp/1.d6)**0.7)*n(idx_e)*n(idx_Hj)
 
-    !DIELECTRONIC RECOMBINATION: He
-    cool = cool+ 1.24d-13*temp**(-1.5)*exp(-4.7d5/temp)&
-        *(1.d0+0.3d0*exp(-9.4d4/temp))*n(idx_e)*n(idx_Hej)
+    ! !DIELECTRONIC RECOMBINATION: He
+    ! cool = cool+ 1.24d-13*temp**(-1.5)*exp(-4.7d5/temp)&
+    !     *(1.d0+0.3d0*exp(-9.4d4/temp))*n(idx_e)*n(idx_Hej)
 
     !COLLISIONAL EXCITATION:
     !H(all n), He(n=2,3,4 triplets), He+(n=2)

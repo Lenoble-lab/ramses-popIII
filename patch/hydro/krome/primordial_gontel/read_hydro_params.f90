@@ -27,7 +27,7 @@ subroutine read_hydro_params(nml_ok)
   namelist/init_params/filetype,initfile,multiple,nregion,region_type &
       & ,x_center,y_center,z_center,aexp_ini &
       & ,length_x,length_y,length_z,exp_region &
-      & ,d_region,u_region,v_region,w_region,p_region &
+      & ,d_region,u_region,v_region,w_region,p_region,alpha_dense_core,beta_dense_core,crit,delta_rho &
 #ifdef SOLVERmhd
   & ,A_region,B_region,C_region,B_ave &
 #if NVAR>8+NENER
