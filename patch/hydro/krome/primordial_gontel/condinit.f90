@@ -113,6 +113,8 @@ subroutine condinit(x,u,dx,nn)
     u(1:nn,ndim+2+ivar)=q(1:nn,ndim+2+ivar)/(gamma_rad(ivar)-1.0d0)
     u(1:nn,ndim+2)=u(1:nn,ndim+2)+u(1:nn,ndim+2+ivar)
   enddo
+#endif
+
 
   if(krome_chem)then
 
@@ -129,7 +131,6 @@ subroutine condinit(x,u,dx,nn)
     q(1:nn,ndim+2+11)  = 1d-40  !HEH+
 
   endif
-#endif
 
 #if NVAR>NDIM+2+NENER
   !KROME: passive scalars, these include only the chemical species.
