@@ -16,7 +16,11 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
+<<<<<<< HEAD
+PATCH = ../patch/hydro/krome/primordial_3
+=======
 PATCH = ../patch/hydro/krome/primordial3
+>>>>>>> d1fdb37a5be680a5c325f0445c7021c19cb493b2
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
@@ -60,7 +64,11 @@ GITREMOTE = $(shell git config --get branch.$(GITBRANCH).remote)
 GITREPO = $(shell git config --get remote.$(GITREMOTE).url)
 BUILDDATE = $(shell date +"%D-%T")
 DEFINES = -DNVECTOR=$(NVECTOR) -DNDIM=$(NDIM) -DNPRE=$(NPRE) -DNENER=$(NENER) \
+<<<<<<< HEAD
+          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS)
+=======
           -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT
+>>>>>>> d1fdb37a5be680a5c325f0445c7021c19cb493b2
 ifeq ($(GRACKLE),1)
    DEFINES += -Dgrackle
 endif
