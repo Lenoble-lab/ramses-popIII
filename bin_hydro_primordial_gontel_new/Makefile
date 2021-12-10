@@ -16,7 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH = ../patch/hydro/krome/primordial_gontel_new1
+PATCH = ../patch/hydro/krome/primordial_gontel_new
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
