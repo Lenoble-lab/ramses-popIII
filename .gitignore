@@ -1,6 +1,7 @@
 #compile file
 *.o 
 *.mod 
+*.log
 /ramse*
 ramses1d
 ramses3d
