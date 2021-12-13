@@ -16,6 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
+
 PATCH = ../patch/hydro/krome/primordial3
 # Use RT? 1=Yes, 0=No
 RT = 0
