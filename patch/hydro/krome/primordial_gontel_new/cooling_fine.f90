@@ -524,8 +524,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
     endif ! if(.not. static)
 #endif
     ! Compute non-eq chemical/thermal evolution with Krome
-    if(krome_chem .and. T2(i) * mu_noneq_old<1d4)then
 
+    if(krome_chem)then
       !scale_d inverse
       iscale_d = 1d0/scale_d
 
@@ -566,8 +566,9 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
 
         ! KROME: do chemistry
         ! unoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
-        call krome(unoneq(:), tgas, dtcool)
-
+        if (tgas<1d4)then
+          call krome(unoneq(:), tgas, dtcool)
+        endif
         !KROME: compute mu with the chemistry updated
         mu_noneq = krome_get_mu(unoneq(:))
 
