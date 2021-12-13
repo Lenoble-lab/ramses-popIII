@@ -5,7 +5,7 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
@@ -1488,7 +1488,7 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
@@ -2019,7 +2019,7 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
@@ -2157,28 +2157,28 @@ contains
     end if
 
     !D+ + H2 -> HD + H+
-    if(Tgas.GE.10d0 .and. Tgas.LT.5000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
       k(15) = small + (1.66d-9&
           *exp(-5.6&
           /Tgas))
     end if
 
     !HD + H+ -> D+ + H2
-    if(Tgas.GE.10d0 .and. Tgas.LT.5000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
       k(16) = small + (1.34d-9&
           *exp(-504.0&
           /Tgas))
     end if
 
     !D + H2 -> HD + H
-    if(Tgas.GE.10d0 .and. Tgas.LT.2112d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
       k(17) = small + (2d-12&
           *((Tgas&
           /300.0)**(2.16))*exp(-2.60d3/Tgas))
     end if
 
     !HD + H -> D + H2
-    if(Tgas.GE.10d0 .and. Tgas.LT.7000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
       k(18) = small + (3.4d-12&
           *((Tgas&
           /300.0)**(1.52))*exp(-3.29d3/Tgas))
@@ -3459,7 +3459,7 @@ end module KROME_coolingGH
 module KROME_cooling
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
@@ -3940,7 +3940,7 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
@@ -4066,7 +4066,7 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
@@ -5297,7 +5297,7 @@ module krome_user
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
@@ -6551,7 +6551,7 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-12-13 14:54:53
+  !  KROME 14.08.dev on 2021-12-13 18:13:29
   !  Changeset 8d85c0b
   !  see http://kromepackage.org
   !
