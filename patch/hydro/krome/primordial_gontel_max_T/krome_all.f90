@@ -2136,7 +2136,7 @@ contains
     end if
 
     !D -> D+ + E
-    if(Tgas.GE.10d0 .and. Tgas.LT.30000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(12) = small + (5.6d7&
           *((Tgas&
           /300.0)**(0.67))*exp(-1.57803d5/Tgas))
