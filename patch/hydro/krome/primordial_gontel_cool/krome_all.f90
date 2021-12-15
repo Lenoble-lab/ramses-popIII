@@ -5,8 +5,8 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -32,7 +32,7 @@ module krome_commons
   integer,parameter::idx_g=13
   integer,parameter::idx_Tgas=14
   integer,parameter::idx_dummy=15
-  integer,parameter::nrea=23
+  integer,parameter::nrea=25
   integer,parameter::nmols=11
   integer,parameter::nspec=15
   integer,parameter::natoms=4
@@ -110,8 +110,10 @@ module krome_commons
   !commons for implicit RHS
   integer::arr_r1(nrea)
   integer::arr_r2(nrea)
+  integer::arr_r3(nrea)
   integer::arr_p1(nrea)
   integer::arr_p2(nrea)
+  integer::arr_p3(nrea)
 
   !commons for reduction
   integer::arr_u(nrea)
@@ -1470,7 +1472,8 @@ contains
     implicit none
     real*8::n(:),gamma_index,krome_gamma
 
-    krome_gamma = 1.66666666667d0
+    krome_gamma = (5.d0*(n(idx_E) + n(idx_H) + n(idx_HE)) + 7.d0*(n(idx_H2))) / &
+        (3.d0*(n(idx_E) + n(idx_H) + n(idx_HE)) + 5.d0*(n(idx_H2)))
 
     gamma_index = krome_gamma
   end function gamma_index
@@ -1486,8 +1489,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2017,8 +2020,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2052,169 +2055,183 @@ contains
     !maxn initialization can be removed and small can be
     ! replaced with a proper value according to the environment
     nmax = max(maxval(n(1:nmols)),1d0)
-    small = 1d-40/(nmax*nmax)
+    small = 1d-40/(nmax*nmax*nmax)
 
     T = Tgas
 
     k(:) = small !inizialize coefficients
 
     !H+ + E -> H
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(1) = small + (3.3d-12&
           *((Tgas&
           /300.0)**(-0.71))*exp(-2.8/Tgas))
     end if
 
     !H -> H+ + E
-    if(Tgas.GE.300d0 .and. Tgas.LT.30000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(2) = small + (5.6d7&
           *((Tgas&
           /300.0)**(0.67))*exp(-1.57803d5/Tgas))
     end if
 
     !H- -> H + E
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(3) = small + (1.5d4&
           *((Tgas&
           /300.0)**(2.29))*exp(-8763/Tgas))
     end if
 
     !H + E -> H-
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(4) = small + (2.9d-16&
           *((Tgas&
           /300.0)**(0.78))*exp(-12.0/Tgas))
     end if
 
     !H- + H -> H2 + E
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(5) = small + (3.6d-9&
           *((Tgas&
           /300.0)**(-0.311))*exp(-14.7/Tgas))
     end if
 
     !H- + H+ -> H + H
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(6) = small + (1.9d-7&
           *((Tgas&
           /300.0)**(-0.442)))
     end if
 
     !H + H+ -> H2+
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(7) = small + (5.5d-19&
           *((Tgas&
           /300.0)**(1.80))*exp(-24.0/Tgas))
     end if
 
     !H2+ -> H + H+
-    if(Tgas.GE.300d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(8) = small + (4d5&
           *((Tgas&
           /300.0)**(1.21))*exp(-3.134d4/Tgas))
     end if
 
     !H2+ + H -> H2 + H+
-    if(Tgas.GE.250d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(9) = small + (8.9d-10)
     end if
 
     !H2 + H+ -> H2+ + H
-    if(Tgas.GE.100d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(10) = small + (2.44d-10&
           *exp(-21356.0&
           /Tgas))
     end if
 
     !D+ + E -> D
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(11) = small + (3.3d-12&
           *((Tgas&
           /300.0)**(-0.71))*exp(-2.8/Tgas))
     end if
 
     !D -> D+ + E
-    if(Tgas.GE.300d0 .and. Tgas.LT.30000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(12) = small + (5.6d7&
           *((Tgas&
           /300.0)**(0.67))*exp(-1.57803d5/Tgas))
     end if
 
     !D + H+ -> D+ + H
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(13) = small + (1.96d-9&
           *((Tgas&
           /300.0)**(0.410))*exp(-36.4/Tgas))
     end if
 
     !D+ + H -> D + H+
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(14) = small + (1.95d-9&
           *((Tgas&
           /300.0)**(0.410))*exp(6.5/Tgas))
     end if
 
     !D+ + H2 -> HD + H+
-    if(Tgas.GE.10d0 .and. Tgas.LT.5000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(15) = small + (1.66d-9&
           *exp(-5.6&
           /Tgas))
     end if
 
     !HD + H+ -> D+ + H2
-    if(Tgas.GE.10d0 .and. Tgas.LT.5000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(16) = small + (1.34d-9&
           *exp(-504.0&
           /Tgas))
     end if
 
     !D + H2 -> HD + H
-    if(Tgas.GE.167d0 .and. Tgas.LT.2112d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(17) = small + (2d-12&
           *((Tgas&
           /300.0)**(2.16))*exp(-2.60d3/Tgas))
     end if
 
     !HD + H -> D + H2
-    if(Tgas.GE.200d0 .and. Tgas.LT.7000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(18) = small + (3.4d-12&
           *((Tgas&
           /300.0)**(1.52))*exp(-3.29d3/Tgas))
     end if
 
     !H- + D -> HD + E
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(19) = small + (3.6d-9&
           *((Tgas&
           /300.0)**(-0.311))*exp(-14.7/Tgas))
     end if
 
     !HE + H+ -> HEH+
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(20) = small + (7d-20&
           *((Tgas&
           /300.0)**(-0.55))*exp(-9.0/Tgas))
     end if
 
     !HEH+ + H -> HE + H2+
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(21) = small + (1.06d-9&
           *((Tgas&
           /300.0)**(0.252))*exp(-24.2/Tgas))
     end if
 
     !HEH+ + E -> HE + H
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(22) = small + (1.8d-9&
           *((Tgas&
           /300.0)**(-0.18)))
     end if
 
     !HEH+ -> HE + H+
-    if(Tgas.GE.500d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       k(23) = small + (2d6&
           *((Tgas&
           /300.0)**(-1.9))*exp(-2.56d4/Tgas))
+    end if
+
+    !H + H + H -> H2 + H
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
+      k(24) = small + (2.6d-32&
+          *((Tgas&
+          /300.)**(-0.35))*exp(1.6/Tgas))
+    end if
+
+    !H + H2 -> H + H + H
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
+      k(25) = small + (5.8d-8&
+          *((Tgas&
+          /300.)**(-0.38))*exp(-5.2d4/Tgas))
     end if
 
     coe(:) = k(:) !set coefficients to return variable
@@ -2262,6 +2279,8 @@ contains
     reactionNames(21) = "HEH+ + H -> HE + H2+"
     reactionNames(22) = "HEH+ + E -> HE + H"
     reactionNames(23) = "HEH+ -> HE + H+"
+    reactionNames(24) = "H + H + H -> H2 + H"
+    reactionNames(25) = "H + H2 -> H + H + H"
     return
 
     !verbatim reactions are loaded from file
@@ -3193,8 +3212,10 @@ contains
       found = .false.
       if(arr_r1(i) == idx_found) found = .true.
       if(arr_r2(i) == idx_found) found = .true.
+      if(arr_r3(i) == idx_found) found = .true.
       if(arr_p1(i) == idx_found) found = .true.
       if(arr_p2(i) == idx_found) found = .true.
+      if(arr_p3(i) == idx_found) found = .true.
       maxflux = max(maxflux,flux(i))
       if(.not.found) flux(i) = 0d0
     end do
@@ -3258,7 +3279,7 @@ contains
     use krome_commons
     implicit none
     integer::i
-    integer::r1,r2
+    integer::r1,r2,r3
     real*8::get_flux(nrea),n(nspec),k(nrea),rrmax,Tgas
 
     k(:) = coe(n(:))
@@ -3269,7 +3290,8 @@ contains
     do i=1,nrea
       r1 = arr_r1(i)
       r2 = arr_r2(i)
-      arr_flux(i) = k(i)*n(r1)*n(r2)
+      r3 = arr_r3(i)
+      arr_flux(i) = k(i)*n(r1)*n(r2)*n(r3)
     end do
     get_flux(:) = arr_flux(:)
 
@@ -3281,14 +3303,20 @@ contains
     ! and product index
     use krome_commons
 
-    arr_r1(1:23) = (/8,3,2,3,2,2,3,9,9,4,10,5,5,10,10,6,5,6,2,7&
-        ,11,11,11/)
-    arr_r2(1:23) = (/1,15,15,1,3,8,8,15,3,8,1,15,8&
-        ,3,4,8,4,3,5,8,3,1,15/)
-    arr_p1(1:23) = (/3,8,3,2,4,3,9,3,4&
-        ,9,5,10,10,5,6,10,6,5,6,11,7,7,7/)
-    arr_p2(1:23) = (/15,1,1&
-        ,15,1,3,15,8,8,3,15,1,3,8,8,4,3,4,1,15,9,3,8/)
+    arr_r1(1:25) = (/8,3,2,3,2,2,3,9,9,4,10,5,5,10,10,6,5,6,2,7&
+        ,11,11,11,3,3/)
+    arr_r2(1:25) = (/1,15,15,1,3,8,8,15,3,8,1&
+        ,15,8,3,4,8,4,3,5,8,3,1,15,3,4/)
+    arr_r3(1:25) = (/15,15,15&
+        ,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15&
+        ,3,15/)
+    arr_p1(1:25) = (/3,8,3,2,4,3,9,3,4,9,5,10,10,5,6&
+        ,10,6,5,6,11,7,7,7,4,3/)
+    arr_p2(1:25) = (/15,1,1,15,1,3,15&
+        ,8,8,3,15,1,3,8,8,4,3,4,1,15,9,3,8,3&
+        ,3/)
+    arr_p3(1:25) = (/15,15,15,15,15,15,15,15,15,15,15,15&
+        ,15,15,15,15,15,15,15,15,15,15,15,15,3/)
 
   end subroutine load_arrays
 
@@ -3432,8 +3460,8 @@ end module KROME_coolingGH
 module KROME_cooling
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -3480,6 +3508,10 @@ contains
     cools(idx_cool_HD) = cooling_HD(n(:), Tgas)
 
     cools(idx_cool_atomic) = cooling_Atomic(n(:), Tgas)
+
+    cools(idx_cool_compton) = cooling_compton(n(:), Tgas)
+
+    cools(idx_cool_cont) = cooling_continuum(n(:), Tgas)
 
     cools(idx_cool_custom) = cooling_custom(n(:),Tgas)
 
@@ -3542,6 +3574,43 @@ contains
     coolingChem = 0.d0
 
   end function coolingChem
+
+  !**********************************
+  function cooling_Continuum(n,Tgas)
+    !cooling from continuum for a thin gas (no opacity)
+    !see Omukai+2000 for details
+    use krome_commons
+    use krome_constants
+    use krome_subs
+    use krome_getphys
+    implicit none
+    real*8::n(:),Tgas,cooling_Continuum,kgas,rhogas
+    real*8::lj,tau,beta,m(nspec)
+
+    m(:) = get_mass()
+    rhogas = sum(n(1:nmols)*m(1:nmols)) !g/cm3
+    kgas = kpla(n(:),Tgas) !planck opacity cm2/g (Omukai+2000)
+    lj = get_jeans_length(n(:), Tgas) !cm
+    tau = lj * kgas * rhogas + 1d-40 !opacity
+    beta = min(1.d0,tau**(-2)) !beta escape (always <1.)
+    cooling_Continuum = 4.d0 * stefboltz_erg * Tgas**4 &
+        * kgas * rhogas * beta !erg/s/cm3
+
+  end function cooling_Continuum
+
+  !*******************************
+  function cooling_compton(n, Tgas)
+    !compton cooling erg/cm3/s from Cen1992
+    use krome_user_commons
+    use krome_commons
+    real*8::cooling_compton,n(:),Tgas
+
+    !note that redhsift is a common variable and
+    ! should be provided by the user, otherwise the default is zero
+    cooling_compton = 5.65d-36 * (1.d0 + phys_zredshift)**4 &
+        * (Tgas - 2.73d0 * (1.d0 + phys_zredshift)) * n(idx_e) !erg/s/cm3
+
+  end function cooling_compton
 
   !*****************
   !sigmoid function with x0 shift and s steepness
@@ -3742,7 +3811,7 @@ contains
     cool = cool+ 8.7d-27*sqrt(temp)*(temp/1.d3)**(-0.2)&
         /(1.d0+(temp/1.d6)**0.7)*n(idx_e)*n(idx_Hj)
 
-    ! !DIELECTRONIC RECOMBINATION: He
+    !DIELECTRONIC RECOMBINATION: He
     ! cool = cool+ 1.24d-13*temp**(-1.5)*exp(-4.7d5/temp)&
     !     *(1.d0+0.3d0*exp(-9.4d4/temp))*n(idx_e)*n(idx_Hej)
 
@@ -3913,8 +3982,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -3990,7 +4059,7 @@ contains
     !replace small according to the desired enviroment
     ! and remove nmax if needed
     nmax = maxval(n(1:nmols))
-    small = 1d-40/(nmax*nmax)
+    small = 1d-40/(nmax*nmax*nmax)
 
     heatingChem = 0.d0
 
@@ -4008,13 +4077,23 @@ contains
     n2H = n(idx_H) * n(idx_H)
 
     !H- + H -> H2 + E (heating)
-    if(Tgas.GE.10d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       HChem = HChem + k(5) * (3.53d0*h2heatfac*n(idx_Hk)*n(idx_H))
     end if
 
     !H2+ + H -> H2 + H+ (heating)
-    if(Tgas.GE.250d0 .and. Tgas.LT.10000d0) then
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
       HChem = HChem + k(9) * (1.83d0*h2heatfac*n(idx_H2j)*n(idx_H))
+    end if
+
+    !H + H + H -> H2 + H (heating)
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
+      HChem = HChem + k(24) * (4.48d0*h2heatfac*n(idx_H)*n(idx_H)*n(idx_H))
+    end if
+
+    !H + H2 -> H + H + H (cooling)
+    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
+      HChem = HChem + k(25) * (-4.48d0*n(idx_H)*n(idx_H2))
     end if
 
     heatingChem = HChem * eV_to_erg  !erg/cm3/s
@@ -4029,8 +4108,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4059,7 +4138,7 @@ contains
     real*8::tt,dn(neq),n(neq),k(nrea),krome_gamma
     real*8::gamma,Tgas,vgas,ntot,nH2dust,nd,nin(neq)
     real*8::rr
-    integer::i,r1,r2,p1,p2
+    integer::i,r1,r2,r3,p1,p2,p3
 
     n(:) = nin(:)
 
@@ -4115,7 +4194,11 @@ contains
         +k(17)*n(idx_D)*n(idx_H2) &
         -k(18)*n(idx_HD)*n(idx_H) &
         -k(21)*n(idx_HEHj)*n(idx_H) &
-        +k(22)*n(idx_HEHj)*n(idx_E)
+        +k(22)*n(idx_HEHj)*n(idx_E) &
+        -3.d0*k(24)*n(idx_H)*n(idx_H)*n(idx_H) &
+        +k(24)*n(idx_H)*n(idx_H)*n(idx_H) &
+        -k(25)*n(idx_H)*n(idx_H2) &
+        +3.d0*k(25)*n(idx_H)*n(idx_H2)
 
     !H2
     !H2
@@ -4126,7 +4209,9 @@ contains
         -k(15)*n(idx_Dj)*n(idx_H2) &
         +k(16)*n(idx_HD)*n(idx_Hj) &
         -k(17)*n(idx_D)*n(idx_H2) &
-        +k(18)*n(idx_HD)*n(idx_H)
+        +k(18)*n(idx_HD)*n(idx_H) &
+        +k(24)*n(idx_H)*n(idx_H)*n(idx_H) &
+        -k(25)*n(idx_H)*n(idx_H2)
 
     !D
     !D
@@ -4335,11 +4420,17 @@ contains
           -k(9)*n(idx_H2j)  &
           -k(14)*n(idx_Dj)  &
           -k(18)*n(idx_HD)  &
-          -k(21)*n(idx_HEHj)
+          -k(21)*n(idx_HEHj)  &
+          -9.d0*k(24)*n(idx_H)*n(idx_H)  &
+          +3.d0*k(24)*n(idx_H)*n(idx_H)  &
+          -k(25)*n(idx_H2)  &
+          +3.d0*k(25)*n(idx_H2)
       pdj(4) =  &
           +k(5)*n(idx_Hk)  &
           +k(9)*n(idx_H2j)  &
-          +k(18)*n(idx_HD)
+          +k(18)*n(idx_HD)  &
+          +3.d0*k(24)*n(idx_H)*n(idx_H)  &
+          -k(25)*n(idx_H2)
       pdj(5) =  &
           +k(14)*n(idx_Dj)  &
           +k(18)*n(idx_HD)
@@ -4374,11 +4465,14 @@ contains
     elseif(j==4) then
       pdj(3) =  &
           +k(10)*n(idx_Hj)  &
-          +k(17)*n(idx_D)
+          +k(17)*n(idx_D)  &
+          -k(25)*n(idx_H)  &
+          +3.d0*k(25)*n(idx_H)
       pdj(4) =  &
           -k(10)*n(idx_Hj)  &
           -k(15)*n(idx_Dj)  &
-          -k(17)*n(idx_D)
+          -k(17)*n(idx_D)  &
+          -k(25)*n(idx_H)
       pdj(5) =  &
           -k(17)*n(idx_D)
       pdj(6) =  &
@@ -4766,13 +4860,19 @@ contains
         -k(9)*n(idx_H2j)  &
         -k(14)*n(idx_Dj)  &
         -k(18)*n(idx_HD)  &
-        -k(21)*n(idx_HEHj)
+        -k(21)*n(idx_HEHj)  &
+        -9.d0*k(24)*n(idx_H)*n(idx_H)  &
+        +3.d0*k(24)*n(idx_H)*n(idx_H)  &
+        -k(25)*n(idx_H2)  &
+        +3.d0*k(25)*n(idx_H2)
 
     !d[H2_dot]/d[H]
     pd(4,3) =  &
         +k(5)*n(idx_Hk)  &
         +k(9)*n(idx_H2j)  &
-        +k(18)*n(idx_HD)
+        +k(18)*n(idx_HD)  &
+        +3.d0*k(24)*n(idx_H)*n(idx_H)  &
+        -k(25)*n(idx_H2)
 
     !d[D_dot]/d[H]
     pd(5,3) =  &
@@ -4823,13 +4923,16 @@ contains
     !d[H_dot]/d[H2]
     pd(3,4) =  &
         +k(10)*n(idx_Hj)  &
-        +k(17)*n(idx_D)
+        +k(17)*n(idx_D)  &
+        -k(25)*n(idx_H)  &
+        +3.d0*k(25)*n(idx_H)
 
     !d[H2_dot]/d[H2]
     pd(4,4) =  &
         -k(10)*n(idx_Hj)  &
         -k(15)*n(idx_Dj)  &
-        -k(17)*n(idx_D)
+        -k(17)*n(idx_D)  &
+        -k(25)*n(idx_H)
 
     !d[D_dot]/d[H2]
     pd(5,4) =  &
@@ -5236,8 +5339,8 @@ module krome_user
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -5311,7 +5414,7 @@ module krome_user
   integer,parameter::krome_idx_heat_zcie = 11
   integer,parameter::krome_nheats = 11
 
-  integer,parameter::krome_nrea=23
+  integer,parameter::krome_nrea=25
   integer,parameter::krome_nmols=11
   integer,parameter::krome_nspec=15
   integer,parameter::krome_natoms=4
@@ -6459,7 +6562,7 @@ contains
     use krome_tabs
     implicit none
     integer::i
-    integer::r1,r2
+    integer::r1,r2,r3
     real*8::fex_check,n(nspec),k(nrea),rrmax,Tgas
 
     k(:) = coe_tab(n(:))
@@ -6470,7 +6573,8 @@ contains
     do i=1,nrea
       r1 = arr_r1(i)
       r2 = arr_r2(i)
-      arr_flux(i) = k(i)*n(r1)*n(r2)
+      r3 = arr_r3(i)
+      arr_flux(i) = k(i)*n(r1)*n(r2)*n(r3)
       rrmax = max(rrmax, arr_flux(i))
     end do
     fex_check = rrmax
@@ -6489,8 +6593,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2021-11-05 18:42:31
-  !  Changeset 8d85c0b
+  !  KROME 14.08.dev on 2021-12-15 14:08:32
+  !  Changeset 4326a3c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -6528,7 +6632,7 @@ contains
     integer::neq(1),itol,itask,istate,iopt,lrw,liw,mf
     integer::iwork(153)
     real*8::atol(nspec),rtol(nspec)
-    real*8::rwork(765)
+    real*8::rwork(760)
     logical::got_error,equil
 
     !****************************
@@ -6649,7 +6753,7 @@ contains
     real*8::dt,xin
     integer::iwork(153)
     real*8::atol(nspec),rtol(nspec)
-    real*8::rwork(765)
+    real*8::rwork(760)
     real*8::ertol,eatol,max_time,t_tot,ntot_tol,err_species
     logical::converged
 
