@@ -16,7 +16,7 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH = ../patch/mhd/krome/primordial3
+# PATCH = ../patch/mhd/krome/primordial3
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
@@ -39,7 +39,7 @@ NCR = 0
 # Number of additional energies
 NENER = 0+$(NCR)
 # Number of passive scalars
-NPSCAL = 9
+NPSCAL = 0
 
 # Compute NVAR
 NVAR = 2+$(NDIM)
@@ -60,7 +60,7 @@ GITREMOTE = $(shell git config --get branch.$(GITBRANCH).remote)
 GITREPO = $(shell git config --get remote.$(GITREMOTE).url)
 BUILDDATE = $(shell date +"%D-%T")
 DEFINES = -DNVECTOR=$(NVECTOR) -DNDIM=$(NDIM) -DNPRE=$(NPRE) -DNENER=$(NENER) \
-          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS)
+          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT
 ifeq ($(GRACKLE),1)
    DEFINES += -Dgrackle
 endif
