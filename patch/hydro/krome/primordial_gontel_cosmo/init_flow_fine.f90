@@ -6,12 +6,16 @@ subroutine init_flow
   use amr_commons
   use hydro_commons, ONLY: nvar, uold
   use krome_main
+  use krome_user
   implicit none
 
   integer::ilevel,ivar
 
   if(verbose)write(*,*)'Entering init_flow'
   call krome_init()
+!initialise redshift and Tcmb
+  call krome_set_zredshift(1/aexp - 1)
+  call krome_set_Tcmb(Tcmb0*(1/aexp - 1))
   do ilevel=nlevelmax,1,-1
     if(ilevel>=levelmin)call init_flow_fine(ilevel)
     call upload_fine(ilevel)
