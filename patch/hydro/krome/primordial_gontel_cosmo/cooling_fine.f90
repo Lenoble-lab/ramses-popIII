@@ -26,7 +26,7 @@ subroutine cooling_fine(ilevel)
   ! by vector sweeps
   ncache=active(ilevel)%ngrid
   do igrid=1,ncache,nvector
-    ngrid=MIN(nvector,ncache-igrid+1)
+     ngrid=MIN(nvector,ncache-igrid+1)
     do i=1,ngrid
       ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
     end do
@@ -344,6 +344,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         T2min(i) = T2_star*(nH(i)/nISM)**(g_star-1.0d0)
       end do
     endif
+
     !==========================================
     ! You can put your own polytrope EOS here
     !==========================================
@@ -524,8 +525,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
     endif ! if(.not. static)
 #endif
     ! Compute non-eq chemical/thermal evolution with Krome
-
     if(krome_chem)then
+
       !scale_d inverse
       iscale_d = 1d0/scale_d
 
@@ -564,9 +565,14 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         tgas  = T2(i) * mu_noneq_old
         t2old = T2(i)
 
+        !push redshift to Krome
+        call krome_set_zredshift(1/aexp - 1)
+        call krome_set_Tcmb(Tcmb0*(1/aexp - 1))
+
         ! KROME: do chemistry
         ! unoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
         call krome(unoneq(:), tgas, dtcool)
+
         !KROME: compute mu with the chemistry updated
         mu_noneq = krome_get_mu(unoneq(:))
 

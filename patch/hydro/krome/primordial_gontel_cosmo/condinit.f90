@@ -25,64 +25,11 @@ subroutine condinit(x,u,dx,nn)
   ! scalars in the hydro solver.
   ! U(:,:) and Q(:,:) are in user units.
   !================================================================
-  integer :: i,j,id,iu,iv,iw,ip
-  real(dp):: x0,y0,z0,rc,rs,xx,yy,zz,pi,r0,d0,B0,p0,omega0
-  integer :: ivar, np
-  real(dp),dimension(1:nvector,1:nvar+3),save::q   ! Primitive variables
+#if NENER>0 || NVAR>NDIM+2+NENER
+  integer::ivar
+#endif
+  real(dp),dimension(1:nvector,1:nvar),save::q   ! Primitive variables
 
-  id=1; iu=2; iv=3; iw=4; ip=5
-  x0=0.5*boxlen
-  y0=0.5*boxlen
-  z0=0.5*boxlen
-  pi=acos(-1.0d0)
-
-  ! cloud radius equal to unity
-  r0 = 1.0
-  ! cloud density equal to unity
-  d0 = 1.0
-  ! cloud rotation
-  omega0 = sqrt(beta_dense_core*4.*pi)
-  ! cloud pressure
-  p0 = alpha_dense_core*d0*8.*pi/15.
-  ! vertical magnetic field
-  B0 = sqrt(4.*pi/5.)/0.53*crit
-
-  DO i=1,nn
-     xx=x(i,1)-x0
-     yy=x(i,2)-y0
-     zz=x(i,3)-z0
-     rc=sqrt(xx**2+yy**2)
-     rs=sqrt(xx**2+yy**2+zz**2)
-
-     !Bx component
-     !q(i,6     ) = 0.
-     !q(i,nvar+1) = 0.
-
-     !By component
-     !q(i,7     ) = 0.
-     !q(i,nvar+2) = 0.
-
-     !Bz component
-     !q(i,8     ) = B0
-     !q(i,nvar+3) = B0
-
-     IF(rs .le. r0) THEN 
-       !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
-       q(i,id) = d0
-       q(i,iu) = omega0 * yy
-       q(i,iv) = -omega0 * xx
-       q(i,iw) = 0.0
-       q(i,ip) = p0
-     ELSE
-       q(i,id) = d0/100.
-       xx = r0 * xx / rc
-       yy = r0 * yy / rc
-       q(i,iu) = 0.0! omega0 * yy
-       q(i,iv) = 0.0!-omega0 * xx
-       q(i,iw) = 0.0
-       q(i,ip) = p0/100.
-     ENDIF
-  ENDDO
 
   ! Convert primitive to conservative variables
   ! density -> density
@@ -110,23 +57,23 @@ subroutine condinit(x,u,dx,nn)
   ! radiative pressure -> radiative energy
   ! radiative energy -> total fluid energy
   do ivar=1,nener
-    u(1:nn,ndim+2+ivar)=q(1:nn,ndim+2+ivar)/(gamma_rad(ivar)-1.0d0)
-    u(1:nn,ndim+2)=u(1:nn,ndim+2)+u(1:nn,ndim+2+ivar)
+     u(1:nn,ndim+2+ivar)=q(1:nn,ndim+2+ivar)/(gamma_rad(ivar)-1.0d0)
+     u(1:nn,ndim+2)=u(1:nn,ndim+2)+u(1:nn,ndim+2+ivar)
   enddo
 #endif
 
 
   if(krome_chem)then
 
-    q(1:nn,ndim+2+1)  = 4.49d-10  !E
+    q(1:nn,ndim+2+1)  = 1d-40  !E
     q(1:nn,ndim+2+2)  = 1d-40  !H-
-    q(1:nn,ndim+2+3)  = 0.75  !H
-    q(1:nn,ndim+2+4)  = 1d-03  !H2
+    q(1:nn,ndim+2+3)  = 0.75615  !H
+    q(1:nn,ndim+2+4)  = 1d-40  !H2
     q(1:nn,ndim+2+5)  = 1.95d-05   !D
-    q(1:nn,ndim+2+6)  = 3d-07  !HD
+    q(1:nn,ndim+2+6)  = 1d-40  !HD
     q(1:nn,ndim+2+7)  = 0.24899  !HE
-    q(1:nn,ndim+2+8)  = 8.2d-07  !H+
-    q(1:nn,ndim+2+9)  = 2.132d-11  !H2+
+    q(1:nn,ndim+2+8)  = 1d-40  !H+
+    q(1:nn,ndim+2+9)  = 1d-40  !H2+
     q(1:nn,ndim+2+10)  = 1d-40  !D+
     q(1:nn,ndim+2+11)  = 1d-40  !HEH+
 
@@ -141,4 +88,3 @@ subroutine condinit(x,u,dx,nn)
 #endif
 
 end subroutine condinit
-

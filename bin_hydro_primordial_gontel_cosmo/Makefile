@@ -12,11 +12,11 @@ NVECTOR = 32
 # Number of dimensions
 NDIM = 3
 # Float precision size
-NPRE = 8
+NPRE = 8                
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH = ../patch/hydro/krome/primordial_gontel_wt_H2_diss
+PATCH = ../patch/hydro/krome/primordial_gontel_cosmo
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
@@ -62,7 +62,6 @@ BUILDDATE = $(shell date +"%D-%T")
 DEFINES = -DNVECTOR=$(NVECTOR) -DNDIM=$(NDIM) -DNPRE=$(NPRE) -DNENER=$(NENER) \
           -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT \
 	  -fallow-argument-mismatch
-
 ifeq ($(GRACKLE),1)
    DEFINES += -Dgrackle
 endif

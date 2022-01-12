@@ -12,11 +12,11 @@ NVECTOR = 32
 # Number of dimensions
 NDIM = 3
 # Float precision size
-NPRE = 8                
+NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH = ../patch/hydro/krome/primordial_gontel_cool
+# PATCH =
 # Use RT? 1=Yes, 0=No
 RT = 0
 # Use MPI? 1=Yes, 0=No
@@ -39,7 +39,7 @@ NCR = 0
 # Number of additional energies
 NENER = 0+$(NCR)
 # Number of passive scalars
-NPSCAL = 11
+NPSCAL = 0
 
 # Compute NVAR
 NVAR = 2+$(NDIM)
@@ -60,8 +60,7 @@ GITREMOTE = $(shell git config --get branch.$(GITBRANCH).remote)
 GITREPO = $(shell git config --get remote.$(GITREMOTE).url)
 BUILDDATE = $(shell date +"%D-%T")
 DEFINES = -DNVECTOR=$(NVECTOR) -DNDIM=$(NDIM) -DNPRE=$(NPRE) -DNENER=$(NENER) \
-          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT \
-	  -fallow-argument-mismatch
+          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT
 ifeq ($(GRACKLE),1)
    DEFINES += -Dgrackle
 endif
@@ -87,7 +86,7 @@ ifeq ($(COMPILER),GNU)
    F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none
    ifeq ($(DEBUG),1)
       F90 += -O0 -fbounds-check -Wuninitialized -Wall
-      FFLAGS += -ffpe-trap=zero,overflow,invalid -finit-real=nan
+      FFLAGS += -ffpe-trap=zero,underflow,overflow,invalid -finit-real=nan
    else
       F90 += -O3
    endif
@@ -144,15 +143,14 @@ endif
 VPATH += ../hydro:../pm:../poisson:../amr:../io
 #############################################################################
 # All objects
-KROMEOBJ = opkda1.o opkda2.o opkdmain.o krome_user_commons.o krome_all.o
-MODOBJ = $(KROMEOBJ) mpi_mod.o amr_parameters.o amr_commons.o random.o pm_parameters.o \
+MODOBJ = mpi_mod.o amr_parameters.o amr_commons.o random.o pm_parameters.o \
          pm_commons.o poisson_parameters.o dump_utils.o constants.o
 ifeq ($(GRACKLE),1)
    MODOBJ += grackle_parameters.o
 endif
 MODOBJ += poisson_commons.o hydro_parameters.o hydro_commons.o \
           cooling_module.o bisection.o sparse_mat.o clfind_commons.o \
-          gadgetreadfile.o write_makefile.o write_gitinfo.o #write_patch.o 
+          gadgetreadfile.o write_makefile.o write_patch.o write_gitinfo.o
 ifeq ($(RT),1)
    MODOBJ += rt_parameters.o rt_hydro_commons.o coolrates_module.o \
              rt_spectra.o rt_cooling_module.o rt_flux_module.o

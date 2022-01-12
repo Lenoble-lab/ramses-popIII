@@ -148,6 +148,7 @@ module amr_parameters
   real(dp)::omega_k=0                ! Omega Curvature
   real(dp)::h0     =1                ! Hubble constant in km/s/Mpc
   real(dp)::aexp   =1                ! Current expansion factor
+  real(dp)::Tcmb0  = 2.73           ! Temp of CMB today(for Krome_chem)
   real(dp)::hexp   =0                ! Current Hubble parameter
   real(dp)::texp   =0                ! Current proper time
   real(dp)::n_sink = -1              ! Sink particle density threshold in H/cc
