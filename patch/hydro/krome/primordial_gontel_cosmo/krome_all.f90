@@ -256,7 +256,7 @@ module krome_constants
   real*8,parameter::N_avogadro = 6.0221d23 !#
   real*8,parameter::Rgas_J = 8.3144621d0 !J/K/mol
   real*8,parameter::Rgas_kJ = 8.3144621d-3 !kJ/K/mol
-  real*8,parameter::hubble = 0.704d0 !dimensionless
+  real*8,parameter::hubble = 0.703d0 !dimensionless
   real*8,parameter::Omega0 = 1.0d0 !dimensionless
   real*8,parameter::Omegab = 0.0456d0 !dimensionless
   real*8,parameter::Hubble0 = 1.d2*hubble*km_to_cm*cm_to_Mpc !1/s
