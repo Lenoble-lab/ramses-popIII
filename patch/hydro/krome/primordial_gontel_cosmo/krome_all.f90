@@ -6923,6 +6923,7 @@ subroutine krome_dump(n,rwork,iwork,ni)
   use krome_getphys
   integer::fnum,i,iwork(:),idx(nrea),j
   real*8::n(:),rwork(:),rrmax,k(nrea),kmax,rperc,kperc,dn(nspec),tt,ni(:)
+  real*8::m(nspec)
   character*16::names(nspec),FMTi,FMTr
   character*50::rnames(nrea),fname,prex
   integer,save::mx_dump=1000 ! max nr of reports before terminating
@@ -6966,10 +6967,13 @@ subroutine krome_dump(n,rwork,iwork,ni)
   k(:) = coe_tab(n(:))
   idx(:) = idx_sort(k(:))
   kmax = maxval(k)
+  
+  m(:) = get_mass()
+
   write(fnum,*)
   write(fnum,*) "Rate coefficients (sorted) at Tgas",n(idx_Tgas)
-  write(fnum,*) "Initial density (g/cm**-3)", sum(get_mass()*ni(1:nmols))
-  write(fnum,*) "Density at icount = icount_max (g/cm**-3)", sum(get_mass()*n(1:nmols))
+  write(fnum,*) "Initial density (g/cm**-3)", sum(m(1:nmols)*ni(1:nmols))
+  write(fnum,*) "Density at icount = icount_max (g/cm**-3)", sum(m(1:nmols)*n(1:nmols))
   write(fnum,*) "**********************"
   write(fnum,'(a5,2a12,a10)') "#","k","k %","  name"
   write(fnum,*) "**********************"
