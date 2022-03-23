@@ -12,7 +12,7 @@ NVECTOR = 32
 # Number of dimensions
 NDIM = 3
 # Float precision size
-NPRE = 8                
+NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
@@ -60,7 +60,11 @@ GITREMOTE = $(shell git config --get branch.$(GITBRANCH).remote)
 GITREPO = $(shell git config --get remote.$(GITREMOTE).url)
 BUILDDATE = $(shell date +"%D-%T")
 DEFINES = -DNVECTOR=$(NVECTOR) -DNDIM=$(NDIM) -DNPRE=$(NPRE) -DNENER=$(NENER) \
-          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT
+          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT \
+           -O3 -frecord-marker=4 -fbacktrace -ffree-line-length-none -g \
+           -fallow-argument-mismatch -fallow-invalid-boz -fPIE
+
+
 ifeq ($(GRACKLE),1)
    DEFINES += -Dgrackle
 endif
