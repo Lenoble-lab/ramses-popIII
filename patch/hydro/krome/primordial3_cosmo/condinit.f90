@@ -4,10 +4,8 @@
 !================================================================
 subroutine condinit(x,u,dx,nn)
   use amr_parameters
-  use hydro_commons
-  use poisson_parameters
-  use const
-  use krome_user
+  use hydro_parameters
+  use krome_user                          ! Krome user module
   implicit none
   integer ::nn                            ! Number of cells
   real(dp)::dx                            ! Cell size
@@ -25,64 +23,16 @@ subroutine condinit(x,u,dx,nn)
   ! scalars in the hydro solver.
   ! U(:,:) and Q(:,:) are in user units.
   !================================================================
-  integer :: i,j,id,iu,iv,iw,ip
-  real(dp):: x0,y0,z0,rc,rs,xx,yy,zz,pi,r0,d0,B0,p0,omega0
-  integer :: ivar, np
-  real(dp),dimension(1:nvector,1:nvar+3),save::q   ! Primitive variables
+#if NENER>0 || NVAR>NDIM+2+NENER
+  integer::ivar
+#endif
+  real(dp),dimension(1:nvector,1:nvar),save::q   ! Primitive variables
 
-  id=1; iu=2; iv=3; iw=4; ip=5
-  x0=0.5*boxlen
-  y0=0.5*boxlen
-  z0=0.5*boxlen
-  pi=acos(-1.0d0)
+  ! Call built-in initial condition generator
+  call region_condinit(x,q,dx,nn)
 
-  ! cloud radius equal to unity
-  r0 = 1.0
-  ! cloud density equal to unity
-  d0 = 1.0
-  ! cloud rotation
-  omega0 = sqrt(beta_dense_core*4.*pi)
-  ! cloud pressure
-  p0 = alpha_dense_core*d0*8.*pi/15.
-  ! vertical magnetic field
-  B0 = sqrt(4.*pi/5.)/0.53*crit
-
-  DO i=1,nn
-     xx=x(i,1)-x0
-     yy=x(i,2)-y0
-     zz=x(i,3)-z0
-     rc=sqrt(xx**2+yy**2)
-     rs=sqrt(xx**2+yy**2+zz**2)
-
-     !Bx component
-     !q(i,6     ) = 0.
-     !q(i,nvar+1) = 0.
-
-     !By component
-     !q(i,7     ) = 0.
-     !q(i,nvar+2) = 0.
-
-     !Bz component
-     !q(i,8     ) = B0
-     !q(i,nvar+3) = B0
-
-     IF(rs .le. r0) THEN 
-       !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
-       q(i,id) = d0
-       q(i,iu) = omega0 * yy
-       q(i,iv) = -omega0 * xx
-       q(i,iw) = 0.0
-       q(i,ip) = p0
-     ELSE
-       q(i,id) = d0/100.
-       xx = r0 * xx / rc
-       yy = r0 * yy / rc
-       q(i,iu) = 0.0! omega0 * yy
-       q(i,iv) = 0.0!-omega0 * xx
-       q(i,iw) = 0.0
-       q(i,ip) = p0/100.
-     ENDIF
-  ENDDO
+  ! Add here, if you wish, some user-defined initial conditions
+  ! ........
 
   ! Convert primitive to conservative variables
   ! density -> density
@@ -117,12 +67,12 @@ subroutine condinit(x,u,dx,nn)
 
   if(krome_chem)then
 
-    q(1:nn,ndim+2+1)  = 4.4d-10  !E
+    q(1:nn,ndim+2+1)  = 4.4983d-08  !E
     q(1:nn,ndim+2+2)  = 1d-40  !H-
-    q(1:nn,ndim+2+3)  = 0.75  !H
-    q(1:nn,ndim+2+4)  = 0.24899  !HE
-    q(1:nn,ndim+2+5)  = 1d-03  !H2
-    q(1:nn,ndim+2+6)  = 8.2d-07  !H+
+    q(1:nn,ndim+2+3)  = 0.75615  !H
+    q(1:nn,ndim+2+4)  = 0.24375  !HE
+    q(1:nn,ndim+2+5)  = 1.5123d-06  !H2
+    q(1:nn,ndim+2+6)  = 8.1967d-05  !H+
     q(1:nn,ndim+2+7)  = 1d-40  !HE+
     q(1:nn,ndim+2+8)  = 1d-40  !H2+
     q(1:nn,ndim+2+9)  = 1d-40  !HE++
@@ -138,3 +88,4 @@ subroutine condinit(x,u,dx,nn)
 #endif
 
 end subroutine condinit
+

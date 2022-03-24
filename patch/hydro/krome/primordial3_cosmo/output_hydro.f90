@@ -35,6 +35,9 @@ real(kind=8),allocatable, dimension(:):: pressure_output, mu_output, temp_output
 real(kind=8)::dtcool,nISM,nCOM,damp_factor,cooling_switch,t_blast
 real(dp)::polytropic_constant=1
 
+!set nISM as in cooling_fine
+nISM = n_star
+
 ! Conversion factor from user units to cgs units (to convert the temperature)
 call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
@@ -148,6 +151,7 @@ do ilevel = 1, nlevelmax
                 end do
                 !get the mean molecular weight
                 mu_output(i) = krome_get_mu_x(unoneq(:))
+                
                 xdp(i) = mu_output(i)
                 field_name = 'mu'
             end do
@@ -160,25 +164,6 @@ do ilevel = 1, nlevelmax
                 temp_output(i) = xdp(i)
             end do
             call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
-
-            ! Compute temperature from polytrope EOS
-            do i = 1, ncache
-                if(jeans_ncells>0)then
-                    polytropic_constant=2d0*(boxlen*jeans_ncells*0.5d0**dble(nlevelmax)*scale_l/aexp)**2/ &
-        & twopi*6.67d-8*scale_d*(scale_t/scale_l)**2
-                    T_eos = uold(ind_grid(i)+iskip, 1)*polytropic_constant*scale_T2
-                else
-                    T_eos = T2_star*(uold(ind_grid(i)+iskip, 1)/nISM)**(g_star-1.0d0)*scale_T2
-                endif
-
-                if(cooling)then
-                    ! Compute thermal temperature by subtracting polytrope
-                    xdp(i) = min(max(temp_output(i)-T_eos,T2_min_fix),T2max)
-                endif
-                field_name = 'T_eos'
-            end do
-            call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
-
 
             ! Write KROME species
             names(:) = get_names()
