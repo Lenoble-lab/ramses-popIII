@@ -62,6 +62,7 @@ BUILDDATE = $(shell date +"%D-%T")
 DEFINES = -DNVECTOR=$(NVECTOR) -DNDIM=$(NDIM) -DNPRE=$(NPRE) -DNENER=$(NENER) \
           -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT \
            -O3 -frecord-marker=4 -fbacktrace -ffree-line-length-none -g \
+           -fallow-argument-mismatch -fallow-invalid-boz -fPIE
 
 
 ifeq ($(GRACKLE),1)

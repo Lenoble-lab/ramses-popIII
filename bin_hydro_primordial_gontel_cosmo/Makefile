@@ -60,15 +60,11 @@ GITREMOTE = $(shell git config --get branch.$(GITBRANCH).remote)
 GITREPO = $(shell git config --get remote.$(GITREMOTE).url)
 BUILDDATE = $(shell date +"%D-%T")
 DEFINES = -DNVECTOR=$(NVECTOR) -DNDIM=$(NDIM) -DNPRE=$(NPRE) -DNENER=$(NENER) \
-<<<<<<< HEAD
           -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT \
            -O3 -frecord-marker=4 -fbacktrace -ffree-line-length-none -g \
            -fallow-argument-mismatch -fallow-invalid-boz -fPIE
 
 
-=======
-          -DNVAR=$(NVAR) -DSOLVER$(SOLVER) -DNCR=$(NCR) $(ATON_FLAGS) -DQUADHILBERT 
->>>>>>> 76a13de2470a2ebe8d5011fed3cd016156bbe3a6
 ifeq ($(GRACKLE),1)
    DEFINES += -Dgrackle
 endif

@@ -84,6 +84,8 @@ ifeq ($(COMPILER),GNU)
       FFLAGS += -DWITHOUTMPI
    endif
    F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none
+   F90 += -O3 -frecord-marker=4 -fbacktrace -ffree-line-length-none -g
+   F90 += -fallow-argument-mismatch -fallow-invalid-boz
    ifeq ($(DEBUG),1)
       F90 += -O0 -fbounds-check -Wuninitialized -Wall
       FFLAGS += -ffpe-trap=zero,underflow,overflow,invalid -finit-real=nan
