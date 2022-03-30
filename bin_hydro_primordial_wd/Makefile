@@ -40,7 +40,7 @@ NCR = 0
 # Number of additional energies
 NENER = 0+$(NCR)
 # Number of passive scalars
-NPSCAL = 9
+NPSCAL = 14
 
 # Compute NVAR
 NVAR = 2+$(NDIM)
