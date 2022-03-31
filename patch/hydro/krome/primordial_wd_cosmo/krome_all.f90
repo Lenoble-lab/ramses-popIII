@@ -3796,7 +3796,7 @@ contains
 
     cools(idx_cool_HD) = cooling_HD(n(:), Tgas)
 
-    cools(idx_cool_exp) = cooling_expansion(n(:), Tgas)
+    ! cools(idx_cool_exp) = cooling_expansion(n(:), Tgas)
 
     cools(idx_cool_atomic) = cooling_Atomic(n(:), Tgas)
 

@@ -3510,7 +3510,7 @@ contains
 
     cools(idx_cool_H2) = cooling_H2(n(:), Tgas)
 
-    cools(idx_cool_exp) = cooling_expansion(n(:), Tgas)
+    ! cools(idx_cool_exp) = cooling_expansion(n(:), Tgas)
 
     cools(idx_cool_atomic) = cooling_Atomic(n(:), Tgas)
 
