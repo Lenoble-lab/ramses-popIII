@@ -88,4 +88,3 @@ subroutine condinit(x,u,dx,nn)
 #endif
 
 end subroutine condinit
-
