@@ -15,7 +15,7 @@ subroutine init_flow
   call krome_init()
 !initialise redshift and Tcmb
   call krome_set_zredshift(1/aexp - 1)
-  call krome_set_Tcmb(Tcmb0*(1/aexp - 1))
+  call krome_set_Tcmb(Tcmb0*1/aexp)
   do ilevel=nlevelmax,1,-1
     if(ilevel>=levelmin)call init_flow_fine(ilevel)
     call upload_fine(ilevel)
