@@ -5,7 +5,7 @@
 # Compilation time parameters
 
 # Do we want a debug build? 1=Yes, 0=No
-DEBUG = 1
+DEBUG = 0
 # Compiler flavor: GNU or INTEL
 COMPILER = GNU
 # Size of vector cache
@@ -40,7 +40,7 @@ NCR = 0
 # Number of additional energies
 NENER = 0+$(NCR)
 # Number of passive scalars
-NPSCAL = 11
+NPSCAL = 6
 
 # Compute NVAR
 NVAR = 2+$(NDIM)
