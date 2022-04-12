@@ -5,8 +5,8 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -35,7 +35,7 @@ module krome_commons
   integer,parameter::idx_g=16
   integer,parameter::idx_Tgas=17
   integer,parameter::idx_dummy=18
-  integer,parameter::nrea=47
+  integer,parameter::nrea=46
   integer,parameter::nmols=14
   integer,parameter::nspec=18
   integer,parameter::natoms=4
@@ -1516,8 +1516,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2047,8 +2047,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2119,11 +2119,9 @@ contains
         *(lnTe**7)-2.03914985d-6*(lnTe**8)))
 
     !H+ + E -> H
-    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
-      k(2) = small + (3.3d-12&
-          *((Tgas&
-          /300.0)**(-0.71))*exp(-2.8/Tgas))
-    end if
+    k(2) = small + (3.3d-12&
+        *((Tgas&
+        /300.0)**(-0.71))*exp(-2.8/Tgas))
 
     !HE + E -> HE+ + E + E
     k(3) = small + (exp(-44.09864886d0+23.91596563d0&
@@ -2164,11 +2162,9 @@ contains
         /2.774d6))**1.7524))
 
     !H + E -> H-
-    if(Tgas.GE.10d0 .and. Tgas.LT.1000000d0) then
-      k(8) = small + (2.9d-16&
-          *((Tgas&
-          /300.0)**(0.78))*exp(-12.0/Tgas))
-    end if
+    k(8) = small + (2.9d-16*((Tgas&
+        /300.0)**(0.78))&
+        *exp(-12.0/Tgas))
 
     !H- + H -> H2 + E
     k(9) = small + (3.6d-9&
@@ -2227,142 +2223,141 @@ contains
     end if
 
     !H- + H+ -> H + H
-    if(Tgas.GE.1d1 .and. Tgas.LE.1d5) then
-      k(19) = small + (1.9d-7&
-          *((Tgas&
-          /300.0)**(-0.442)))
-    end if
-
-    !H- + H+ -> H2+ + E
-    k(20) = small + (1.d-8*Tgas**(-0.4d0))
+    k(19) = small + (1.9d-7&
+        *((Tgas&
+        /300.0)**(-0.442)))
 
     !H2+ + E -> H + H
     if(Tgas.LE.1d4) then
-      k(21) = small + (1.d6&
+      k(20) = small + (1.d6&
           *(4.2278d-14-2.3088d-17*Tgas+7.3428d-21*Tgas**2-7.5474d-25&
           *Tgas**3+3.3468d-29*Tgas**4-5.528d-34*Tgas**5))
     end if
 
     !H2+ + H- -> H + H2
-    k(22) = small + (5.d-7*sqrt(1.d2*invT))
+    k(21) = small + (5.d-7*sqrt(1.d2*invT))
 
     !H + H + H -> H2 + H
-    k(23) = small + (2.6d-32&
+    k(22) = small + (2.6d-32&
         *((Tgas&
         /300.)**(-0.35))*exp(1.6/Tgas))
 
     !H2 + H + H -> H2 + H2
-    k(24) = small + ((6.d-32&
+    k(23) = small + ((6.d-32&
         *Tgas**(-0.25d0)+2.d-31*Tgas**(-0.5d0))&
         /8.d0)
 
     !H2 + H2 -> H + H + H2
-    k(25) = small + (kh21**(1.-a21)&
+    k(24) = small + (kh21**(1.-a21)&
         *kl21**a21)
 
     !HE+ + H -> HE + H+
-    k(26) = small + (1.20d-15&
+    k(25) = small + (1.20d-15&
         *(Tgas&
         /3d2)**0.25d0)
 
     !HE + H+ -> HE+ + H
     if(Tgas.LE.1d4) then
-      k(27) = small + (1.26d-9&
+      k(26) = small + (1.26d-9&
           *Tgas**(-0.75d0)*exp(-1.275d5*invT))
     end if
 
     !HE + H+ -> HE+ + H
     if(Tgas.GT.1d4) then
-      k(28) = small + (4.d-37&
+      k(27) = small + (4.d-37&
           *Tgas**(4.74d0))
     end if
 
     !H2 + D+ -> HD + H+
-    k(29) = small + (1.66d-9&
+    k(28) = small + (1.66d-9&
         *exp(-5.6&
         /Tgas))
 
     !HD + H+ -> H2 + D+
-    k(30) = small + (1.34d-9&
+    k(29) = small + (1.34d-9&
         *exp(-504.0&
         /Tgas))
 
     !H2 + D -> HD + H
-    k(31) = small + (2d-12&
+    k(30) = small + (2d-12&
         *((Tgas&
         /300.0)**(2.16))*exp(-2.60d3/Tgas))
 
     !HD + H -> H2 + D
-    k(32) = small + (3.4d-12&
+    k(31) = small + (3.4d-12&
         *((Tgas&
         /300.0)**(1.52))*exp(-3.29d3/Tgas))
 
     !D + H- -> HD + E
-    k(33) = small + (3.6d-9&
+    k(32) = small + (3.6d-9&
         *((Tgas&
         /300.0)**(-0.311))*exp(-14.7/Tgas))
 
     !H+ + D -> H + D+
-    k(34) = small + (1.96d-9&
-        *((Tgas&
-        /300.0)**(0.410))*exp(-36.4/Tgas))
+    if(Tgas.GE.5d1) then
+      k(33) = small + (1.96d-9&
+          *((Tgas&
+          /300.0)**(0.410))*exp(-36.4/Tgas))
+    end if
 
     !H + D+ -> H+ + D
-    k(35) = small + (1.95d-9&
-        *((Tgas&
-        /300.0)**(0.410))*exp(6.5/Tgas))
+    if(Tgas.GE.5d1) then
+      k(34) = small + (1.95d-9&
+          *((Tgas&
+          /300.0)**(0.410))*exp(6.5/Tgas))
+    end if
 
-    !D -> D+ + E
-    k(36) = small + (5.6d7*((Tgas&
-        /300.0)**(0.67))&
-        *exp(-1.57803d5/Tgas))
+    !D+ + E -> D
+    k(35) = small + (3.3d-12&
+        *((Tgas&
+        /300.0)**(-0.71))*exp(-2.8/Tgas))
 
     !H + D -> HD
-    k(37) = small + (1.0d-25)
+    k(36) = small + (1.0d-25)
 
     !HD+ + H -> HD + H+
-    k(38) = small + (6.4d-10)
+    k(37) = small + (6.4d-10)
 
     !H+ + D -> HD+
-    k(39) = small + (10.d0**(-19.38-1.523&
+    k(38) = small + (10.d0**(-19.38-1.523&
         *log10(Tgas)+1.118*(log10(Tgas))**2.d0-0.1269&
         *(log10(Tgas))**3.d0))
 
     !H + D+ -> HD+
-    k(40) = small + (10.d0**(-19.38-1.523&
+    k(39) = small + (10.d0**(-19.38-1.523&
         *log10(Tgas)+1.118*(log10(Tgas))**2.d0-0.1269&
         *(log10(Tgas))**3.d0))
 
     !HD+ + E -> H + D
-    k(41) = small + (7.2d-8*invsqrT)
+    k(40) = small + (7.2d-8*invsqrT)
 
     !D + E -> D-
-    k(42) = small + (3d-16*(Tgas&
+    k(41) = small + (3d-16*(Tgas&
         /300)**(0.95d0)&
         *exp(-Tgas/9.320d3))
 
     !D+ + D- -> D + D
-    k(43) = small + (5.7d-8&
+    k(42) = small + (5.7d-8&
         *(Tgas&
         /300)**(-0.5d0))
 
     !D- + H+ -> D + H
-    k(44) = small + (4.6d-8&
+    k(43) = small + (4.6d-8&
         *(Tgas&
         /300)**(-0.5d0))
 
     !H- + D -> D- + H
-    k(45) = small + (6.4d-9&
+    k(44) = small + (6.4d-9&
         *(Tgas&
         /300)**(0.41d0))
 
     !D- + H -> H- + D
-    k(46) = small + (6.4d-9&
+    k(45) = small + (6.4d-9&
         *(Tgas&
         /300)**(0.41d0))
 
     !D- + H -> HD + E
-    k(47) = small + (1.5d-9&
+    k(46) = small + (1.5d-9&
         *(Tgas&
         /300)**(-0.1d0))
 
@@ -2407,34 +2402,33 @@ contains
     reactionNames(17) = "H- + H -> H + H + E"
     reactionNames(18) = "H- + H -> H + H + E"
     reactionNames(19) = "H- + H+ -> H + H"
-    reactionNames(20) = "H- + H+ -> H2+ + E"
-    reactionNames(21) = "H2+ + E -> H + H"
-    reactionNames(22) = "H2+ + H- -> H + H2"
-    reactionNames(23) = "H + H + H -> H2 + H"
-    reactionNames(24) = "H2 + H + H -> H2 + H2"
-    reactionNames(25) = "H2 + H2 -> H + H + H2"
-    reactionNames(26) = "HE+ + H -> HE + H+"
+    reactionNames(20) = "H2+ + E -> H + H"
+    reactionNames(21) = "H2+ + H- -> H + H2"
+    reactionNames(22) = "H + H + H -> H2 + H"
+    reactionNames(23) = "H2 + H + H -> H2 + H2"
+    reactionNames(24) = "H2 + H2 -> H + H + H2"
+    reactionNames(25) = "HE+ + H -> HE + H+"
+    reactionNames(26) = "HE + H+ -> HE+ + H"
     reactionNames(27) = "HE + H+ -> HE+ + H"
-    reactionNames(28) = "HE + H+ -> HE+ + H"
-    reactionNames(29) = "H2 + D+ -> HD + H+"
-    reactionNames(30) = "HD + H+ -> H2 + D+"
-    reactionNames(31) = "H2 + D -> HD + H"
-    reactionNames(32) = "HD + H -> H2 + D"
-    reactionNames(33) = "D + H- -> HD + E"
-    reactionNames(34) = "H+ + D -> H + D+"
-    reactionNames(35) = "H + D+ -> H+ + D"
-    reactionNames(36) = "D -> D+ + E"
-    reactionNames(37) = "H + D -> HD"
-    reactionNames(38) = "HD+ + H -> HD + H+"
-    reactionNames(39) = "H+ + D -> HD+"
-    reactionNames(40) = "H + D+ -> HD+"
-    reactionNames(41) = "HD+ + E -> H + D"
-    reactionNames(42) = "D + E -> D-"
-    reactionNames(43) = "D+ + D- -> D + D"
-    reactionNames(44) = "D- + H+ -> D + H"
-    reactionNames(45) = "H- + D -> D- + H"
-    reactionNames(46) = "D- + H -> H- + D"
-    reactionNames(47) = "D- + H -> HD + E"
+    reactionNames(28) = "H2 + D+ -> HD + H+"
+    reactionNames(29) = "HD + H+ -> H2 + D+"
+    reactionNames(30) = "H2 + D -> HD + H"
+    reactionNames(31) = "HD + H -> H2 + D"
+    reactionNames(32) = "D + H- -> HD + E"
+    reactionNames(33) = "H+ + D -> H + D+"
+    reactionNames(34) = "H + D+ -> H+ + D"
+    reactionNames(35) = "D+ + E -> D"
+    reactionNames(36) = "H + D -> HD"
+    reactionNames(37) = "HD+ + H -> HD + H+"
+    reactionNames(38) = "H+ + D -> HD+"
+    reactionNames(39) = "H + D+ -> HD+"
+    reactionNames(40) = "HD+ + E -> H + D"
+    reactionNames(41) = "D + E -> D-"
+    reactionNames(42) = "D+ + D- -> D + D"
+    reactionNames(43) = "D- + H+ -> D + H"
+    reactionNames(44) = "H- + D -> D- + H"
+    reactionNames(45) = "D- + H -> H- + D"
+    reactionNames(46) = "D- + H -> HD + E"
     return
 
     !verbatim reactions are loaded from file
@@ -3084,6 +3078,13 @@ contains
     invTnist2 = invTnist * invTnist
     lnTnist = log(Tnist)
 
+    p1_nasa(idx_E,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        -745.375d0,&
+        -11.7208122d0/)
     p1_nasa(idx_Hk,:)  = (/2.5d0,&
         0.0d0,&
         0.0d0,&
@@ -3168,6 +3169,20 @@ contains
         1.98627839d-12,&
         178941.448d0,&
         -2.79172055d0/)
+    p1_nasa(idx_HEjj,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        285323.374d0,&
+        1.62166556d0/)
+    p2_nasa(idx_E,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        -745.375d0,&
+        -11.7208122d0/)
     p2_nasa(idx_Hk,:)  = (/2.5d0,&
         0.0d0,&
         0.0d0,&
@@ -3252,6 +3267,16 @@ contains
         2.49509008d-15,&
         178814.567d0,&
         -2.37056371d0/)
+    p2_nasa(idx_HEjj,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        285323.374d0,&
+        1.62166556d0/)
+    Tlim_nasa(idx_E,:)  = (/298.15d0,&
+        1000.0d0,&
+        6000.0d0/)
     Tlim_nasa(idx_Hk,:)  = (/298.15d0,&
         1000.0d0,&
         6000.0d0/)
@@ -3286,6 +3311,9 @@ contains
         1000.0d0,&
         6000.0d0/)
     Tlim_nasa(idx_HDj,:)  = (/298.15d0,&
+        1000.0d0,&
+        6000.0d0/)
+    Tlim_nasa(idx_HEjj,:)  = (/298.15d0,&
         1000.0d0,&
         6000.0d0/)
 
@@ -3511,25 +3539,25 @@ contains
     ! and product index
     use krome_commons
 
-    arr_r1(1:47) = (/4,9,5,10,10,10,14,4,2,4,11,6,6,6,6,2,2,2,2&
-        ,2,11,11,4,6,6,10,5,5,6,7,6,7,8,9,4,8,4,13,9,4,13,8,12,3,2,3&
+    arr_r1(1:46) = (/4,9,5,10,10,10,14,4,2,4,11,6,6,6,6,2,2,2,2&
+        ,11,11,4,6,6,10,5,5,6,7,6,7,8,9,4,12,4,13,9,4,13,8,12,3,2,3&
         ,3/)
-    arr_r2(1:47) = (/1,1,1,1,1,1,1,1,4,9,4,9,1,1,4,1,4,4&
-        ,9,9,1,2,4,4,6,4,9,9,12,9,8,4,2,8,12,18,8,4,8,12,1,1,3,9,8,4&
+    arr_r2(1:46) = (/1,1,1,1,1,1,1,1,4,9,4,9,1,1,4,1,4,4&
+        ,9,1,2,4,4,6,4,9,9,12,9,8,4,2,8,12,1,8,4,8,12,1,1,3,9,8,4&
         ,4/)
-    arr_r3(1:47) = (/18,18,18,18,18,18,18,18,18,18,18,18&
-        ,18,18,18,18,18,18,18,18,18,18,4,4,18,18,18,18,18,18,18,18,18&
-        ,18,18,18,18,18,18,18,18,18,18,18,18,18&
+    arr_r3(1:46) = (/18,18,18,18,18,18,18,18,18,18,18,18&
+        ,18,18,18,18,18,18,18,18,18,4,4,18,18,18,18,18,18,18,18,18,18&
+        ,18,18,18,18,18,18,18,18,18,18,18,18&
         ,18/)
-    arr_p1(1:47) = (/9,4,10,5,5,14,10,2,6,11,6,11,4,4,4&
-        ,4,4,4,4,11,4,4,6,6,4,5,10,10,7,6,7,6,7,4,9,12,7,7,13,13,4,3&
-        ,8,8,3,2,7/)
-    arr_p2(1:47) = (/1,18,1,18,18,1,18,18,1,18,9&
-        ,4,2,4,4,1,4,4,4,1,4,6,4,6,4,9,4,4,9,12,4,8,1,12,8,1,18,9,18&
-        ,18,8,18,8,4,4,8,1/)
-    arr_p3(1:47) = (/1,18,1,18,18,1,18,18&
-        ,18,18,18,18,18,1,4,1,1,1,18,18,18,18,18,18,6,18,18,18,18,18&
-        ,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18/)
+    arr_p1(1:46) = (/9,4,10,5,5,14,10,2,6,11,6,11,4,4,4&
+        ,4,4,4,4,4,4,6,6,4,5,10,10,7,6,7,6,7,4,9,8,7,7,13,13,4,3,8,8&
+        ,3,2,7/)
+    arr_p2(1:46) = (/1,18,1,18,18,1,18,18,1,18,9,4,2&
+        ,4,4,1,4,4,4,4,6,4,6,4,9,4,4,9,12,4,8,1,12,8,18,18,9,18,18,8&
+        ,18,8,4,4,8,1/)
+    arr_p3(1:46) = (/1,18,1,18,18,1,18,18,18&
+        ,18,18,18,18,1,4,1,1,1,18,18,18,18,18,6,18,18,18,18,18,18,18&
+        ,18,18,18,18,18,18,18,18,18,18,18,18,18,18,18/)
 
   end subroutine load_arrays
 
@@ -3673,8 +3701,8 @@ end module KROME_coolingGH
 module KROME_cooling
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4210,8 +4238,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4313,11 +4341,11 @@ contains
     !H2 + H -> H + H + H (cooling)
     HChem = HChem + k(15) * (-4.48d0*n(idx_H2)*n(idx_H))
     !H + H + H -> H2 + H (heating)
-    HChem = HChem + k(23) * (4.48d0*h2heatfac*n(idx_H)*n(idx_H)*n(idx_H))
+    HChem = HChem + k(22) * (4.48d0*h2heatfac*n(idx_H)*n(idx_H)*n(idx_H))
     !H2 + H + H -> H2 + H2 (heating)
-    HChem = HChem + k(24) * (4.48d0*h2heatfac*n(idx_H2)*n(idx_H)*n(idx_H))
+    HChem = HChem + k(23) * (4.48d0*h2heatfac*n(idx_H2)*n(idx_H)*n(idx_H))
     !H2 + H2 -> H + H + H2 (cooling)
-    HChem = HChem + k(25) * (-4.48d0*n(idx_H2)*n(idx_H2))
+    HChem = HChem + k(24) * (-4.48d0*n(idx_H2)*n(idx_H2))
 
     heatingChem = HChem * eV_to_erg  !erg/cm3/s
 
@@ -4331,8 +4359,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4399,13 +4427,12 @@ contains
         +2.d0*k(16)*n(idx_Hk)*n(idx_E) &
         +k(17)*n(idx_Hk)*n(idx_H) &
         +k(18)*n(idx_Hk)*n(idx_H) &
-        +k(20)*n(idx_Hk)*n(idx_Hj) &
-        -k(21)*n(idx_H2j)*n(idx_E) &
-        +k(33)*n(idx_D)*n(idx_Hk) &
-        +k(36)*n(idx_D) &
-        -k(41)*n(idx_HDj)*n(idx_E) &
-        -k(42)*n(idx_D)*n(idx_E) &
-        +k(47)*n(idx_Dk)*n(idx_H)
+        -k(20)*n(idx_H2j)*n(idx_E) &
+        +k(32)*n(idx_D)*n(idx_Hk) &
+        -k(35)*n(idx_Dj)*n(idx_E) &
+        -k(40)*n(idx_HDj)*n(idx_E) &
+        -k(41)*n(idx_D)*n(idx_E) &
+        +k(46)*n(idx_Dk)*n(idx_H)
 
     !H-
     !H-
@@ -4417,21 +4444,20 @@ contains
         -k(17)*n(idx_Hk)*n(idx_H) &
         -k(18)*n(idx_Hk)*n(idx_H) &
         -k(19)*n(idx_Hk)*n(idx_Hj) &
-        -k(20)*n(idx_Hk)*n(idx_Hj) &
-        -k(22)*n(idx_H2j)*n(idx_Hk) &
-        -k(33)*n(idx_D)*n(idx_Hk) &
-        -k(45)*n(idx_Hk)*n(idx_D) &
-        +k(46)*n(idx_Dk)*n(idx_H)
+        -k(21)*n(idx_H2j)*n(idx_Hk) &
+        -k(32)*n(idx_D)*n(idx_Hk) &
+        -k(44)*n(idx_Hk)*n(idx_D) &
+        +k(45)*n(idx_Dk)*n(idx_H)
 
     !D-
     !D-
     dn(idx_Dk) = &
-        +k(42)*n(idx_D)*n(idx_E) &
-        -k(43)*n(idx_Dj)*n(idx_Dk) &
-        -k(44)*n(idx_Dk)*n(idx_Hj) &
-        +k(45)*n(idx_Hk)*n(idx_D) &
-        -k(46)*n(idx_Dk)*n(idx_H) &
-        -k(47)*n(idx_Dk)*n(idx_H)
+        +k(41)*n(idx_D)*n(idx_E) &
+        -k(42)*n(idx_Dj)*n(idx_Dk) &
+        -k(43)*n(idx_Dk)*n(idx_Hj) &
+        +k(44)*n(idx_Hk)*n(idx_D) &
+        -k(45)*n(idx_Dk)*n(idx_H) &
+        -k(46)*n(idx_Dk)*n(idx_H)
 
     !H
     !H
@@ -4453,27 +4479,27 @@ contains
         -k(18)*n(idx_Hk)*n(idx_H) &
         +2.d0*k(18)*n(idx_Hk)*n(idx_H) &
         +2.d0*k(19)*n(idx_Hk)*n(idx_Hj) &
-        +2.d0*k(21)*n(idx_H2j)*n(idx_E) &
-        +k(22)*n(idx_H2j)*n(idx_Hk) &
-        -3.d0*k(23)*n(idx_H)*n(idx_H)*n(idx_H) &
-        +k(23)*n(idx_H)*n(idx_H)*n(idx_H) &
-        -2.d0*k(24)*n(idx_H2)*n(idx_H)*n(idx_H) &
-        +2.d0*k(25)*n(idx_H2)*n(idx_H2) &
-        -k(26)*n(idx_HEj)*n(idx_H) &
+        +2.d0*k(20)*n(idx_H2j)*n(idx_E) &
+        +k(21)*n(idx_H2j)*n(idx_Hk) &
+        -3.d0*k(22)*n(idx_H)*n(idx_H)*n(idx_H) &
+        +k(22)*n(idx_H)*n(idx_H)*n(idx_H) &
+        -2.d0*k(23)*n(idx_H2)*n(idx_H)*n(idx_H) &
+        +2.d0*k(24)*n(idx_H2)*n(idx_H2) &
+        -k(25)*n(idx_HEj)*n(idx_H) &
+        +k(26)*n(idx_HE)*n(idx_Hj) &
         +k(27)*n(idx_HE)*n(idx_Hj) &
-        +k(28)*n(idx_HE)*n(idx_Hj) &
-        +k(31)*n(idx_H2)*n(idx_D) &
-        -k(32)*n(idx_HD)*n(idx_H) &
-        +k(34)*n(idx_Hj)*n(idx_D) &
-        -k(35)*n(idx_H)*n(idx_Dj) &
-        -k(37)*n(idx_H)*n(idx_D) &
-        -k(38)*n(idx_HDj)*n(idx_H) &
-        -k(40)*n(idx_H)*n(idx_Dj) &
-        +k(41)*n(idx_HDj)*n(idx_E) &
-        +k(44)*n(idx_Dk)*n(idx_Hj) &
-        +k(45)*n(idx_Hk)*n(idx_D) &
-        -k(46)*n(idx_Dk)*n(idx_H) &
-        -k(47)*n(idx_Dk)*n(idx_H)
+        +k(30)*n(idx_H2)*n(idx_D) &
+        -k(31)*n(idx_HD)*n(idx_H) &
+        +k(33)*n(idx_Hj)*n(idx_D) &
+        -k(34)*n(idx_H)*n(idx_Dj) &
+        -k(36)*n(idx_H)*n(idx_D) &
+        -k(37)*n(idx_HDj)*n(idx_H) &
+        -k(39)*n(idx_H)*n(idx_Dj) &
+        +k(40)*n(idx_HDj)*n(idx_E) &
+        +k(43)*n(idx_Dk)*n(idx_Hj) &
+        +k(44)*n(idx_Hk)*n(idx_D) &
+        -k(45)*n(idx_Dk)*n(idx_H) &
+        -k(46)*n(idx_Dk)*n(idx_H)
 
     !HE
     !HE
@@ -4481,9 +4507,9 @@ contains
         -k(3)*n(idx_HE)*n(idx_E) &
         +k(4)*n(idx_HEj)*n(idx_E) &
         +k(5)*n(idx_HEj)*n(idx_E) &
-        +k(26)*n(idx_HEj)*n(idx_H) &
-        -k(27)*n(idx_HE)*n(idx_Hj) &
-        -k(28)*n(idx_HE)*n(idx_Hj)
+        +k(25)*n(idx_HEj)*n(idx_H) &
+        -k(26)*n(idx_HE)*n(idx_Hj) &
+        -k(27)*n(idx_HE)*n(idx_Hj)
 
     !H2
     !H2
@@ -4494,46 +4520,46 @@ contains
         -k(13)*n(idx_H2)*n(idx_E) &
         -k(14)*n(idx_H2)*n(idx_E) &
         -k(15)*n(idx_H2)*n(idx_H) &
-        +k(22)*n(idx_H2j)*n(idx_Hk) &
-        +k(23)*n(idx_H)*n(idx_H)*n(idx_H) &
-        -k(24)*n(idx_H2)*n(idx_H)*n(idx_H) &
-        +2.d0*k(24)*n(idx_H2)*n(idx_H)*n(idx_H) &
-        -2.d0*k(25)*n(idx_H2)*n(idx_H2) &
-        +k(25)*n(idx_H2)*n(idx_H2) &
-        -k(29)*n(idx_H2)*n(idx_Dj) &
-        +k(30)*n(idx_HD)*n(idx_Hj) &
-        -k(31)*n(idx_H2)*n(idx_D) &
-        +k(32)*n(idx_HD)*n(idx_H)
+        +k(21)*n(idx_H2j)*n(idx_Hk) &
+        +k(22)*n(idx_H)*n(idx_H)*n(idx_H) &
+        -k(23)*n(idx_H2)*n(idx_H)*n(idx_H) &
+        +2.d0*k(23)*n(idx_H2)*n(idx_H)*n(idx_H) &
+        -2.d0*k(24)*n(idx_H2)*n(idx_H2) &
+        +k(24)*n(idx_H2)*n(idx_H2) &
+        -k(28)*n(idx_H2)*n(idx_Dj) &
+        +k(29)*n(idx_HD)*n(idx_Hj) &
+        -k(30)*n(idx_H2)*n(idx_D) &
+        +k(31)*n(idx_HD)*n(idx_H)
 
     !HD
     !HD
     dn(idx_HD) = &
-        +k(29)*n(idx_H2)*n(idx_Dj) &
-        -k(30)*n(idx_HD)*n(idx_Hj) &
-        +k(31)*n(idx_H2)*n(idx_D) &
-        -k(32)*n(idx_HD)*n(idx_H) &
-        +k(33)*n(idx_D)*n(idx_Hk) &
-        +k(37)*n(idx_H)*n(idx_D) &
-        +k(38)*n(idx_HDj)*n(idx_H) &
-        +k(47)*n(idx_Dk)*n(idx_H)
+        +k(28)*n(idx_H2)*n(idx_Dj) &
+        -k(29)*n(idx_HD)*n(idx_Hj) &
+        +k(30)*n(idx_H2)*n(idx_D) &
+        -k(31)*n(idx_HD)*n(idx_H) &
+        +k(32)*n(idx_D)*n(idx_Hk) &
+        +k(36)*n(idx_H)*n(idx_D) &
+        +k(37)*n(idx_HDj)*n(idx_H) &
+        +k(46)*n(idx_Dk)*n(idx_H)
 
     !D
     !D
     dn(idx_D) = &
-        -k(31)*n(idx_H2)*n(idx_D) &
-        +k(32)*n(idx_HD)*n(idx_H) &
-        -k(33)*n(idx_D)*n(idx_Hk) &
-        -k(34)*n(idx_Hj)*n(idx_D) &
-        +k(35)*n(idx_H)*n(idx_Dj) &
-        -k(36)*n(idx_D) &
-        -k(37)*n(idx_H)*n(idx_D) &
-        -k(39)*n(idx_Hj)*n(idx_D) &
-        +k(41)*n(idx_HDj)*n(idx_E) &
-        -k(42)*n(idx_D)*n(idx_E) &
-        +2.d0*k(43)*n(idx_Dj)*n(idx_Dk) &
-        +k(44)*n(idx_Dk)*n(idx_Hj) &
-        -k(45)*n(idx_Hk)*n(idx_D) &
-        +k(46)*n(idx_Dk)*n(idx_H)
+        -k(30)*n(idx_H2)*n(idx_D) &
+        +k(31)*n(idx_HD)*n(idx_H) &
+        -k(32)*n(idx_D)*n(idx_Hk) &
+        -k(33)*n(idx_Hj)*n(idx_D) &
+        +k(34)*n(idx_H)*n(idx_Dj) &
+        +k(35)*n(idx_Dj)*n(idx_E) &
+        -k(36)*n(idx_H)*n(idx_D) &
+        -k(38)*n(idx_Hj)*n(idx_D) &
+        +k(40)*n(idx_HDj)*n(idx_E) &
+        -k(41)*n(idx_D)*n(idx_E) &
+        +2.d0*k(42)*n(idx_Dj)*n(idx_Dk) &
+        +k(43)*n(idx_Dk)*n(idx_Hj) &
+        -k(44)*n(idx_Hk)*n(idx_D) &
+        +k(45)*n(idx_Dk)*n(idx_H)
 
     !H+
     !H+
@@ -4544,17 +4570,16 @@ contains
         +k(11)*n(idx_H2j)*n(idx_H) &
         -k(12)*n(idx_H2)*n(idx_Hj) &
         -k(19)*n(idx_Hk)*n(idx_Hj) &
-        -k(20)*n(idx_Hk)*n(idx_Hj) &
-        +k(26)*n(idx_HEj)*n(idx_H) &
+        +k(25)*n(idx_HEj)*n(idx_H) &
+        -k(26)*n(idx_HE)*n(idx_Hj) &
         -k(27)*n(idx_HE)*n(idx_Hj) &
-        -k(28)*n(idx_HE)*n(idx_Hj) &
-        +k(29)*n(idx_H2)*n(idx_Dj) &
-        -k(30)*n(idx_HD)*n(idx_Hj) &
-        -k(34)*n(idx_Hj)*n(idx_D) &
-        +k(35)*n(idx_H)*n(idx_Dj) &
-        +k(38)*n(idx_HDj)*n(idx_H) &
-        -k(39)*n(idx_Hj)*n(idx_D) &
-        -k(44)*n(idx_Dk)*n(idx_Hj)
+        +k(28)*n(idx_H2)*n(idx_Dj) &
+        -k(29)*n(idx_HD)*n(idx_Hj) &
+        -k(33)*n(idx_Hj)*n(idx_D) &
+        +k(34)*n(idx_H)*n(idx_Dj) &
+        +k(37)*n(idx_HDj)*n(idx_H) &
+        -k(38)*n(idx_Hj)*n(idx_D) &
+        -k(43)*n(idx_Dk)*n(idx_Hj)
 
     !HE+
     !HE+
@@ -4564,9 +4589,9 @@ contains
         -k(5)*n(idx_HEj)*n(idx_E) &
         -k(6)*n(idx_HEj)*n(idx_E) &
         +k(7)*n(idx_HEjj)*n(idx_E) &
-        -k(26)*n(idx_HEj)*n(idx_H) &
-        +k(27)*n(idx_HE)*n(idx_Hj) &
-        +k(28)*n(idx_HE)*n(idx_Hj)
+        -k(25)*n(idx_HEj)*n(idx_H) &
+        +k(26)*n(idx_HE)*n(idx_Hj) &
+        +k(27)*n(idx_HE)*n(idx_Hj)
 
     !H2+
     !H2+
@@ -4574,28 +4599,27 @@ contains
         +k(10)*n(idx_H)*n(idx_Hj) &
         -k(11)*n(idx_H2j)*n(idx_H) &
         +k(12)*n(idx_H2)*n(idx_Hj) &
-        +k(20)*n(idx_Hk)*n(idx_Hj) &
-        -k(21)*n(idx_H2j)*n(idx_E) &
-        -k(22)*n(idx_H2j)*n(idx_Hk)
+        -k(20)*n(idx_H2j)*n(idx_E) &
+        -k(21)*n(idx_H2j)*n(idx_Hk)
 
     !D+
     !D+
     dn(idx_Dj) = &
-        -k(29)*n(idx_H2)*n(idx_Dj) &
-        +k(30)*n(idx_HD)*n(idx_Hj) &
-        +k(34)*n(idx_Hj)*n(idx_D) &
-        -k(35)*n(idx_H)*n(idx_Dj) &
-        +k(36)*n(idx_D) &
-        -k(40)*n(idx_H)*n(idx_Dj) &
-        -k(43)*n(idx_Dj)*n(idx_Dk)
+        -k(28)*n(idx_H2)*n(idx_Dj) &
+        +k(29)*n(idx_HD)*n(idx_Hj) &
+        +k(33)*n(idx_Hj)*n(idx_D) &
+        -k(34)*n(idx_H)*n(idx_Dj) &
+        -k(35)*n(idx_Dj)*n(idx_E) &
+        -k(39)*n(idx_H)*n(idx_Dj) &
+        -k(42)*n(idx_Dj)*n(idx_Dk)
 
     !HD+
     !HD+
     dn(idx_HDj) = &
-        -k(38)*n(idx_HDj)*n(idx_H) &
-        +k(39)*n(idx_Hj)*n(idx_D) &
-        +k(40)*n(idx_H)*n(idx_Dj) &
-        -k(41)*n(idx_HDj)*n(idx_E)
+        -k(37)*n(idx_HDj)*n(idx_H) &
+        +k(38)*n(idx_Hj)*n(idx_D) &
+        +k(39)*n(idx_H)*n(idx_Dj) &
+        -k(40)*n(idx_HDj)*n(idx_E)
 
     !HE++
     !HE++
@@ -4674,15 +4698,16 @@ contains
           +k(14)*n(idx_H2)  &
           -k(16)*n(idx_Hk)  &
           +2.d0*k(16)*n(idx_Hk)  &
-          -k(21)*n(idx_H2j)  &
-          -k(41)*n(idx_HDj)  &
-          -k(42)*n(idx_D)
+          -k(20)*n(idx_H2j)  &
+          -k(35)*n(idx_Dj)  &
+          -k(40)*n(idx_HDj)  &
+          -k(41)*n(idx_D)
       pdj(2) =  &
           +k(8)*n(idx_H)  &
           +k(13)*n(idx_H2)  &
           -k(16)*n(idx_Hk)
       pdj(3) =  &
-          +k(42)*n(idx_D)
+          +k(41)*n(idx_D)
       pdj(4) =  &
           -k(1)*n(idx_H)  &
           +k(2)*n(idx_Hj)  &
@@ -4690,8 +4715,8 @@ contains
           +k(13)*n(idx_H2)  &
           +2.d0*k(14)*n(idx_H2)  &
           +k(16)*n(idx_Hk)  &
-          +2.d0*k(21)*n(idx_H2j)  &
-          +k(41)*n(idx_HDj)
+          +2.d0*k(20)*n(idx_H2j)  &
+          +k(40)*n(idx_HDj)
       pdj(5) =  &
           -k(3)*n(idx_HE)  &
           +k(4)*n(idx_HEj)  &
@@ -4700,8 +4725,9 @@ contains
           -k(13)*n(idx_H2)  &
           -k(14)*n(idx_H2)
       pdj(8) =  &
-          +k(41)*n(idx_HDj)  &
-          -k(42)*n(idx_D)
+          +k(35)*n(idx_Dj)  &
+          +k(40)*n(idx_HDj)  &
+          -k(41)*n(idx_D)
       pdj(9) =  &
           +k(1)*n(idx_H)  &
           -k(2)*n(idx_Hj)
@@ -4712,9 +4738,11 @@ contains
           -k(6)*n(idx_HEj)  &
           +k(7)*n(idx_HEjj)
       pdj(11) =  &
-          -k(21)*n(idx_H2j)
+          -k(20)*n(idx_H2j)
+      pdj(12) =  &
+          -k(35)*n(idx_Dj)
       pdj(13) =  &
-          -k(41)*n(idx_HDj)
+          -k(40)*n(idx_HDj)
       pdj(14) =  &
           +k(6)*n(idx_HEj)  &
           -k(7)*n(idx_HEjj)
@@ -4736,20 +4764,18 @@ contains
           +2.d0*k(16)*n(idx_E)  &
           +k(17)*n(idx_H)  &
           +k(18)*n(idx_H)  &
-          +k(20)*n(idx_Hj)  &
-          +k(33)*n(idx_D)
+          +k(32)*n(idx_D)
       pdj(2) =  &
           -k(9)*n(idx_H)  &
           -k(16)*n(idx_E)  &
           -k(17)*n(idx_H)  &
           -k(18)*n(idx_H)  &
           -k(19)*n(idx_Hj)  &
-          -k(20)*n(idx_Hj)  &
-          -k(22)*n(idx_H2j)  &
-          -k(33)*n(idx_D)  &
-          -k(45)*n(idx_D)
+          -k(21)*n(idx_H2j)  &
+          -k(32)*n(idx_D)  &
+          -k(44)*n(idx_D)
       pdj(3) =  &
-          +k(45)*n(idx_D)
+          +k(44)*n(idx_D)
       pdj(4) =  &
           -k(9)*n(idx_H)  &
           +k(16)*n(idx_E)  &
@@ -4758,22 +4784,20 @@ contains
           -k(18)*n(idx_H)  &
           +2.d0*k(18)*n(idx_H)  &
           +2.d0*k(19)*n(idx_Hj)  &
-          +k(22)*n(idx_H2j)  &
-          +k(45)*n(idx_D)
+          +k(21)*n(idx_H2j)  &
+          +k(44)*n(idx_D)
       pdj(6) =  &
           +k(9)*n(idx_H)  &
-          +k(22)*n(idx_H2j)
+          +k(21)*n(idx_H2j)
       pdj(7) =  &
-          +k(33)*n(idx_D)
+          +k(32)*n(idx_D)
       pdj(8) =  &
-          -k(33)*n(idx_D)  &
-          -k(45)*n(idx_D)
+          -k(32)*n(idx_D)  &
+          -k(44)*n(idx_D)
       pdj(9) =  &
-          -k(19)*n(idx_Hj)  &
-          -k(20)*n(idx_Hj)
+          -k(19)*n(idx_Hj)
       pdj(11) =  &
-          +k(20)*n(idx_Hj)  &
-          -k(22)*n(idx_H2j)
+          -k(21)*n(idx_H2j)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -4787,28 +4811,28 @@ contains
 
     elseif(j==3) then
       pdj(1) =  &
-          +k(47)*n(idx_H)
+          +k(46)*n(idx_H)
       pdj(2) =  &
-          +k(46)*n(idx_H)
+          +k(45)*n(idx_H)
       pdj(3) =  &
-          -k(43)*n(idx_Dj)  &
-          -k(44)*n(idx_Hj)  &
-          -k(46)*n(idx_H)  &
-          -k(47)*n(idx_H)
+          -k(42)*n(idx_Dj)  &
+          -k(43)*n(idx_Hj)  &
+          -k(45)*n(idx_H)  &
+          -k(46)*n(idx_H)
       pdj(4) =  &
-          +k(44)*n(idx_Hj)  &
-          -k(46)*n(idx_H)  &
-          -k(47)*n(idx_H)
+          +k(43)*n(idx_Hj)  &
+          -k(45)*n(idx_H)  &
+          -k(46)*n(idx_H)
       pdj(7) =  &
-          +k(47)*n(idx_H)
-      pdj(8) =  &
-          +2.d0*k(43)*n(idx_Dj)  &
-          +k(44)*n(idx_Hj)  &
           +k(46)*n(idx_H)
+      pdj(8) =  &
+          +2.d0*k(42)*n(idx_Dj)  &
+          +k(43)*n(idx_Hj)  &
+          +k(45)*n(idx_H)
       pdj(9) =  &
-          -k(44)*n(idx_Hj)
+          -k(43)*n(idx_Hj)
       pdj(12) =  &
-          -k(43)*n(idx_Dj)
+          -k(42)*n(idx_Dj)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -4828,16 +4852,16 @@ contains
           +k(9)*n(idx_Hk)  &
           +k(17)*n(idx_Hk)  &
           +k(18)*n(idx_Hk)  &
-          +k(47)*n(idx_Dk)
+          +k(46)*n(idx_Dk)
       pdj(2) =  &
           +k(8)*n(idx_E)  &
           -k(9)*n(idx_Hk)  &
           -k(17)*n(idx_Hk)  &
           -k(18)*n(idx_Hk)  &
-          +k(46)*n(idx_Dk)
+          +k(45)*n(idx_Dk)
       pdj(3) =  &
-          -k(46)*n(idx_Dk)  &
-          -k(47)*n(idx_Dk)
+          -k(45)*n(idx_Dk)  &
+          -k(46)*n(idx_Dk)
       pdj(4) =  &
           -k(1)*n(idx_E)  &
           -k(8)*n(idx_E)  &
@@ -4850,55 +4874,55 @@ contains
           +2.d0*k(17)*n(idx_Hk)  &
           -k(18)*n(idx_Hk)  &
           +2.d0*k(18)*n(idx_Hk)  &
-          -9.d0*k(23)*n(idx_H)*n(idx_H)  &
-          +3.d0*k(23)*n(idx_H)*n(idx_H)  &
-          -4.d0*k(24)*n(idx_H2)*n(idx_H)  &
-          -k(26)*n(idx_HEj)  &
-          -k(32)*n(idx_HD)  &
-          -k(35)*n(idx_Dj)  &
-          -k(37)*n(idx_D)  &
-          -k(38)*n(idx_HDj)  &
-          -k(40)*n(idx_Dj)  &
-          -k(46)*n(idx_Dk)  &
-          -k(47)*n(idx_Dk)
+          -9.d0*k(22)*n(idx_H)*n(idx_H)  &
+          +3.d0*k(22)*n(idx_H)*n(idx_H)  &
+          -4.d0*k(23)*n(idx_H2)*n(idx_H)  &
+          -k(25)*n(idx_HEj)  &
+          -k(31)*n(idx_HD)  &
+          -k(34)*n(idx_Dj)  &
+          -k(36)*n(idx_D)  &
+          -k(37)*n(idx_HDj)  &
+          -k(39)*n(idx_Dj)  &
+          -k(45)*n(idx_Dk)  &
+          -k(46)*n(idx_Dk)
       pdj(5) =  &
-          +k(26)*n(idx_HEj)
+          +k(25)*n(idx_HEj)
       pdj(6) =  &
           +k(9)*n(idx_Hk)  &
           +k(11)*n(idx_H2j)  &
           -k(15)*n(idx_H2)  &
-          +3.d0*k(23)*n(idx_H)*n(idx_H)  &
-          -2.d0*k(24)*n(idx_H2)*n(idx_H)  &
-          +4.d0*k(24)*n(idx_H2)*n(idx_H)  &
-          +k(32)*n(idx_HD)
+          +3.d0*k(22)*n(idx_H)*n(idx_H)  &
+          -2.d0*k(23)*n(idx_H2)*n(idx_H)  &
+          +4.d0*k(23)*n(idx_H2)*n(idx_H)  &
+          +k(31)*n(idx_HD)
       pdj(7) =  &
-          -k(32)*n(idx_HD)  &
-          +k(37)*n(idx_D)  &
-          +k(38)*n(idx_HDj)  &
-          +k(47)*n(idx_Dk)
-      pdj(8) =  &
-          +k(32)*n(idx_HD)  &
-          +k(35)*n(idx_Dj)  &
-          -k(37)*n(idx_D)  &
+          -k(31)*n(idx_HD)  &
+          +k(36)*n(idx_D)  &
+          +k(37)*n(idx_HDj)  &
           +k(46)*n(idx_Dk)
+      pdj(8) =  &
+          +k(31)*n(idx_HD)  &
+          +k(34)*n(idx_Dj)  &
+          -k(36)*n(idx_D)  &
+          +k(45)*n(idx_Dk)
       pdj(9) =  &
           +k(1)*n(idx_E)  &
           -k(10)*n(idx_Hj)  &
           +k(11)*n(idx_H2j)  &
-          +k(26)*n(idx_HEj)  &
-          +k(35)*n(idx_Dj)  &
-          +k(38)*n(idx_HDj)
+          +k(25)*n(idx_HEj)  &
+          +k(34)*n(idx_Dj)  &
+          +k(37)*n(idx_HDj)
       pdj(10) =  &
-          -k(26)*n(idx_HEj)
+          -k(25)*n(idx_HEj)
       pdj(11) =  &
           +k(10)*n(idx_Hj)  &
           -k(11)*n(idx_H2j)
       pdj(12) =  &
-          -k(35)*n(idx_Dj)  &
-          -k(40)*n(idx_Dj)
+          -k(34)*n(idx_Dj)  &
+          -k(39)*n(idx_Dj)
       pdj(13) =  &
-          -k(38)*n(idx_HDj)  &
-          +k(40)*n(idx_Dj)
+          -k(37)*n(idx_HDj)  &
+          +k(39)*n(idx_Dj)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -4915,19 +4939,19 @@ contains
           -k(3)*n(idx_E)  &
           +2.d0*k(3)*n(idx_E)
       pdj(4) =  &
-          +k(27)*n(idx_Hj)  &
-          +k(28)*n(idx_Hj)
+          +k(26)*n(idx_Hj)  &
+          +k(27)*n(idx_Hj)
       pdj(5) =  &
           -k(3)*n(idx_E)  &
-          -k(27)*n(idx_Hj)  &
-          -k(28)*n(idx_Hj)
+          -k(26)*n(idx_Hj)  &
+          -k(27)*n(idx_Hj)
       pdj(9) =  &
-          -k(27)*n(idx_Hj)  &
-          -k(28)*n(idx_Hj)
+          -k(26)*n(idx_Hj)  &
+          -k(27)*n(idx_Hj)
       pdj(10) =  &
           +k(3)*n(idx_E)  &
-          +k(27)*n(idx_Hj)  &
-          +k(28)*n(idx_Hj)
+          +k(26)*n(idx_Hj)  &
+          +k(27)*n(idx_Hj)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -4952,32 +4976,32 @@ contains
           +2.d0*k(14)*n(idx_E)  &
           -k(15)*n(idx_H)  &
           +3.d0*k(15)*n(idx_H)  &
-          -2.d0*k(24)*n(idx_H)*n(idx_H)  &
-          +4.d0*k(25)*n(idx_H2)  &
-          +k(31)*n(idx_D)
+          -2.d0*k(23)*n(idx_H)*n(idx_H)  &
+          +4.d0*k(24)*n(idx_H2)  &
+          +k(30)*n(idx_D)
       pdj(6) =  &
           -k(12)*n(idx_Hj)  &
           -k(13)*n(idx_E)  &
           -k(14)*n(idx_E)  &
           -k(15)*n(idx_H)  &
-          -k(24)*n(idx_H)*n(idx_H)  &
-          +2.d0*k(24)*n(idx_H)*n(idx_H)  &
-          -4.d0*k(25)*n(idx_H2)  &
-          +2.d0*k(25)*n(idx_H2)  &
-          -k(29)*n(idx_Dj)  &
-          -k(31)*n(idx_D)
+          -k(23)*n(idx_H)*n(idx_H)  &
+          +2.d0*k(23)*n(idx_H)*n(idx_H)  &
+          -4.d0*k(24)*n(idx_H2)  &
+          +2.d0*k(24)*n(idx_H2)  &
+          -k(28)*n(idx_Dj)  &
+          -k(30)*n(idx_D)
       pdj(7) =  &
-          +k(29)*n(idx_Dj)  &
-          +k(31)*n(idx_D)
+          +k(28)*n(idx_Dj)  &
+          +k(30)*n(idx_D)
       pdj(8) =  &
-          -k(31)*n(idx_D)
+          -k(30)*n(idx_D)
       pdj(9) =  &
           -k(12)*n(idx_Hj)  &
-          +k(29)*n(idx_Dj)
+          +k(28)*n(idx_Dj)
       pdj(11) =  &
           +k(12)*n(idx_Hj)
       pdj(12) =  &
-          -k(29)*n(idx_Dj)
+          -k(28)*n(idx_Dj)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -4991,19 +5015,19 @@ contains
 
     elseif(j==7) then
       pdj(4) =  &
-          -k(32)*n(idx_H)
+          -k(31)*n(idx_H)
       pdj(6) =  &
-          +k(30)*n(idx_Hj)  &
-          +k(32)*n(idx_H)
+          +k(29)*n(idx_Hj)  &
+          +k(31)*n(idx_H)
       pdj(7) =  &
-          -k(30)*n(idx_Hj)  &
-          -k(32)*n(idx_H)
+          -k(29)*n(idx_Hj)  &
+          -k(31)*n(idx_H)
       pdj(8) =  &
-          +k(32)*n(idx_H)
+          +k(31)*n(idx_H)
       pdj(9) =  &
-          -k(30)*n(idx_Hj)
+          -k(29)*n(idx_Hj)
       pdj(12) =  &
-          +k(30)*n(idx_Hj)
+          +k(29)*n(idx_Hj)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -5017,43 +5041,40 @@ contains
 
     elseif(j==8) then
       pdj(1) =  &
-          +k(33)*n(idx_Hk)  &
-          +k(36)  &
-          -k(42)*n(idx_E)
+          +k(32)*n(idx_Hk)  &
+          -k(41)*n(idx_E)
       pdj(2) =  &
-          -k(33)*n(idx_Hk)  &
-          -k(45)*n(idx_Hk)
+          -k(32)*n(idx_Hk)  &
+          -k(44)*n(idx_Hk)
       pdj(3) =  &
-          +k(42)*n(idx_E)  &
-          +k(45)*n(idx_Hk)
+          +k(41)*n(idx_E)  &
+          +k(44)*n(idx_Hk)
       pdj(4) =  &
-          +k(31)*n(idx_H2)  &
-          +k(34)*n(idx_Hj)  &
-          -k(37)*n(idx_H)  &
-          +k(45)*n(idx_Hk)
+          +k(30)*n(idx_H2)  &
+          +k(33)*n(idx_Hj)  &
+          -k(36)*n(idx_H)  &
+          +k(44)*n(idx_Hk)
       pdj(6) =  &
-          -k(31)*n(idx_H2)
+          -k(30)*n(idx_H2)
       pdj(7) =  &
-          +k(31)*n(idx_H2)  &
-          +k(33)*n(idx_Hk)  &
-          +k(37)*n(idx_H)
+          +k(30)*n(idx_H2)  &
+          +k(32)*n(idx_Hk)  &
+          +k(36)*n(idx_H)
       pdj(8) =  &
-          -k(31)*n(idx_H2)  &
-          -k(33)*n(idx_Hk)  &
-          -k(34)*n(idx_Hj)  &
-          -k(36)  &
-          -k(37)*n(idx_H)  &
-          -k(39)*n(idx_Hj)  &
-          -k(42)*n(idx_E)  &
-          -k(45)*n(idx_Hk)
+          -k(30)*n(idx_H2)  &
+          -k(32)*n(idx_Hk)  &
+          -k(33)*n(idx_Hj)  &
+          -k(36)*n(idx_H)  &
+          -k(38)*n(idx_Hj)  &
+          -k(41)*n(idx_E)  &
+          -k(44)*n(idx_Hk)
       pdj(9) =  &
-          -k(34)*n(idx_Hj)  &
-          -k(39)*n(idx_Hj)
+          -k(33)*n(idx_Hj)  &
+          -k(38)*n(idx_Hj)
       pdj(12) =  &
-          +k(34)*n(idx_Hj)  &
-          +k(36)
+          +k(33)*n(idx_Hj)
       pdj(13) =  &
-          +k(39)*n(idx_Hj)
+          +k(38)*n(idx_Hj)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -5067,58 +5088,54 @@ contains
 
     elseif(j==9) then
       pdj(1) =  &
-          -k(2)*n(idx_E)  &
-          +k(20)*n(idx_Hk)
+          -k(2)*n(idx_E)
       pdj(2) =  &
-          -k(19)*n(idx_Hk)  &
-          -k(20)*n(idx_Hk)
+          -k(19)*n(idx_Hk)
       pdj(3) =  &
-          -k(44)*n(idx_Dk)
+          -k(43)*n(idx_Dk)
       pdj(4) =  &
           +k(2)*n(idx_E)  &
           -k(10)*n(idx_H)  &
           +k(12)*n(idx_H2)  &
           +2.d0*k(19)*n(idx_Hk)  &
+          +k(26)*n(idx_HE)  &
           +k(27)*n(idx_HE)  &
-          +k(28)*n(idx_HE)  &
-          +k(34)*n(idx_D)  &
-          +k(44)*n(idx_Dk)
+          +k(33)*n(idx_D)  &
+          +k(43)*n(idx_Dk)
       pdj(5) =  &
-          -k(27)*n(idx_HE)  &
-          -k(28)*n(idx_HE)
+          -k(26)*n(idx_HE)  &
+          -k(27)*n(idx_HE)
       pdj(6) =  &
           -k(12)*n(idx_H2)  &
-          +k(30)*n(idx_HD)
+          +k(29)*n(idx_HD)
       pdj(7) =  &
-          -k(30)*n(idx_HD)
+          -k(29)*n(idx_HD)
       pdj(8) =  &
-          -k(34)*n(idx_D)  &
-          -k(39)*n(idx_D)  &
-          +k(44)*n(idx_Dk)
+          -k(33)*n(idx_D)  &
+          -k(38)*n(idx_D)  &
+          +k(43)*n(idx_Dk)
       pdj(9) =  &
           -k(2)*n(idx_E)  &
           -k(10)*n(idx_H)  &
           -k(12)*n(idx_H2)  &
           -k(19)*n(idx_Hk)  &
-          -k(20)*n(idx_Hk)  &
+          -k(26)*n(idx_HE)  &
           -k(27)*n(idx_HE)  &
-          -k(28)*n(idx_HE)  &
-          -k(30)*n(idx_HD)  &
-          -k(34)*n(idx_D)  &
-          -k(39)*n(idx_D)  &
-          -k(44)*n(idx_Dk)
+          -k(29)*n(idx_HD)  &
+          -k(33)*n(idx_D)  &
+          -k(38)*n(idx_D)  &
+          -k(43)*n(idx_Dk)
       pdj(10) =  &
-          +k(27)*n(idx_HE)  &
-          +k(28)*n(idx_HE)
+          +k(26)*n(idx_HE)  &
+          +k(27)*n(idx_HE)
       pdj(11) =  &
           +k(10)*n(idx_H)  &
-          +k(12)*n(idx_H2)  &
-          +k(20)*n(idx_Hk)
+          +k(12)*n(idx_H2)
       pdj(12) =  &
-          +k(30)*n(idx_HD)  &
-          +k(34)*n(idx_D)
+          +k(29)*n(idx_HD)  &
+          +k(33)*n(idx_D)
       pdj(13) =  &
-          +k(39)*n(idx_D)
+          +k(38)*n(idx_D)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -5137,18 +5154,18 @@ contains
           -k(6)*n(idx_E)  &
           +2.d0*k(6)*n(idx_E)
       pdj(4) =  &
-          -k(26)*n(idx_H)
+          -k(25)*n(idx_H)
       pdj(5) =  &
           +k(4)*n(idx_E)  &
           +k(5)*n(idx_E)  &
-          +k(26)*n(idx_H)
+          +k(25)*n(idx_H)
       pdj(9) =  &
-          +k(26)*n(idx_H)
+          +k(25)*n(idx_H)
       pdj(10) =  &
           -k(4)*n(idx_E)  &
           -k(5)*n(idx_E)  &
           -k(6)*n(idx_E)  &
-          -k(26)*n(idx_H)
+          -k(25)*n(idx_H)
       pdj(14) =  &
           +k(6)*n(idx_E)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5164,22 +5181,22 @@ contains
 
     elseif(j==11) then
       pdj(1) =  &
-          -k(21)*n(idx_E)
+          -k(20)*n(idx_E)
       pdj(2) =  &
-          -k(22)*n(idx_Hk)
+          -k(21)*n(idx_Hk)
       pdj(4) =  &
           -k(11)*n(idx_H)  &
-          +2.d0*k(21)*n(idx_E)  &
-          +k(22)*n(idx_Hk)
+          +2.d0*k(20)*n(idx_E)  &
+          +k(21)*n(idx_Hk)
       pdj(6) =  &
           +k(11)*n(idx_H)  &
-          +k(22)*n(idx_Hk)
+          +k(21)*n(idx_Hk)
       pdj(9) =  &
           +k(11)*n(idx_H)
       pdj(11) =  &
           -k(11)*n(idx_H)  &
-          -k(21)*n(idx_E)  &
-          -k(22)*n(idx_Hk)
+          -k(20)*n(idx_E)  &
+          -k(21)*n(idx_Hk)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -5192,28 +5209,32 @@ contains
       end if
 
     elseif(j==12) then
+      pdj(1) =  &
+          -k(35)*n(idx_E)
       pdj(3) =  &
-          -k(43)*n(idx_Dk)
+          -k(42)*n(idx_Dk)
       pdj(4) =  &
-          -k(35)*n(idx_H)  &
-          -k(40)*n(idx_H)
+          -k(34)*n(idx_H)  &
+          -k(39)*n(idx_H)
       pdj(6) =  &
-          -k(29)*n(idx_H2)
+          -k(28)*n(idx_H2)
       pdj(7) =  &
-          +k(29)*n(idx_H2)
+          +k(28)*n(idx_H2)
       pdj(8) =  &
-          +k(35)*n(idx_H)  &
-          +2.d0*k(43)*n(idx_Dk)
+          +k(34)*n(idx_H)  &
+          +k(35)*n(idx_E)  &
+          +2.d0*k(42)*n(idx_Dk)
       pdj(9) =  &
-          +k(29)*n(idx_H2)  &
-          +k(35)*n(idx_H)
+          +k(28)*n(idx_H2)  &
+          +k(34)*n(idx_H)
       pdj(12) =  &
-          -k(29)*n(idx_H2)  &
-          -k(35)*n(idx_H)  &
-          -k(40)*n(idx_H)  &
-          -k(43)*n(idx_Dk)
+          -k(28)*n(idx_H2)  &
+          -k(34)*n(idx_H)  &
+          -k(35)*n(idx_E)  &
+          -k(39)*n(idx_H)  &
+          -k(42)*n(idx_Dk)
       pdj(13) =  &
-          +k(40)*n(idx_H)
+          +k(39)*n(idx_H)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -5227,19 +5248,19 @@ contains
 
     elseif(j==13) then
       pdj(1) =  &
-          -k(41)*n(idx_E)
+          -k(40)*n(idx_E)
       pdj(4) =  &
-          -k(38)*n(idx_H)  &
-          +k(41)*n(idx_E)
+          -k(37)*n(idx_H)  &
+          +k(40)*n(idx_E)
       pdj(7) =  &
-          +k(38)*n(idx_H)
+          +k(37)*n(idx_H)
       pdj(8) =  &
-          +k(41)*n(idx_E)
+          +k(40)*n(idx_E)
       pdj(9) =  &
-          +k(38)*n(idx_H)
+          +k(37)*n(idx_H)
       pdj(13) =  &
-          -k(38)*n(idx_H)  &
-          -k(41)*n(idx_E)
+          -k(37)*n(idx_H)  &
+          -k(40)*n(idx_E)
       dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
           * (krome_gamma - 1.d0) / boltzmann_erg / sum(n(1:nmols))
       nn(:) = n(:)
@@ -5327,9 +5348,10 @@ contains
         +k(14)*n(idx_H2)  &
         -k(16)*n(idx_Hk)  &
         +2.d0*k(16)*n(idx_Hk)  &
-        -k(21)*n(idx_H2j)  &
-        -k(41)*n(idx_HDj)  &
-        -k(42)*n(idx_D)
+        -k(20)*n(idx_H2j)  &
+        -k(35)*n(idx_Dj)  &
+        -k(40)*n(idx_HDj)  &
+        -k(41)*n(idx_D)
 
     !d[H-_dot]/d[E]
     pd(2,1) =  &
@@ -5339,7 +5361,7 @@ contains
 
     !d[D-_dot]/d[E]
     pd(3,1) =  &
-        +k(42)*n(idx_D)
+        +k(41)*n(idx_D)
 
     !d[H_dot]/d[E]
     pd(4,1) =  &
@@ -5349,8 +5371,8 @@ contains
         +k(13)*n(idx_H2)  &
         +2.d0*k(14)*n(idx_H2)  &
         +k(16)*n(idx_Hk)  &
-        +2.d0*k(21)*n(idx_H2j)  &
-        +k(41)*n(idx_HDj)
+        +2.d0*k(20)*n(idx_H2j)  &
+        +k(40)*n(idx_HDj)
 
     !d[HE_dot]/d[E]
     pd(5,1) =  &
@@ -5365,8 +5387,9 @@ contains
 
     !d[D_dot]/d[E]
     pd(8,1) =  &
-        +k(41)*n(idx_HDj)  &
-        -k(42)*n(idx_D)
+        +k(35)*n(idx_Dj)  &
+        +k(40)*n(idx_HDj)  &
+        -k(41)*n(idx_D)
 
     !d[H+_dot]/d[E]
     pd(9,1) =  &
@@ -5383,11 +5406,15 @@ contains
 
     !d[H2+_dot]/d[E]
     pd(11,1) =  &
-        -k(21)*n(idx_H2j)
+        -k(20)*n(idx_H2j)
+
+    !d[D+_dot]/d[E]
+    pd(12,1) =  &
+        -k(35)*n(idx_Dj)
 
     !d[HD+_dot]/d[E]
     pd(13,1) =  &
-        -k(41)*n(idx_HDj)
+        -k(40)*n(idx_HDj)
 
     !d[HE++_dot]/d[E]
     pd(14,1) =  &
@@ -5413,8 +5440,7 @@ contains
         +2.d0*k(16)*n(idx_E)  &
         +k(17)*n(idx_H)  &
         +k(18)*n(idx_H)  &
-        +k(20)*n(idx_Hj)  &
-        +k(33)*n(idx_D)
+        +k(32)*n(idx_D)
 
     !d[H-_dot]/d[H-]
     pd(2,2) =  &
@@ -5423,14 +5449,13 @@ contains
         -k(17)*n(idx_H)  &
         -k(18)*n(idx_H)  &
         -k(19)*n(idx_Hj)  &
-        -k(20)*n(idx_Hj)  &
-        -k(22)*n(idx_H2j)  &
-        -k(33)*n(idx_D)  &
-        -k(45)*n(idx_D)
+        -k(21)*n(idx_H2j)  &
+        -k(32)*n(idx_D)  &
+        -k(44)*n(idx_D)
 
     !d[D-_dot]/d[H-]
     pd(3,2) =  &
-        +k(45)*n(idx_D)
+        +k(44)*n(idx_D)
 
     !d[H_dot]/d[H-]
     pd(4,2) =  &
@@ -5441,32 +5466,30 @@ contains
         -k(18)*n(idx_H)  &
         +2.d0*k(18)*n(idx_H)  &
         +2.d0*k(19)*n(idx_Hj)  &
-        +k(22)*n(idx_H2j)  &
-        +k(45)*n(idx_D)
+        +k(21)*n(idx_H2j)  &
+        +k(44)*n(idx_D)
 
     !d[H2_dot]/d[H-]
     pd(6,2) =  &
         +k(9)*n(idx_H)  &
-        +k(22)*n(idx_H2j)
+        +k(21)*n(idx_H2j)
 
     !d[HD_dot]/d[H-]
     pd(7,2) =  &
-        +k(33)*n(idx_D)
+        +k(32)*n(idx_D)
 
     !d[D_dot]/d[H-]
     pd(8,2) =  &
-        -k(33)*n(idx_D)  &
-        -k(45)*n(idx_D)
+        -k(32)*n(idx_D)  &
+        -k(44)*n(idx_D)
 
     !d[H+_dot]/d[H-]
     pd(9,2) =  &
-        -k(19)*n(idx_Hj)  &
-        -k(20)*n(idx_Hj)
+        -k(19)*n(idx_Hj)
 
     !d[H2+_dot]/d[H-]
     pd(11,2) =  &
-        +k(20)*n(idx_Hj)  &
-        -k(22)*n(idx_H2j)
+        -k(21)*n(idx_H2j)
 
     !d[Tgas_dot]/d[H-]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5482,42 +5505,42 @@ contains
 
     !d[E_dot]/d[D-]
     pd(1,3) =  &
-        +k(47)*n(idx_H)
+        +k(46)*n(idx_H)
 
     !d[H-_dot]/d[D-]
     pd(2,3) =  &
-        +k(46)*n(idx_H)
+        +k(45)*n(idx_H)
 
     !d[D-_dot]/d[D-]
     pd(3,3) =  &
-        -k(43)*n(idx_Dj)  &
-        -k(44)*n(idx_Hj)  &
-        -k(46)*n(idx_H)  &
-        -k(47)*n(idx_H)
+        -k(42)*n(idx_Dj)  &
+        -k(43)*n(idx_Hj)  &
+        -k(45)*n(idx_H)  &
+        -k(46)*n(idx_H)
 
     !d[H_dot]/d[D-]
     pd(4,3) =  &
-        +k(44)*n(idx_Hj)  &
-        -k(46)*n(idx_H)  &
-        -k(47)*n(idx_H)
+        +k(43)*n(idx_Hj)  &
+        -k(45)*n(idx_H)  &
+        -k(46)*n(idx_H)
 
     !d[HD_dot]/d[D-]
     pd(7,3) =  &
-        +k(47)*n(idx_H)
+        +k(46)*n(idx_H)
 
     !d[D_dot]/d[D-]
     pd(8,3) =  &
-        +2.d0*k(43)*n(idx_Dj)  &
-        +k(44)*n(idx_Hj)  &
-        +k(46)*n(idx_H)
+        +2.d0*k(42)*n(idx_Dj)  &
+        +k(43)*n(idx_Hj)  &
+        +k(45)*n(idx_H)
 
     !d[H+_dot]/d[D-]
     pd(9,3) =  &
-        -k(44)*n(idx_Hj)
+        -k(43)*n(idx_Hj)
 
     !d[D+_dot]/d[D-]
     pd(12,3) =  &
-        -k(43)*n(idx_Dj)
+        -k(42)*n(idx_Dj)
 
     !d[Tgas_dot]/d[D-]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5539,7 +5562,7 @@ contains
         +k(9)*n(idx_Hk)  &
         +k(17)*n(idx_Hk)  &
         +k(18)*n(idx_Hk)  &
-        +k(47)*n(idx_Dk)
+        +k(46)*n(idx_Dk)
 
     !d[H-_dot]/d[H]
     pd(2,4) =  &
@@ -5547,12 +5570,12 @@ contains
         -k(9)*n(idx_Hk)  &
         -k(17)*n(idx_Hk)  &
         -k(18)*n(idx_Hk)  &
-        +k(46)*n(idx_Dk)
+        +k(45)*n(idx_Dk)
 
     !d[D-_dot]/d[H]
     pd(3,4) =  &
-        -k(46)*n(idx_Dk)  &
-        -k(47)*n(idx_Dk)
+        -k(45)*n(idx_Dk)  &
+        -k(46)*n(idx_Dk)
 
     !d[H_dot]/d[H]
     pd(4,4) =  &
@@ -5567,58 +5590,58 @@ contains
         +2.d0*k(17)*n(idx_Hk)  &
         -k(18)*n(idx_Hk)  &
         +2.d0*k(18)*n(idx_Hk)  &
-        -9.d0*k(23)*n(idx_H)*n(idx_H)  &
-        +3.d0*k(23)*n(idx_H)*n(idx_H)  &
-        -4.d0*k(24)*n(idx_H2)*n(idx_H)  &
-        -k(26)*n(idx_HEj)  &
-        -k(32)*n(idx_HD)  &
-        -k(35)*n(idx_Dj)  &
-        -k(37)*n(idx_D)  &
-        -k(38)*n(idx_HDj)  &
-        -k(40)*n(idx_Dj)  &
-        -k(46)*n(idx_Dk)  &
-        -k(47)*n(idx_Dk)
+        -9.d0*k(22)*n(idx_H)*n(idx_H)  &
+        +3.d0*k(22)*n(idx_H)*n(idx_H)  &
+        -4.d0*k(23)*n(idx_H2)*n(idx_H)  &
+        -k(25)*n(idx_HEj)  &
+        -k(31)*n(idx_HD)  &
+        -k(34)*n(idx_Dj)  &
+        -k(36)*n(idx_D)  &
+        -k(37)*n(idx_HDj)  &
+        -k(39)*n(idx_Dj)  &
+        -k(45)*n(idx_Dk)  &
+        -k(46)*n(idx_Dk)
 
     !d[HE_dot]/d[H]
     pd(5,4) =  &
-        +k(26)*n(idx_HEj)
+        +k(25)*n(idx_HEj)
 
     !d[H2_dot]/d[H]
     pd(6,4) =  &
         +k(9)*n(idx_Hk)  &
         +k(11)*n(idx_H2j)  &
         -k(15)*n(idx_H2)  &
-        +3.d0*k(23)*n(idx_H)*n(idx_H)  &
-        -2.d0*k(24)*n(idx_H2)*n(idx_H)  &
-        +4.d0*k(24)*n(idx_H2)*n(idx_H)  &
-        +k(32)*n(idx_HD)
+        +3.d0*k(22)*n(idx_H)*n(idx_H)  &
+        -2.d0*k(23)*n(idx_H2)*n(idx_H)  &
+        +4.d0*k(23)*n(idx_H2)*n(idx_H)  &
+        +k(31)*n(idx_HD)
 
     !d[HD_dot]/d[H]
     pd(7,4) =  &
-        -k(32)*n(idx_HD)  &
-        +k(37)*n(idx_D)  &
-        +k(38)*n(idx_HDj)  &
-        +k(47)*n(idx_Dk)
+        -k(31)*n(idx_HD)  &
+        +k(36)*n(idx_D)  &
+        +k(37)*n(idx_HDj)  &
+        +k(46)*n(idx_Dk)
 
     !d[D_dot]/d[H]
     pd(8,4) =  &
-        +k(32)*n(idx_HD)  &
-        +k(35)*n(idx_Dj)  &
-        -k(37)*n(idx_D)  &
-        +k(46)*n(idx_Dk)
+        +k(31)*n(idx_HD)  &
+        +k(34)*n(idx_Dj)  &
+        -k(36)*n(idx_D)  &
+        +k(45)*n(idx_Dk)
 
     !d[H+_dot]/d[H]
     pd(9,4) =  &
         +k(1)*n(idx_E)  &
         -k(10)*n(idx_Hj)  &
         +k(11)*n(idx_H2j)  &
-        +k(26)*n(idx_HEj)  &
-        +k(35)*n(idx_Dj)  &
-        +k(38)*n(idx_HDj)
+        +k(25)*n(idx_HEj)  &
+        +k(34)*n(idx_Dj)  &
+        +k(37)*n(idx_HDj)
 
     !d[HE+_dot]/d[H]
     pd(10,4) =  &
-        -k(26)*n(idx_HEj)
+        -k(25)*n(idx_HEj)
 
     !d[H2+_dot]/d[H]
     pd(11,4) =  &
@@ -5627,13 +5650,13 @@ contains
 
     !d[D+_dot]/d[H]
     pd(12,4) =  &
-        -k(35)*n(idx_Dj)  &
-        -k(40)*n(idx_Dj)
+        -k(34)*n(idx_Dj)  &
+        -k(39)*n(idx_Dj)
 
     !d[HD+_dot]/d[H]
     pd(13,4) =  &
-        -k(38)*n(idx_HDj)  &
-        +k(40)*n(idx_Dj)
+        -k(37)*n(idx_HDj)  &
+        +k(39)*n(idx_Dj)
 
     !d[Tgas_dot]/d[H]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5654,25 +5677,25 @@ contains
 
     !d[H_dot]/d[HE]
     pd(4,5) =  &
-        +k(27)*n(idx_Hj)  &
-        +k(28)*n(idx_Hj)
+        +k(26)*n(idx_Hj)  &
+        +k(27)*n(idx_Hj)
 
     !d[HE_dot]/d[HE]
     pd(5,5) =  &
         -k(3)*n(idx_E)  &
-        -k(27)*n(idx_Hj)  &
-        -k(28)*n(idx_Hj)
+        -k(26)*n(idx_Hj)  &
+        -k(27)*n(idx_Hj)
 
     !d[H+_dot]/d[HE]
     pd(9,5) =  &
-        -k(27)*n(idx_Hj)  &
-        -k(28)*n(idx_Hj)
+        -k(26)*n(idx_Hj)  &
+        -k(27)*n(idx_Hj)
 
     !d[HE+_dot]/d[HE]
     pd(10,5) =  &
         +k(3)*n(idx_E)  &
-        +k(27)*n(idx_Hj)  &
-        +k(28)*n(idx_Hj)
+        +k(26)*n(idx_Hj)  &
+        +k(27)*n(idx_Hj)
 
     !d[Tgas_dot]/d[HE]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5703,9 +5726,9 @@ contains
         +2.d0*k(14)*n(idx_E)  &
         -k(15)*n(idx_H)  &
         +3.d0*k(15)*n(idx_H)  &
-        -2.d0*k(24)*n(idx_H)*n(idx_H)  &
-        +4.d0*k(25)*n(idx_H2)  &
-        +k(31)*n(idx_D)
+        -2.d0*k(23)*n(idx_H)*n(idx_H)  &
+        +4.d0*k(24)*n(idx_H2)  &
+        +k(30)*n(idx_D)
 
     !d[H2_dot]/d[H2]
     pd(6,6) =  &
@@ -5713,26 +5736,26 @@ contains
         -k(13)*n(idx_E)  &
         -k(14)*n(idx_E)  &
         -k(15)*n(idx_H)  &
-        -k(24)*n(idx_H)*n(idx_H)  &
-        +2.d0*k(24)*n(idx_H)*n(idx_H)  &
-        -4.d0*k(25)*n(idx_H2)  &
-        +2.d0*k(25)*n(idx_H2)  &
-        -k(29)*n(idx_Dj)  &
-        -k(31)*n(idx_D)
+        -k(23)*n(idx_H)*n(idx_H)  &
+        +2.d0*k(23)*n(idx_H)*n(idx_H)  &
+        -4.d0*k(24)*n(idx_H2)  &
+        +2.d0*k(24)*n(idx_H2)  &
+        -k(28)*n(idx_Dj)  &
+        -k(30)*n(idx_D)
 
     !d[HD_dot]/d[H2]
     pd(7,6) =  &
-        +k(29)*n(idx_Dj)  &
-        +k(31)*n(idx_D)
+        +k(28)*n(idx_Dj)  &
+        +k(30)*n(idx_D)
 
     !d[D_dot]/d[H2]
     pd(8,6) =  &
-        -k(31)*n(idx_D)
+        -k(30)*n(idx_D)
 
     !d[H+_dot]/d[H2]
     pd(9,6) =  &
         -k(12)*n(idx_Hj)  &
-        +k(29)*n(idx_Dj)
+        +k(28)*n(idx_Dj)
 
     !d[H2+_dot]/d[H2]
     pd(11,6) =  &
@@ -5740,7 +5763,7 @@ contains
 
     !d[D+_dot]/d[H2]
     pd(12,6) =  &
-        -k(29)*n(idx_Dj)
+        -k(28)*n(idx_Dj)
 
     !d[Tgas_dot]/d[H2]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5756,29 +5779,29 @@ contains
 
     !d[H_dot]/d[HD]
     pd(4,7) =  &
-        -k(32)*n(idx_H)
+        -k(31)*n(idx_H)
 
     !d[H2_dot]/d[HD]
     pd(6,7) =  &
-        +k(30)*n(idx_Hj)  &
-        +k(32)*n(idx_H)
+        +k(29)*n(idx_Hj)  &
+        +k(31)*n(idx_H)
 
     !d[HD_dot]/d[HD]
     pd(7,7) =  &
-        -k(30)*n(idx_Hj)  &
-        -k(32)*n(idx_H)
+        -k(29)*n(idx_Hj)  &
+        -k(31)*n(idx_H)
 
     !d[D_dot]/d[HD]
     pd(8,7) =  &
-        +k(32)*n(idx_H)
+        +k(31)*n(idx_H)
 
     !d[H+_dot]/d[HD]
     pd(9,7) =  &
-        -k(30)*n(idx_Hj)
+        -k(29)*n(idx_Hj)
 
     !d[D+_dot]/d[HD]
     pd(12,7) =  &
-        +k(30)*n(idx_Hj)
+        +k(29)*n(idx_Hj)
 
     !d[Tgas_dot]/d[HD]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5794,61 +5817,58 @@ contains
 
     !d[E_dot]/d[D]
     pd(1,8) =  &
-        +k(33)*n(idx_Hk)  &
-        +k(36)  &
-        -k(42)*n(idx_E)
+        +k(32)*n(idx_Hk)  &
+        -k(41)*n(idx_E)
 
     !d[H-_dot]/d[D]
     pd(2,8) =  &
-        -k(33)*n(idx_Hk)  &
-        -k(45)*n(idx_Hk)
+        -k(32)*n(idx_Hk)  &
+        -k(44)*n(idx_Hk)
 
     !d[D-_dot]/d[D]
     pd(3,8) =  &
-        +k(42)*n(idx_E)  &
-        +k(45)*n(idx_Hk)
+        +k(41)*n(idx_E)  &
+        +k(44)*n(idx_Hk)
 
     !d[H_dot]/d[D]
     pd(4,8) =  &
-        +k(31)*n(idx_H2)  &
-        +k(34)*n(idx_Hj)  &
-        -k(37)*n(idx_H)  &
-        +k(45)*n(idx_Hk)
+        +k(30)*n(idx_H2)  &
+        +k(33)*n(idx_Hj)  &
+        -k(36)*n(idx_H)  &
+        +k(44)*n(idx_Hk)
 
     !d[H2_dot]/d[D]
     pd(6,8) =  &
-        -k(31)*n(idx_H2)
+        -k(30)*n(idx_H2)
 
     !d[HD_dot]/d[D]
     pd(7,8) =  &
-        +k(31)*n(idx_H2)  &
-        +k(33)*n(idx_Hk)  &
-        +k(37)*n(idx_H)
+        +k(30)*n(idx_H2)  &
+        +k(32)*n(idx_Hk)  &
+        +k(36)*n(idx_H)
 
     !d[D_dot]/d[D]
     pd(8,8) =  &
-        -k(31)*n(idx_H2)  &
-        -k(33)*n(idx_Hk)  &
-        -k(34)*n(idx_Hj)  &
-        -k(36)  &
-        -k(37)*n(idx_H)  &
-        -k(39)*n(idx_Hj)  &
-        -k(42)*n(idx_E)  &
-        -k(45)*n(idx_Hk)
+        -k(30)*n(idx_H2)  &
+        -k(32)*n(idx_Hk)  &
+        -k(33)*n(idx_Hj)  &
+        -k(36)*n(idx_H)  &
+        -k(38)*n(idx_Hj)  &
+        -k(41)*n(idx_E)  &
+        -k(44)*n(idx_Hk)
 
     !d[H+_dot]/d[D]
     pd(9,8) =  &
-        -k(34)*n(idx_Hj)  &
-        -k(39)*n(idx_Hj)
+        -k(33)*n(idx_Hj)  &
+        -k(38)*n(idx_Hj)
 
     !d[D+_dot]/d[D]
     pd(12,8) =  &
-        +k(34)*n(idx_Hj)  &
-        +k(36)
+        +k(33)*n(idx_Hj)
 
     !d[HD+_dot]/d[D]
     pd(13,8) =  &
-        +k(39)*n(idx_Hj)
+        +k(38)*n(idx_Hj)
 
     !d[Tgas_dot]/d[D]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5864,17 +5884,15 @@ contains
 
     !d[E_dot]/d[H+]
     pd(1,9) =  &
-        -k(2)*n(idx_E)  &
-        +k(20)*n(idx_Hk)
+        -k(2)*n(idx_E)
 
     !d[H-_dot]/d[H+]
     pd(2,9) =  &
-        -k(19)*n(idx_Hk)  &
-        -k(20)*n(idx_Hk)
+        -k(19)*n(idx_Hk)
 
     !d[D-_dot]/d[H+]
     pd(3,9) =  &
-        -k(44)*n(idx_Dk)
+        -k(43)*n(idx_Dk)
 
     !d[H_dot]/d[H+]
     pd(4,9) =  &
@@ -5882,30 +5900,30 @@ contains
         -k(10)*n(idx_H)  &
         +k(12)*n(idx_H2)  &
         +2.d0*k(19)*n(idx_Hk)  &
+        +k(26)*n(idx_HE)  &
         +k(27)*n(idx_HE)  &
-        +k(28)*n(idx_HE)  &
-        +k(34)*n(idx_D)  &
-        +k(44)*n(idx_Dk)
+        +k(33)*n(idx_D)  &
+        +k(43)*n(idx_Dk)
 
     !d[HE_dot]/d[H+]
     pd(5,9) =  &
-        -k(27)*n(idx_HE)  &
-        -k(28)*n(idx_HE)
+        -k(26)*n(idx_HE)  &
+        -k(27)*n(idx_HE)
 
     !d[H2_dot]/d[H+]
     pd(6,9) =  &
         -k(12)*n(idx_H2)  &
-        +k(30)*n(idx_HD)
+        +k(29)*n(idx_HD)
 
     !d[HD_dot]/d[H+]
     pd(7,9) =  &
-        -k(30)*n(idx_HD)
+        -k(29)*n(idx_HD)
 
     !d[D_dot]/d[H+]
     pd(8,9) =  &
-        -k(34)*n(idx_D)  &
-        -k(39)*n(idx_D)  &
-        +k(44)*n(idx_Dk)
+        -k(33)*n(idx_D)  &
+        -k(38)*n(idx_D)  &
+        +k(43)*n(idx_Dk)
 
     !d[H+_dot]/d[H+]
     pd(9,9) =  &
@@ -5913,33 +5931,31 @@ contains
         -k(10)*n(idx_H)  &
         -k(12)*n(idx_H2)  &
         -k(19)*n(idx_Hk)  &
-        -k(20)*n(idx_Hk)  &
+        -k(26)*n(idx_HE)  &
         -k(27)*n(idx_HE)  &
-        -k(28)*n(idx_HE)  &
-        -k(30)*n(idx_HD)  &
-        -k(34)*n(idx_D)  &
-        -k(39)*n(idx_D)  &
-        -k(44)*n(idx_Dk)
+        -k(29)*n(idx_HD)  &
+        -k(33)*n(idx_D)  &
+        -k(38)*n(idx_D)  &
+        -k(43)*n(idx_Dk)
 
     !d[HE+_dot]/d[H+]
     pd(10,9) =  &
-        +k(27)*n(idx_HE)  &
-        +k(28)*n(idx_HE)
+        +k(26)*n(idx_HE)  &
+        +k(27)*n(idx_HE)
 
     !d[H2+_dot]/d[H+]
     pd(11,9) =  &
         +k(10)*n(idx_H)  &
-        +k(12)*n(idx_H2)  &
-        +k(20)*n(idx_Hk)
+        +k(12)*n(idx_H2)
 
     !d[D+_dot]/d[H+]
     pd(12,9) =  &
-        +k(30)*n(idx_HD)  &
-        +k(34)*n(idx_D)
+        +k(29)*n(idx_HD)  &
+        +k(33)*n(idx_D)
 
     !d[HD+_dot]/d[H+]
     pd(13,9) =  &
-        +k(39)*n(idx_D)
+        +k(38)*n(idx_D)
 
     !d[Tgas_dot]/d[H+]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -5962,24 +5978,24 @@ contains
 
     !d[H_dot]/d[HE+]
     pd(4,10) =  &
-        -k(26)*n(idx_H)
+        -k(25)*n(idx_H)
 
     !d[HE_dot]/d[HE+]
     pd(5,10) =  &
         +k(4)*n(idx_E)  &
         +k(5)*n(idx_E)  &
-        +k(26)*n(idx_H)
+        +k(25)*n(idx_H)
 
     !d[H+_dot]/d[HE+]
     pd(9,10) =  &
-        +k(26)*n(idx_H)
+        +k(25)*n(idx_H)
 
     !d[HE+_dot]/d[HE+]
     pd(10,10) =  &
         -k(4)*n(idx_E)  &
         -k(5)*n(idx_E)  &
         -k(6)*n(idx_E)  &
-        -k(26)*n(idx_H)
+        -k(25)*n(idx_H)
 
     !d[HE++_dot]/d[HE+]
     pd(14,10) =  &
@@ -5999,22 +6015,22 @@ contains
 
     !d[E_dot]/d[H2+]
     pd(1,11) =  &
-        -k(21)*n(idx_E)
+        -k(20)*n(idx_E)
 
     !d[H-_dot]/d[H2+]
     pd(2,11) =  &
-        -k(22)*n(idx_Hk)
+        -k(21)*n(idx_Hk)
 
     !d[H_dot]/d[H2+]
     pd(4,11) =  &
         -k(11)*n(idx_H)  &
-        +2.d0*k(21)*n(idx_E)  &
-        +k(22)*n(idx_Hk)
+        +2.d0*k(20)*n(idx_E)  &
+        +k(21)*n(idx_Hk)
 
     !d[H2_dot]/d[H2+]
     pd(6,11) =  &
         +k(11)*n(idx_H)  &
-        +k(22)*n(idx_Hk)
+        +k(21)*n(idx_Hk)
 
     !d[H+_dot]/d[H2+]
     pd(9,11) =  &
@@ -6023,8 +6039,8 @@ contains
     !d[H2+_dot]/d[H2+]
     pd(11,11) =  &
         -k(11)*n(idx_H)  &
-        -k(21)*n(idx_E)  &
-        -k(22)*n(idx_Hk)
+        -k(20)*n(idx_E)  &
+        -k(21)*n(idx_Hk)
 
     !d[Tgas_dot]/d[H2+]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -6038,43 +6054,49 @@ contains
       pd(idx_Tgas,11) = (dn1-dn0)/dnn
     end if
 
+    !d[E_dot]/d[D+]
+    pd(1,12) =  &
+        -k(35)*n(idx_E)
+
     !d[D-_dot]/d[D+]
     pd(3,12) =  &
-        -k(43)*n(idx_Dk)
+        -k(42)*n(idx_Dk)
 
     !d[H_dot]/d[D+]
     pd(4,12) =  &
-        -k(35)*n(idx_H)  &
-        -k(40)*n(idx_H)
+        -k(34)*n(idx_H)  &
+        -k(39)*n(idx_H)
 
     !d[H2_dot]/d[D+]
     pd(6,12) =  &
-        -k(29)*n(idx_H2)
+        -k(28)*n(idx_H2)
 
     !d[HD_dot]/d[D+]
     pd(7,12) =  &
-        +k(29)*n(idx_H2)
+        +k(28)*n(idx_H2)
 
     !d[D_dot]/d[D+]
     pd(8,12) =  &
-        +k(35)*n(idx_H)  &
-        +2.d0*k(43)*n(idx_Dk)
+        +k(34)*n(idx_H)  &
+        +k(35)*n(idx_E)  &
+        +2.d0*k(42)*n(idx_Dk)
 
     !d[H+_dot]/d[D+]
     pd(9,12) =  &
-        +k(29)*n(idx_H2)  &
-        +k(35)*n(idx_H)
+        +k(28)*n(idx_H2)  &
+        +k(34)*n(idx_H)
 
     !d[D+_dot]/d[D+]
     pd(12,12) =  &
-        -k(29)*n(idx_H2)  &
-        -k(35)*n(idx_H)  &
-        -k(40)*n(idx_H)  &
-        -k(43)*n(idx_Dk)
+        -k(28)*n(idx_H2)  &
+        -k(34)*n(idx_H)  &
+        -k(35)*n(idx_E)  &
+        -k(39)*n(idx_H)  &
+        -k(42)*n(idx_Dk)
 
     !d[HD+_dot]/d[D+]
     pd(13,12) =  &
-        +k(40)*n(idx_H)
+        +k(39)*n(idx_H)
 
     !d[Tgas_dot]/d[D+]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -6090,29 +6112,29 @@ contains
 
     !d[E_dot]/d[HD+]
     pd(1,13) =  &
-        -k(41)*n(idx_E)
+        -k(40)*n(idx_E)
 
     !d[H_dot]/d[HD+]
     pd(4,13) =  &
-        -k(38)*n(idx_H)  &
-        +k(41)*n(idx_E)
+        -k(37)*n(idx_H)  &
+        +k(40)*n(idx_E)
 
     !d[HD_dot]/d[HD+]
     pd(7,13) =  &
-        +k(38)*n(idx_H)
+        +k(37)*n(idx_H)
 
     !d[D_dot]/d[HD+]
     pd(8,13) =  &
-        +k(41)*n(idx_E)
+        +k(40)*n(idx_E)
 
     !d[H+_dot]/d[HD+]
     pd(9,13) =  &
-        +k(38)*n(idx_H)
+        +k(37)*n(idx_H)
 
     !d[HD+_dot]/d[HD+]
     pd(13,13) =  &
-        -k(38)*n(idx_H)  &
-        -k(41)*n(idx_E)
+        -k(37)*n(idx_H)  &
+        -k(40)*n(idx_E)
 
     !d[Tgas_dot]/d[HD+]
     dn0 = (heating(n(:), Tgas, k(:), nH2dust) - cooling(n(:), Tgas)) &
@@ -6232,8 +6254,8 @@ module krome_user
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -6310,7 +6332,7 @@ module krome_user
   integer,parameter::krome_idx_heat_zcie = 11
   integer,parameter::krome_nheats = 11
 
-  integer,parameter::krome_nrea=47
+  integer,parameter::krome_nrea=46
   integer,parameter::krome_nmols=14
   integer,parameter::krome_nspec=18
   integer,parameter::krome_natoms=4
@@ -7493,8 +7515,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-04-04 19:36:16
-  !  Changeset 322b876
+  !  KROME 14.08.dev on 2022-04-11 17:04:15
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -7530,9 +7552,9 @@ contains
     !DLSODES variables
     integer,parameter::meth=2 !1=adam, 2=BDF
     integer::neq(1),itol,itask,istate,iopt,lrw,liw,mf
-    integer::iwork(198)
+    integer::iwork(200)
     real*8::atol(nspec),rtol(nspec)
-    real*8::rwork(1000)
+    real*8::rwork(1003)
     logical::got_error,equil
 
     !****************************
@@ -7651,9 +7673,9 @@ contains
     real*8 :: rhogas
     real*8::tloc,n(nspec),mass(nspec),ni(nspec)
     real*8::dt,xin
-    integer::iwork(198)
+    integer::iwork(200)
     real*8::atol(nspec),rtol(nspec)
-    real*8::rwork(1000)
+    real*8::rwork(1003)
     real*8::ertol,eatol,max_time,t_tot,ntot_tol,err_species
     logical::converged
 
