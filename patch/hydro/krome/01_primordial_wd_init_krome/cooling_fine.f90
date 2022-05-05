@@ -344,6 +344,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         T2min(i) = T2_star*(nH(i)/nISM)**(g_star-1.0d0)
       end do
     endif
+
     !==========================================
     ! You can put your own polytrope EOS here
     !==========================================
@@ -569,7 +570,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         !convert to K
         tgas  = T2(i) * mu_noneq_old
         t2old = T2(i)
-
+        
         !push redshift to Krome
         call krome_set_zredshift(1/aexp - 1)
         call krome_set_Tcmb(Tcmb0*1/aexp)

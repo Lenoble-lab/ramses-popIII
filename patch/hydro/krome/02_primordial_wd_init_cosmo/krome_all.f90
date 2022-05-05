@@ -5,8 +5,8 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -1516,8 +1516,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2047,8 +2047,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -3159,6 +3159,13 @@ contains
     invTnist2 = invTnist * invTnist
     lnTnist = log(Tnist)
 
+    p1_nasa(idx_E,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        -745.375d0,&
+        -11.7208122d0/)
     p1_nasa(idx_Hk,:)  = (/2.5d0,&
         0.0d0,&
         0.0d0,&
@@ -3243,6 +3250,20 @@ contains
         1.98627839d-12,&
         178941.448d0,&
         -2.79172055d0/)
+    p1_nasa(idx_HEjj,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        285323.374d0,&
+        1.62166556d0/)
+    p2_nasa(idx_E,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        -745.375d0,&
+        -11.7208122d0/)
     p2_nasa(idx_Hk,:)  = (/2.5d0,&
         0.0d0,&
         0.0d0,&
@@ -3327,6 +3348,16 @@ contains
         2.49509008d-15,&
         178814.567d0,&
         -2.37056371d0/)
+    p2_nasa(idx_HEjj,:)  = (/2.5d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        0.0d0,&
+        285323.374d0,&
+        1.62166556d0/)
+    Tlim_nasa(idx_E,:)  = (/298.15d0,&
+        1000.0d0,&
+        6000.0d0/)
     Tlim_nasa(idx_Hk,:)  = (/298.15d0,&
         1000.0d0,&
         6000.0d0/)
@@ -3361,6 +3392,9 @@ contains
         1000.0d0,&
         6000.0d0/)
     Tlim_nasa(idx_HDj,:)  = (/298.15d0,&
+        1000.0d0,&
+        6000.0d0/)
+    Tlim_nasa(idx_HEjj,:)  = (/298.15d0,&
         1000.0d0,&
         6000.0d0/)
 
@@ -3749,8 +3783,8 @@ end module KROME_coolingGH
 module KROME_cooling
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -3795,8 +3829,6 @@ contains
     cools(idx_cool_H2) = cooling_H2(n(:), Tgas)
 
     cools(idx_cool_HD) = cooling_HD(n(:), Tgas)
-
-    ! cools(idx_cool_exp) = cooling_expansion(n(:), Tgas)
 
     cools(idx_cool_atomic) = cooling_Atomic(n(:), Tgas)
 
@@ -3888,25 +3920,6 @@ contains
         * kgas * rhogas * beta !erg/s/cm3
 
   end function cooling_Continuum
-
-  !*******************************
-  function cooling_expansion(n, Tgas)
-    !R'/R expansion cooling erg/cm3/s from Galli&Palla 1998
-    use krome_user_commons
-    use krome_commons
-    use krome_constants
-    real*8::cooling_expansion,n(:),Tgas
-    real*8::ntot
-
-    ntot=sum(n(1:nmols))
-    !note that user_* must be provided by the user
-    ! in the reaction file using @common: and initialized
-    ! using the interface subroutine
-    cooling_expansion = 3.d0*ntot*boltzmann_erg*Tgas*hubble0 &
-        * (1.d0 + phys_zredshift) &
-        * sqrt(omega0 * phys_zredshift + 1.d0) !erg/s/cm3
-
-  end function cooling_expansion
 
   !*******************************
   function cooling_compton(n, Tgas)
@@ -4307,8 +4320,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4428,8 +4441,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -6393,8 +6406,8 @@ module krome_user
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -7654,8 +7667,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2022-03-30 09:36:38
-  !  Changeset 5a48a0b
+  !  KROME 14.08.dev on 2022-05-04 10:24:37
+  !  Changeset 261626c
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
