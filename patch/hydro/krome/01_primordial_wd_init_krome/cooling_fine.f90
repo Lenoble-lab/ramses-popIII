@@ -570,6 +570,10 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         tgas  = T2(i) * mu_noneq_old
         t2old = T2(i)
 
+        !push redshift to Krome
+        call krome_set_zredshift(1/aexp - 1)
+        call krome_set_Tcmb(Tcmb0*1/aexp)
+
         ! KROME: do chemistry
         ! unoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
         call krome(unoneq(:), tgas, dtcool)

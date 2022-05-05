@@ -67,15 +67,15 @@ subroutine condinit(x,u,dx,nn)
 
   if(krome_chem)then
 
-    q(1:nn,ndim+2+1)  = 4.4983d-08  !E
+    q(1:nn,ndim+2+1)  =  1d-40   !E
     q(1:nn,ndim+2+2)  = 1d-40  !H-
     q(1:nn,ndim+2+3)  = 1d-40  !D-
     q(1:nn,ndim+2+4)  = 0.75615  !H
-    q(1:nn,ndim+2+5)  = 0.24375  !HE
+    q(1:nn,ndim+2+5)  = 0.24899  !HE
     q(1:nn,ndim+2+6)  = 1.5123d-06  !H2
     q(1:nn,ndim+2+7)  = 1d-40  !HD
-    q(1:nn,ndim+2+8)  = 1d-40  !D
-    q(1:nn,ndim+2+9)  = 8.1967d-05  !H+
+    q(1:nn,ndim+2+8)  = 1.95d-05    !D
+    q(1:nn,ndim+2+9)  = 1d-40   !H+
     q(1:nn,ndim+2+10)  = 1d-40  !HE+
     q(1:nn,ndim+2+11)  = 1d-40  !H2+
     q(1:nn,ndim+2+12)  = 1d-40  !D+
