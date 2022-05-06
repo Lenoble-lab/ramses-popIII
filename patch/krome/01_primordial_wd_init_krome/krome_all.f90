@@ -3830,6 +3830,8 @@ contains
 
     cools(idx_cool_HD) = cooling_HD(n(:), Tgas)
 
+    cools(idx_cool_exp) = cooling_expansion(n(:), Tgas)
+
     cools(idx_cool_atomic) = cooling_Atomic(n(:), Tgas)
 
     cools(idx_cool_compton) = cooling_compton(n(:), Tgas)
@@ -3920,6 +3922,25 @@ contains
         * kgas * rhogas * beta !erg/s/cm3
 
   end function cooling_Continuum
+
+  !*******************************
+  function cooling_expansion(n, Tgas)
+    !R'/R expansion cooling erg/cm3/s from Galli&Palla 1998
+    use krome_user_commons
+    use krome_commons
+    use krome_constants
+    real*8::cooling_expansion,n(:),Tgas
+    real*8::ntot
+
+    ntot=sum(n(1:nmols))
+    !note that user_* must be provided by the user
+    ! in the reaction file using @common: and initialized
+    ! using the interface subroutine
+    cooling_expansion = 3.d0*ntot*boltzmann_erg*Tgas*hubble0 &
+        * (1.d0 + phys_zredshift) &
+        * sqrt(omega0 * phys_zredshift + 1.d0) !erg/s/cm3
+
+  end function cooling_expansion
 
   !*******************************
   function cooling_compton(n, Tgas)

@@ -28,6 +28,8 @@ module cooling_module
   use constants
   use krome_main !mandatory
   use krome_user !array sizes and utils
+  use krome_constants
+  use krome_getphys
   implicit none
   logical :: verbose_cooling=.false.
 
@@ -240,6 +242,7 @@ subroutine set_model(Nmodel,J0in_in,J0min_in,alpha_in,normfacJ0_in,zreioniz_in, 
   integer :: Nmodel,correct_cooling,realistic_ne
   real(kind=8) :: astart,aend,dasura,T2end,mu,ne,minus1
 
+  astart=1d-4
   ! Calcul de la temperature initiale
   aend=astart_sim
   dasura=0.02d0
@@ -325,36 +328,61 @@ subroutine evol_single_cell(astart,aend,dasura,h,omegab,omega0,omegaL, &
 
   integer,parameter::rstep = 5000
   integer::i
-  real*8::dtH
-  real*8::dd,dd1,rhoc
-  real*8::x(krome_nmols),Tgas,dt,Trad
+  real*8::dtH,sumdt
+  real*8::dd,dd1,rhocrit
+  real*8::x_specie(krome_nmols),Tgas,dt,Trad
   real*8::ntot,dzeta,redshift
   real*8::Tcmb0,u
 
   !INITIALIZE KROME PARAMETERS
   call krome_init()
 
+  
   !INITIAL CONDITIONS
   Tcmb0 = 2.73d0 !K
-  rhoc = 9.19d-6 !h2/cm3
+  rhocrit = 9.19d-6 !h2/cm3
   aexp = astart
-  ntot = krome_OmegaB * rhoc !total co-moving number density in 1/cm3
+  ntot = krome_OmegaB * rhocrit !total co-moving number density in 1/cm3
   dd = ntot/aexp**3 !proper initial number density
   Trad = Tcmb0/aexp !initial radiation temperature in K
   Tgas = Trad !initial gas temperature in K
 
-  do while (aexp < aend)
-     daexp = dasura*aexp
+   !INTEGRATION PARAMETERS
+   dzeta = (1/(aend) - 1/(astart)) / (rstep - 1d0) !redshift step
+
+  !species initialization in 1/cm3
+  x_specie(:) = 1d-40
+
+  !INIT: FULLY IONIZED GAS IN NUMBER DENSITY
+  x_specie(KROME_idx_Hj)     = 0.924d0 * dd   !H+
+  x_specie(KROME_idx_HEjj)   = 0.076d0 * dd   !He++
+  x_specie(KROME_idx_Dj)     = 4.3d-5 * dd    !D+
+  x_specie(KROME_idx_E)      = krome_get_electrons(x_specie)
+
+
+  print *,"aexp:",aexp
+  print *,"astart:",astart
+  print *,"aend:",aend
+  print *,"dzeta:",dzeta
+  print *,"dd:",dd
+  print *,"Tgas:",Tgas
+  print *,"krome_OmegaB:",krome_OmegaB
+
+
+  call krome_get_info(x_specie, Tgas)
+
+  do i = 1,rstep
      dd1 = dd
 
-     redshift = 1/(1+aexp)
+     redshift = 1/(astart) - 1 + dzeta * (i-1)
+     aexp = 1/(redshift -1)
 
      if(redshift>2.243d3)then
          u = 1d1**(20.99d0 - log10(krome_Omegab * krome_hubble**2 &
             * (1d0 + redshift)**1.5) &
             - 2.5050d4 / (1d0 + redshift))
-         x(krome_idx_H) = 0.924*dd / (2d0+u)
-         x(krome_idx_D) = 4.3d-5*dd / (2d0+u)
+         x_specie(krome_idx_H) = 0.924*dd / (2d0+u)
+         x_specie(krome_idx_D) = 4.3d-5*dd / (2d0+u)
       endif
 
     !set the internal redshift for krome
@@ -363,9 +391,9 @@ subroutine evol_single_cell(astart,aend,dasura,h,omegab,omega0,omegaL, &
 
      !convert redshift step in timestep
      ! eq. (5) Galli&Palla 1998
-     dtH = -dzeta / (krome_Hubble0 * aexp**2 &
+     dtH = -dzeta / (krome_Hubble0 * aexp**-2 &
           * sqrt(krome_Omega0 * redshift + 1d0))
-
+      sumdt=sumdt+dtH
      !evaluate radiation temperature
      Trad = Tcmb0 / (aexp)
 
@@ -377,15 +405,26 @@ subroutine evol_single_cell(astart,aend,dasura,h,omegab,omega0,omegaL, &
      dd = ntot * (aexp)**3
 
      !species update
-     x(:) = x(:) * dd / dd1
+     x_specie(:) = x_specie(:) * dd / dd1
 
      dt = dtH
 
+   !   print *,"aepx:",aexp
+   !   print *,"dd:",dd
+   !   print *,"Tgas:",Tgas
+   !   print *,"dt:",dt
      !solve the chemistry
-     call krome(x(:),Tgas,dt)
+     call krome(x_specie(:),Tgas,dt)
   end do
-  T2end=Tgas
-  ne=x(KROME_idx_E)/nH
+  T2end=Tgas*krome_get_mu(x_specie(:))
+  ne=x_specie(KROME_idx_E)/nH
+
+  print *,"sumdt:",sumdt
+  print *,"aexp:",aexp
+  print *,"dd:",dd
+  print *,"Tgas:",Tgas
+  print *,"krome_OmegaB:",krome_OmegaB
+  print*,"mu",krome_get_mu(x_specie(:))
 end subroutine evol_single_cell
 !=======================================================================
 subroutine compute_J0min(h,omegab,omega0,omegaL,J0min_in)
