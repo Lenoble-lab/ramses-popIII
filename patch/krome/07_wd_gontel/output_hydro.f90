@@ -159,7 +159,7 @@ do ilevel = 1, nlevelmax
             
             ! Write Tgas
             do i = 1, ncache
-                xdp(i) = pressure_output(i)/max(uold(ind_grid(i)+iskip, 1), smallr) * mu_output(i) * scale_T2            
+                xdp(i) = pressure_output(i)/max(uold(ind_grid(i)+iskip, 1), smallr) * mu_output(i) * scale_T2
                 field_name = 'Tgas'
                 temp_output(i) = xdp(i)
             end do

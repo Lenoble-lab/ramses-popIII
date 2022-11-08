@@ -601,6 +601,16 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         unoneq(14) = unoneq(14)*8.364686616375999e-24*iscale_d !HEH+
         unoneq(15) = unoneq(15)*6.690243159999999e-24*iscale_d !HE++
 
+        ! if(nH(i)>1d5.and.tgas<80)then
+        !   print*,i, tgas, t2gas, delta_T2(i), nH(i), T2min(i), Tcmb0*1/aexp, aexp, uold(ind_leaf(i),ndim+2+6)*scale_d/3.347065036376e-24
+        !   CALL krome_plot_cooling(unoneq(:),tgas,i)
+        ! endif
+
+        if(unoneq(7)/unoneq(6)>1e-3)then
+          print*,i, tgas, t2gas, delta_T2(i), nH(i), T2min(i), Tcmb0*1/aexp, aexp, uold(ind_leaf(i),ndim+2+6)*scale_d/3.347065036376e-24
+          CALL krome_plot_cooling(unoneq(:),tgas,i)
+        endif
+
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
         uold(ind_leaf(i),ndim+2+1) = unoneq(1)
         uold(ind_leaf(i),ndim+2+2) = unoneq(2)
@@ -623,6 +633,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         t2gas    = tgas/mu_noneq
         delta_T2(i) = t2gas - t2old
         !T2(i) = t2gas !new temperature
+        
       enddo
     endif
 
@@ -631,6 +642,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       nH(i) = nH(i)/scale_nH
     end do
 
+
+    
     ! Deal with cooling
     if(cooling.or.neq_chem.or.krome_chem)then
       ! Compute net energy sink
