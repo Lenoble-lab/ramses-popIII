@@ -102,7 +102,7 @@ subroutine init_flow_fine(ilevel)
   ncache=active(ilevel)%ngrid
 
  ! krome initial condition in number densities (1/cm3)
-
+ ! compute from the one zone model "early universe", RL 11/2022 
 
   krome_n(1) = 0.00021099431    !E
   krome_n(2) = 1.3880385d-11    !H-

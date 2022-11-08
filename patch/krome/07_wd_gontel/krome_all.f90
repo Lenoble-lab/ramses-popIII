@@ -4272,17 +4272,45 @@ contains
   end subroutine mylin3
 
   !************************************
-  subroutine plot_cool(n)
+  subroutine plot_cool(n,tgas,ind_name)
     !routine to plot cooling at runtime
     real*8::n(:),Tgas,Tmin,Tmax
     real*8::cool_atomic,cool_H2,cool_HD,cool_tot, cool_totGP,cool_H2GP
     real*8::cool_dH,cool_Z
-    integer::i,imax
+    integer::i,imax, ind_name
+    character*5::nchar
+    character*1::nchar1
+    character*2::nchar2
+    character*3::nchar3
+    character*4::nchar4
+    character*5::nchar5
+  
+    if(ind_name.ge.10000)then
+       write(nchar5,'(i5)') ind_name
+       nchar = nchar5
+    elseif(ind_name.ge.1000)then
+       write(nchar4,'(i4)') ind_name
+       nchar = '0'//nchar4
+    elseif(ind_name.ge.100)then
+       write(nchar3,'(i3)') ind_name
+       nchar = '00'//nchar3
+    elseif(ind_name.ge.10)then
+       write(nchar2,'(i2)') ind_name
+       nchar = '000'//nchar2
+    else
+       write(nchar1,'(i1)') ind_name
+       nchar = '0000'//nchar1
+    endif
+
     imax = 1000
     Tmin = log10(1d1)
     Tmax = log10(1d8)
-    print *,"plotting cooling..."
-    open(33,file="KROME_cooling_plot.dat",status="replace")
+
+    print*, "KROME_cooling/KROME_cooling_plot_"//nchar//".dat"
+    open(33,file="KROME_cooling/KROME_cooling_plot_"//nchar//".dat",status="replace")
+    write(33, *) 'E Hk Dk H HE H2 HD D Hj HEj H2j Dj HDj HEHj HEjj Tgas'
+    write(33, '(99E12.3e3)') n, tgas
+
     do i=1,imax
       Tgas = 1d1**(i*(Tmax-Tmin)/imax+Tmin)
       cool_H2 = 0.d0
@@ -7173,12 +7201,13 @@ contains
 
   !******************
   !alias of plot_cool
-  subroutine krome_plot_cooling(n)
+  subroutine krome_plot_cooling(n,tgas,i)
     use krome_cooling
     implicit none
-    real*8 :: n(krome_nmols)
+    real*8 :: n(krome_nmols), tgas
+    integer::i
 
-    call plot_cool(n(:))
+    call plot_cool(n(:),tgas,i)
 
   end subroutine krome_plot_cooling
 
