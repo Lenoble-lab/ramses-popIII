@@ -196,6 +196,7 @@ module amr_parameters
   logical ::cooling=.false.
   logical ::neq_chem=.false.            ! Non-equilbrium chemistry activated
   logical ::krome_chem=.true.
+  real(dp) :: vel_streaming_dm=0            ! If add streaming velocity at IC, give the value of the baryon vel, add on x axis
   logical ::isothermal=.false.
   logical ::metal=.false.
   logical ::haardt_madau=.false.
