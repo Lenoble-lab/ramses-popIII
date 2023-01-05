@@ -120,7 +120,6 @@ subroutine init_flow_fine(ilevel)
   rhogas =  sum(krome_mass(1:krome_nmols) * krome_n)
   krome_x = krome_n2x(krome_n, rhogas) !convert number density to mass fraction
 
-  print*, krome_x
   !--------------------------------------
   ! Compute initial conditions from files
   !--------------------------------------
