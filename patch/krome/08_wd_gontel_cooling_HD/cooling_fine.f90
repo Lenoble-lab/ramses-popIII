@@ -603,10 +603,10 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         unoneq(15) = unoneq(15)*6.690243159999999e-24*iscale_d !HE++
 
 
-        if(unoneq(7)/unoneq(6)>1e-3)then
-          print*,i, tgas, t2gas, delta_T2(i), nH(i), T2min(i), Tcmb0*1/aexp, aexp, uold(ind_leaf(i),ndim+2+6)*scale_d/3.347065036376e-24
-          CALL krome_plot_cooling(unoneq(:),tgas,i)
-        endif
+        ! if(unoneq(7)/unoneq(6)>1e-3)then
+        !   print*,i, tgas, t2gas, delta_T2(i), nH(i), T2min(i), Tcmb0*1/aexp, aexp, uold(ind_leaf(i),ndim+2+6)*scale_d/3.347065036376e-24
+        !   CALL krome_plot_cooling(unoneq(:),tgas,i)
+        ! endif
 
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
         uold(ind_leaf(i),ndim+2+1) = unoneq(1)
