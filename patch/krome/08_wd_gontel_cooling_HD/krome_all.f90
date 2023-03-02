@@ -4305,11 +4305,13 @@ contains
     imax = 1000
     Tmin = log10(1d1)
     Tmax = log10(1d8)
-
-    print*, "KROME_cooling/KROME_cooling_plot_"//nchar//".dat"
-    open(33,file="KROME_cooling/KROME_cooling_plot_"//nchar//".dat",status="replace")
-    write(33, *) 'E Hk Dk H HE H2 HD D Hj HEj H2j Dj HDj HEHj HEjj Tgas'
-    write(33, '(99E12.3e3)') n, tgas
+    
+    print *,"plotting cooling..."
+    open(33,file="KROME_cooling_plot.dat",status="replace")
+    ! print*, "KROME_cooling/KROME_cooling_plot_"//nchar//".dat"
+    ! open(33,file="KROME_cooling/KROME_cooling_plot_"//nchar//".dat",status="replace")
+    ! write(33, *) 'E Hk Dk H HE H2 HD D Hj HEj H2j Dj HDj HEHj HEjj Tgas'
+    ! write(33, '(99E12.3e3)') n, tgas
 
     do i=1,imax
       Tgas = 1d1**(i*(Tmax-Tmin)/imax+Tmin)
