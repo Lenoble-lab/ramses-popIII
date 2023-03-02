@@ -3831,7 +3831,7 @@ contains
     !returns cooling in erg/cm3/s
     cools(:) = 0d0
 
-    cools(idx_cool_H2) = cooling_H2(n(:), Tgas) - cooling_H2(n(:), phys_Tcmb)
+    cools(idx_cool_H2) = cooling_H2(n(:), Tgas)
 
     cools(idx_cool_HD) = cooling_HD(n(:), Tgas) - cooling_HD(n(:), phys_Tcmb)
 
@@ -4187,7 +4187,7 @@ contains
     ! However, we extrapolate the limits.
 
     !exit on low temperature
-    ! if(inTgas<phys_Tcmb) return
+    if(inTgas<phys_Tcmb) return
     !extrapolate higher temperature limit
     Tgas = min(inTgas,1d4)
 
