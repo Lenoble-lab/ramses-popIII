@@ -43,7 +43,7 @@ subroutine rt_backup_hydro(filename, filename_desc)
      end if
 
      rt_filename = TRIM(filedir)//'info_rt_'//TRIM(nchar)//'.txt'
-     !call output_rtInfo(rt_filename)
+     call output_rtInfo(rt_filename)
 
      ! File descriptor
      open(newunit=unit_info, file=trim(filename_desc), form='formatted')
@@ -306,7 +306,7 @@ SUBROUTINE output_rt_stats
      end if
      max_cool_loopcnt=0; tot_cool_loopcnt=0; n_cool_cells=0; loopCodes(:)=0
   end if ! output_coolstats
-111 format(' Coolstats: Avg. # loops = ', f21.6, ', max. # loops = ', I10, ', rt_adv = ', L)
+111 format(' Coolstats: Avg. # loops = ', f21.6, ', max. # loops = ', f21.6, ', rt_adv = ', L)
 112 format(' Subcycling codes [Np, Fp, T, Npd, Td, xHII, xe, xH2]% = ', 8(f7.3, ''))
 
   ! Stellar rt feedback statistics:

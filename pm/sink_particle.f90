@@ -2907,3 +2907,195 @@ end subroutine synchronize_sink_info
 !###############################################################################
 !###############################################################################
 !###############################################################################
+#ifdef RT
+subroutine radiative_feedback_sink(ilevel)
+  use pm_commons
+  use amr_commons
+  use hydro_commons
+  use rt_parameters,only: rt_protostar_m1 !hybrid RT
+  use constants, only: clight, pi
+  use units_commons
+  use rt_hydro_commons
+  implicit none
+#ifndef WITHOUTMPI
+  include 'mpif.h'
+#endif
+  integer::ilevel
+  !------------------------------------------------------------------------
+  ! This routine performs radiative feedback from the sink. It vectorizes 
+  ! the loop over all sink cloud particles and calls accrete_sink as soon 
+  !as nvector particles are collected
+  !------------------------------------------------------------------------
+!!$  integer::igrid,jgrid,ipart,jpart,next_part,info,ix,iy,iz
+!!$  integer::ig,ip,npart1,npart2,icpu,lev,isink,ind
+!!$  integer,dimension(1:nvector)::ind_grid,ind_part,ind_grid_part
+  integer::isink,ind,ix,iy,iz,ngrid,iskip
+  integer::i,nx_loc,igrid,ncache,igrp
+  integer,dimension(1:nvector)::ind_grid,ind_cell
+  real(dp)::x,y,z,dx,dxx,dyy,dzz,drr,rr
+  real(dp)::scale,dx_loc,vol_loc,rmax2,rmax,vol_injection
+  real(dp)::q,h_loc,kernelvalue,weight,radiation_source, Tstar,Lum_group
+  real(dp),dimension(1:3)::skip_loc
+  real(dp),dimension(1:twotondim,1:3)::xc
+  logical ,dimension(1:nvector)::ok
+  integer :: lum_injection=0           ! sink luminosity injection distribution (0=uniform, 1=peaked)
+  logical :: stellar_photon=.false.  ! Stellar photons are treated as a separate group (igrp=1). No emission for this group (radiation_source=0)
+  real(dp),parameter:: aR=7.56591469318689378e-015_dp
+  logical :: sinks_opt_thin=.false.  ! Optically-thin (min_optical_depth) sink volumes, relevant for hybrid RT
+
+  if(numbtot(1,ilevel)==0)return
+  if(verbose)write(*,111)ilevel
+
+  ! Mesh spacing in that level
+  nx_loc=(icoarse_max-icoarse_min+1)
+  skip_loc=(/0.0d0,0.0d0,0.0d0/)
+  if(ndim>0)skip_loc(1)=dble(icoarse_min)
+  if(ndim>1)skip_loc(2)=dble(jcoarse_min)
+  if(ndim>2)skip_loc(3)=dble(kcoarse_min)
+  scale=boxlen/dble(nx_loc)
+  
+  ! Computing local volume (important for averaging hydro quantities) 
+  dx=0.5D0**ilevel 
+  dx_loc=dx*scale
+  vol_loc=dx_loc**ndim
+  rmax = ir_cloud*dx_loc
+  rmax2=rmax**2
+  h_loc=rmax/2.0d0
+  ! Cells center position relative to grid center position
+  do ind=1,twotondim  
+     iz=(ind-1)/4
+     iy=(ind-1-4*iz)/2
+     ix=(ind-1-2*iy-4*iz)
+     xc(ind,1)=(dble(ix)-0.5D0)*dx
+     xc(ind,2)=(dble(iy)-0.5D0)*dx
+     xc(ind,3)=(dble(iz)-0.5D0)*dx
+  end do
+  
+  ! Loop over grids
+  ncache=active(ilevel)%ngrid
+  do igrid=1,ncache,nvector
+     ngrid=MIN(nvector,ncache-igrid+1)
+     do i=1,ngrid
+        ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
+     end do
+     
+     ! Loop over cells
+     do ind=1,twotondim  
+        iskip=ncoarse+(ind-1)*ngridmax
+        do i=1,ngrid
+           ind_cell(i)=iskip+ind_grid(i)
+        end do
+        
+           ! Flag leaf cells
+        do i=1,ngrid
+           ok(i)=son(ind_cell(i))==0
+        end do
+        
+        do i=1,ngrid
+           if(ok(i))then
+              ! Get gas cell position
+            !   in_sink(ind_cell(i))=.false. ! for optically-thin sink
+              x=(xg(ind_grid(i),1)+xc(ind,1)-skip_loc(1))*scale
+              y=(xg(ind_grid(i),2)+xc(ind,2)-skip_loc(2))*scale
+              z=(xg(ind_grid(i),3)+xc(ind,3)-skip_loc(3))*scale
+              do isink=1,nsink
+                 ! Check if the cell lies within the sink radius
+                 dxx=x-xsink(isink,1)
+                 if(dxx> 0.5*scale)then
+                    dxx=dxx-scale
+                 endif
+                 if(dxx<-0.5*scale)then
+                    dxx=dxx+scale
+                 endif
+                 dyy=y-xsink(isink,2)
+                 if(dyy> 0.5*scale)then
+                    dyy=dyy-scale
+                 endif
+                 if(dyy<-0.5*scale)then
+                    dyy=dyy+scale
+                 endif
+                 dzz=z-xsink(isink,3)
+                 if(dzz> 0.5*scale)then
+                    dzz=dzz-scale
+                 endif
+                 if(dzz<-0.5*scale)then
+                    dzz=dzz+scale
+                 endif
+                 drr=dxx*dxx+dyy*dyy+dzz*dzz
+                 rr=sqrt(drr)
+                 
+                 if(drr.lt.rmax2)then
+                    q = rr/h_loc
+                    !              
+                    ! Spread luminosity using a M4 spline truncated at 2*h_loc
+                    kernelvalue=0.0d0
+                    
+                    !if ((q.lt.1.0)) kernelvalue = 1.0d0-1.5d0*q**2+0.75d0*q**3 !=0.25d0*(2.0d0-q)**3-(1.0d0-q)**3
+                    !if ((q.ge.1.0)  .and.(q.lt.2.0)) kernelvalue = 0.25d0*(2.0d0-q)**3
+                    if(lum_injection==0)then ! uniform injection
+                       kernelvalue   = 1.0d0
+                       vol_injection = (4.0d0*pi*rmax**3)/3.0d0
+                    else if(lum_injection==1)then ! peaked injection (central oct)
+                       if (abs(dxx).le.0.5*h_loc .and. abs(dyy).le.0.5*h_loc .and. abs(dzz).le.0.5*h_loc) kernelvalue = 1.0d0
+                       if (q.gt.0.5) kernelvalue = 0.0d0
+                       vol_injection = 8.0d0*(rmax/4.0d0)**3
+                    endif
+                    weight = kernelvalue/vol_injection
+                    !weight =1.0d0 ! bypass wightin. Maybe to be reconsidered...
+                    Tstar = 1d5
+                    if(Tstar .gt. 0)then
+                       if(.not. rt_protostar_m1 .or. isink .gt. 1)then                       
+                          if(stellar_photon)then
+                             igrp=1    ! Put all stellar radiative flux in the first group
+                           !   uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + Lum_sink(isink)*weight*dtnew(ilevel)
+                           !   uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + Lum_sink(isink)*weight*dtnew(ilevel)
+                              uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + msink(isink)*weight*dtnew(ilevel)
+                              uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + msink(isink)*weight*dtnew(ilevel)
+
+                          else
+                             do igrp=1,nGroups 
+                              !   Lum_group = radiation_source(Tstar,igrp)/(scale_d*scale_v**2)*(pi*rsink_star(isink)**2*clight/scale_v)
+                                Lum_group = 10/(scale_d*scale_v**2)*(pi*msink(isink)**2*clight/scale_v)
+                                uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + Lum_group*weight*dtnew(ilevel)
+                                uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + Lum_group*weight*dtnew(ilevel)
+                             end do
+                          end if
+                       endif
+#ifdef RT
+                       if(rt_protostar_m1 .and. isink ==1)then
+                          ! We assume that energy is transported with M1 (rather than a number of photons with a mean energy groupe_egy).
+                          ! To be reconsidered when we will do Hii ionisation for later evolution.
+                        !   Lum_group = aR*(Tstar**4)/(scale_d*scale_v**2)*(pi*rsink_star(isink)**2*clight/scale_v)
+                          Lum_group = aR*(Tstar**4)/(scale_d*scale_v**2)*(pi*msink(isink)**2*clight/scale_v)
+                          rtunew(ind_cell(i),1)=rtunew(ind_cell(i),1) + Lum_group*weight*dtnew(ilevel)/((group_egy(1)*ev2erg)/scale_d/scale_v**2)
+                        !   if(sinks_opt_thin) in_sink(ind_cell(i))=.true.
+                       end if
+#endif
+                    end if
+
+                 endif
+                 
+              end do
+           endif
+        end do
+        
+     end do
+     ! End loop over cells
+  end do
+  ! End loop over grids
+111 format('   Entering radiative_feedback_sink for level ',I2)
+
+  ! Update hydro quantities for split cells
+  call upload_fine(ilevel)
+  do igrp=1,nvar
+     call make_virtual_fine_dp(uold(1,igrp),ilevel)
+  enddo
+  
+
+end subroutine radiative_feedback_sink
+#endif
+
+!################################################################
+!################################################################
+!################################################################
+!################################################################

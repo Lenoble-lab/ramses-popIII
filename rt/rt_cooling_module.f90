@@ -578,7 +578,6 @@ contains
        dCdT2 = dCdT2 * mu                            ! dC/dT2 = mu * dC/dT
        metal_tot=0d0 ; metal_prime=0d0               ! Metal cooling
        if(Zsolar(icell) .gt. 0d0) then
-       		print*,'NONZERO METALLICIY'
             call rt_cmp_metals(T2(icell),nH(icell),mu,metal_tot          &
                               ,metal_prime,a_exp)
        end if

@@ -187,8 +187,8 @@ module rt_parameters
 
   ! RT on sinks?
   logical::rt_sink      =.false.   ! Radiative transfer on sinks activated
-  ! logical::rt_protostar_m1=.false. ! Hybrid RT : M1 + FLD
-  ! logical::output_rtvar_in_hydro=.false. ! Output rt variable in hydro files for convenience (temporaray)
+  logical::rt_protostar_m1=.false. ! Hybrid RT : M1 + FLD
+  logical::output_rtvar_in_hydro=.false. ! Output rt variable in hydro files for convenience (temporaray)
 
 
 end module rt_parameters

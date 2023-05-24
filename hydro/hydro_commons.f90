@@ -32,3 +32,10 @@ module const
   real(dp)::sixth = 1/6d0
 end module const
 
+! Units
+module units_commons
+  use amr_parameters, only : dp
+  real(dp):: scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
+  real(dp):: scale_E0,scale_kappa,scale_m,P_cal,C_cal
+end module units_commons
+

@@ -302,7 +302,7 @@ recursive subroutine amr_step(ilevel,icount)
   if(rt .and. rt_star) call update_star_RT_feedback(ilevel)
     ! Now update photon packages on sink particles
   if(rt .and. rt_sink) call update_sink_RT_feedback(ilevel)
-!   if(rt .and. rt_protostar_m1 .and. nsink .gt. 0) call update_sink_RT_feedback(ilevel)
+  if(rt .and. rt_protostar_m1 .and. nsink .gt. 0) call update_sink_RT_feedback(ilevel)
   ! Activates the rt_advect in update_sink_RT_feedback if hybrid RT
 #endif
 
@@ -672,10 +672,11 @@ subroutine rt_step(ilevel)
      t = t + dtnew(ilevel) ! Shift the time forwards one dt_rt
 
      if (i_substep > 1) call rt_set_unew(ilevel)
-
                                call timer('stellar radiation','start')
      if(rt_star) call star_RT_feedback(ilevel,dble(dtnew(ilevel)))
                                call timer('radiative transfer','start')
+   !   if(rt_sink) call sink_RT_feedback(ilevel,dtnew(ilevel))
+     if(rt_protostar_m1 .and. sink) call radiative_feedback_sink(ilevel)
 
 #ifdef NTRACEGROUPS
      !Set file trigger to false so we are not looping over all star particles

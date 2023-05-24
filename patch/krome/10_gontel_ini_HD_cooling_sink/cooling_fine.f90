@@ -3,7 +3,7 @@ subroutine cooling_fine(ilevel)
   use hydro_commons
   use cooling_module
 #ifdef RT
-  use rt_parameters, only: rt_UV_hom,rt_isDiffuseUVsrc
+  ! use rt_parameters, only: rt_UV_hom,rt_isDiffuseUVsrc
   use rt_cooling_module, only: update_UVrates
   use UV_module
 #endif

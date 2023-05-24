@@ -19,7 +19,7 @@ SOLVER = hydro
 # Patch
 PATCH = ../patch/krome/10_gontel_ini_HD_cooling_sink
 # Use RT? 1=Yes, 0=No
-RT = 0
+RT = 1
 # Use MPI? 1=Yes, 0=No
 MPI = 1
 MPIF90 = mpif90
@@ -32,9 +32,9 @@ NMETALS = 0
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
-NIONS = 0
+NIONS = 3
 # Number of photon groups for RT
-NGROUPS = 0
+NGROUPS = 5
 # Number of cosmic ray groups
 NCR = 0
 # Number of additional energies
@@ -168,8 +168,11 @@ AMROBJ = read_params.o init_amr.o init_time.o init_refine.o adaptive_loop.o \
 # Particle-Mesh objects
 PMOBJ = init_part.o output_part.o rho_fine.o synchro_fine.o move_fine.o \
         newdt_fine.o particle_tree.o add_list.o remove_list.o star_formation.o \
-        sink_particle.o feedback.o clump_finder.o clump_merger.o \
-        flag_formation_sites.o init_sink.o output_sink.o
+      feedback.o clump_finder.o clump_merger.o table_1d_module.o \
+           flag_formation_sites.o init_sink.o output_sink.o \
+                 sink_RT_feedback.o 
+
+      # stellar_particle.o singlestar_module.o feedback_module.o 
 # Poisson solver objects
 POISSONOBJ = init_poisson.o phi_fine_cg.o interpol_phi.o force_fine.o \
              multigrid_coarse.o multigrid_fine_commons.o multigrid_fine_fine.o \
@@ -179,7 +182,7 @@ POISSONOBJ = init_poisson.o phi_fine_cg.o interpol_phi.o force_fine.o \
 HYDROOBJ = init_hydro.o init_flow_fine.o write_screen.o output_hydro.o \
            courant_fine.o godunov_fine.o uplmde.o umuscl.o interpol_hydro.o \
            godunov_utils.o condinit.o hydro_flag.o hydro_boundary.o boundana.o \
-           read_hydro_params.o synchro_hydro_fine.o
+           read_hydro_params.o synchro_hydro_fine.o sink_particle.o
 # Conduction objects
 CONDOBJ =  conduction.o cond_split.o cond_split_semi.o conduction_fine.o \
           coupling_fine.o
