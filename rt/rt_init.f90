@@ -65,6 +65,7 @@ SUBROUTINE rt_init
   if(rt .and. rt_nsource .gt. 0) rt_advect=.true.
   if(rt .and. rt_nregion .gt. 0) rt_advect=.true.
   if(rt .and. rt_AGN ) rt_advect=.true.
+  if(rt .and. rt_protostar_m1 ) rt_advect=.true.
   ! UV propagation is checked in set_model
   ! Star feedback is checked in amr_step
 
@@ -146,6 +147,7 @@ SUBROUTINE read_rt_params(nml_ok)
   use rt_cooling_module
   use UV_module
   use SED_module
+  use cloud_module
   implicit none
   logical::nml_ok
   integer::iCount,ilevel
@@ -177,8 +179,8 @@ SUBROUTINE read_rt_params(nml_ok)
        & ,rt_n_source, rt_u_source, rt_v_source, rt_w_source             &
        ! RT boundary (for boundary conditions)                           &
        & ,rt_n_bound,rt_u_bound,rt_v_bound,rt_w_bound                    &
-       & , rt_sink, rt_protostar_m1                        &
-       & ,rt_AGN
+       & , rt_sink                                                       &
+       & ,rt_AGN, rt_protostar_m1
 
 
   ! Set default initialisation of ionisation states:
@@ -319,7 +321,7 @@ SUBROUTINE read_rt_groups()
   if(i .lt. nGroups .and. isHe) then ! Set index for HeII ionizing group
      i=i+1 ; igroup_HeIII=i
   endif
-
+   
   ! Default groups are all blackbodies at 10^5 Kelvin:
   group_csn=0d0 ; group_cse=0d0 ; group_egy=0d0         ! Default all zero
   if(igroup_HI .gt. 0) then

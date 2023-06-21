@@ -3,8 +3,9 @@ subroutine init_sink
   use pm_commons
   use clfind_commons
   use amr_parameters, only:levelmin
-  use constants, only:M_sun
+  use constants, only:M_sun, R_sun
   use mpi_mod
+  use cloud_module
   implicit none
 #ifndef WITHOUTMPI
   integer,parameter::tag=1112,tag2=1113
@@ -18,7 +19,7 @@ subroutine init_sink
   character(LEN=5)::nchar,ncharcpu
 
   integer::sid,slevel
-  real(dp)::sm1,sx1,sx2,sx3,sv1,sv2,sv3,sl1,sl2,sl3
+  real(dp)::sm1,sx1,sx2,sx3,sv1,sv2,sv3,sl1,sl2,sl3,radius
   real(dp)::stform,sacc_rate,sacc_mass,srho_gas,sc2_gas,seps_sink,svg1,svg2,svg3,sm2
   character::co
   character(LEN=200)::comment_line
@@ -39,6 +40,8 @@ subroutine init_sink
   allocate(vsnew(1:nsinkmax,1:ndim,levelmin:nlevelmax))
   allocate(fsink_partial(1:nsinkmax,1:ndim,levelmin:nlevelmax))
   allocate(fsink(1:nsinkmax,1:ndim))
+  allocate(acc_rate(1:nsinkmax))
+  acc_rate=0.
 
   allocate(msum_overlap(1:nsinkmax))
   msum_overlap=0
@@ -78,6 +81,7 @@ subroutine init_sink
   allocate(dMBHoverdt(1:nsinkmax))
   allocate(dMsmbh_overdt(1:nsinkmax))
   allocate(dMBHoverdt_smbh(1:nsinkmax))
+  allocate(dt_acc(1:nsinkmax))
   allocate(eps_sink(1:nsinkmax))
   eps_sink=0d0
   allocate(volume_gas(1:nsinkmax))
@@ -105,9 +109,16 @@ subroutine init_sink
   allocate(ok_blast_agn(1:nsinkmax),ok_blast_agn_all(1:nsinkmax))
   allocate(direct_force_sink(1:nsinkmax))
   allocate(new_born(1:nsinkmax),new_born_all(1:nsinkmax),new_born_new(1:nsinkmax))
+  allocate(lum_sink(1:nsinkmax),lum_sink_all(1:nsinkmax))
+  allocate(rsink_star(1:nsinkmax),Teff_sink(1:nsinkmax))
 
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
+  rsink_star(1:nsinkmax) = rstar_init*R_sun/scale_l ! 2.5 Rsol
+  lum_sink_all(1:nsinkmax)=0.0d0
+  lum_sink(1:nsinkmax)=0.0d0
+  Teff_sink(1:nsinkmax)=0.0d0
+  
   ! Loading sinks from the restart
   if(nrestart>0)then
 
@@ -137,7 +148,7 @@ subroutine init_sink
      read(10,'(A200)')comment_line
      read(10,'(A200)')comment_line
      do
-        read(10,'(I10,20(A1,ES21.10),A1,I10)',end=104)sid,co, sm1,co,&
+        read(10,'(I10,21(A1,ES21.10),A1,I10)',end=104)sid,co, sm1,co,&
                            sx1,co,sx2,co,sx3,co, &
                            sv1,co,sv2,co,sv3,co, &
                            sl1,co,sl2,co,sl3,co, &
@@ -145,7 +156,7 @@ subroutine init_sink
                            sacc_mass,co, &
                            srho_gas,co, sc2_gas,co, seps_sink,co, &
                            svg1,co,svg2,co,svg3,co, &
-                           sm2,co,slevel
+                           sm2,co,radius,slevel
         nsink=nsink+1
         idsink(nsink)=sid
         msink(nsink)=sm1

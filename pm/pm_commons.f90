@@ -9,6 +9,7 @@ module pm_commons
   ! Sink particle related arrays
   real(dp),allocatable,dimension(:)    ::msink,xmsink
   real(dp),allocatable,dimension(:)    ::msink_new,msink_all
+  real(dp),allocatable,dimension(:)    ::msink_star,rsink_star,sink_star_accrate,tsink_star
   real(dp),allocatable,dimension(:)    ::msmbh,msmbh_new,msmbh_all
   real(dp),allocatable,dimension(:)    ::oksink_new,oksink_all
   real(dp),allocatable,dimension(:)    ::tsink,tsink_new,tsink_all
@@ -38,6 +39,14 @@ module pm_commons
   integer::nindsink=0
   integer::sinkint_level=0         ! maximum level currently active is where the global sink variables are updated
   real(dp)::ssoft                  ! sink softening lenght in code units
+
+  real(dp),allocatable,dimension(:)::dt_acc                ! maximum timestep allowed by the sink
+  real(dp),allocatable,dimension(:)::lum_sink,lum_sink_new,lum_sink_all !sink luminosity
+  real(dp),allocatable,dimension(:)::Teff_sink !sink stellar effective temperature
+  real(dp),allocatable,dimension(:)::acc_rate,acc_lum,int_lum !sink accretion rate and luminosity
+  integer,allocatable,dimension(:)::nburst
+  real(dp),allocatable,dimension(:,:)::weightp  ! weight of cloud parts for sink accretion only
+
 
   ! Particles related arrays
   real(dp),allocatable,dimension(:,:)  ::xp       ! Positions

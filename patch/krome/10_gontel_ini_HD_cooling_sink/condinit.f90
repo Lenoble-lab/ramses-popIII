@@ -42,7 +42,7 @@ subroutine condinit(x,u,dx,nn)
   ! cloud density equal to unity
   d0 = 1.0
   ! cloud rotation
-  beta_dense_core=0.1
+  beta_dense_core=0.01
   omega0 = sqrt(beta_dense_core*4.*pi)
   ! cloud pressure
   alpha_dense_core=0.0001
@@ -70,12 +70,12 @@ subroutine condinit(x,u,dx,nn)
      !q(i,nvar+3) = B0
 
      IF(rs .le. r0) THEN 
-       !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
-       q(i,id) = d0
+      !  q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
+       q(i,id) = d0*r0**2/(r0**2+rs**2)
        q(i,iu) = omega0 * yy
        q(i,iv) = -omega0 * xx
        q(i,iw) = 0.0
-       q(i,ip) = p0
+       q(i,ip) = alpha_dense_core*q(i,id)*8.*pi/15.
      ELSE
        q(i,id) = d0/100.
        xx = r0 * xx / rc

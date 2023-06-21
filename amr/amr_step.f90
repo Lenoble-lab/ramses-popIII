@@ -3,6 +3,7 @@ recursive subroutine amr_step(ilevel,icount)
   use pm_commons
   use hydro_commons
   use poisson_commons
+  use cloud_module
 #ifdef RT
   use rt_hydro_commons
   use SED_module
@@ -175,6 +176,9 @@ recursive subroutine amr_step(ilevel,icount)
 
      endif
 
+   ! Important can't be done in sink routines because it must be done after dump all
+     if(sink)acc_rate=0.
+
   endif
 
   !----------------------------
@@ -301,8 +305,9 @@ recursive subroutine amr_step(ilevel,icount)
                                call timer('SEDs','start')
   if(rt .and. rt_star) call update_star_RT_feedback(ilevel)
     ! Now update photon packages on sink particles
-  if(rt .and. rt_sink) call update_sink_RT_feedback(ilevel)
-  if(rt .and. rt_protostar_m1 .and. nsink .gt. 0) call update_sink_RT_feedback(ilevel)
+!   if(rt .and. rt_sink) call update_sink_RT_feedback(ilevel)
+!   if(rt .and. rt_protostar_m1 .and. nsink .gt. 0)     call update_sink_RT_feedback(ilevel)
+
   ! Activates the rt_advect in update_sink_RT_feedback if hybrid RT
 #endif
 
@@ -644,6 +649,7 @@ subroutine rt_step(ilevel)
   use UV_module
   use SED_module,     only: star_RT_feedback
   use mpi_mod
+  use cloud_module
   implicit none
   integer, intent(in) :: ilevel
 
@@ -676,8 +682,8 @@ subroutine rt_step(ilevel)
      if(rt_star) call star_RT_feedback(ilevel,dble(dtnew(ilevel)))
                                call timer('radiative transfer','start')
    !   if(rt_sink) call sink_RT_feedback(ilevel,dtnew(ilevel))
-     if(rt_protostar_m1 .and. sink) call radiative_feedback_sink(ilevel)
-
+   !   if(rt_protostar_m1 .and. sink) call radiative_feedback_sink(ilevel)
+     
 #ifdef NTRACEGROUPS
      !Set file trigger to false so we are not looping over all star particles
      !on every substep.  We only need to do this on the first substep if we 

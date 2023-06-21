@@ -7,6 +7,8 @@ subroutine condinit(x,u,dx,nn)
   use hydro_commons
   use poisson_parameters
   use const
+  use constants, only: mH, kB, factG_in_cgs
+
   ! use krome_user                            ! Krome user module
   implicit none
   integer ::nn                            ! Number of cells
@@ -30,6 +32,9 @@ subroutine condinit(x,u,dx,nn)
   integer :: ivar, np
   real(dp),dimension(1:nvector,1:nvar+3),save::q   ! Primitive variables
   real(dp) :: beta_dense_core,alpha_dense_core,crit,delta_rho
+  real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+
+  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
   id=1; iu=2; iv=3; iw=4; ip=5
   x0=0.5*boxlen
@@ -41,12 +46,13 @@ subroutine condinit(x,u,dx,nn)
   r0 = 1.0
   ! cloud density equal to unity
   d0 = 1.0
-  ! cloud rotation
-  beta_dense_core=0.05 ! 0.1
+  ! cloud rotation, beta is the ratio E_cin/E_g
+  beta_dense_core=0.1 ! 0.1
   omega0 = sqrt(beta_dense_core*4.*pi)
-  ! cloud pressure
-  alpha_dense_core=0.00005  ! 0.0001
+
+  ! cloud pressure to ensure initial temperature to 200 K
   p0 = alpha_dense_core*d0*8.*pi/15.
+  p0 = 200/scale_T2 * d0
   ! vertical magnetic field
   ! B0 = sqrt(4.*pi/5.)/0.53*crit
 
@@ -71,19 +77,21 @@ subroutine condinit(x,u,dx,nn)
 
      IF(rs .le. r0) THEN 
        !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
+      !  q(i,id) = d0*r0**2/(r0**2+rs**2)
        q(i,id) = d0
        q(i,iu) = omega0 * yy
        q(i,iv) = -omega0 * xx
        q(i,iw) = 0.0
+      !  q(i,ip) = alpha_dense_core*q(i,id)*8.*pi/15.
        q(i,ip) = p0
      ELSE
-       q(i,id) = d0/100.
+       q(i,id) = d0/1000.
        xx = r0 * xx / rc
        yy = r0 * yy / rc
        q(i,iu) = 0.0! omega0 * yy
        q(i,iv) = 0.0!-omega0 * xx
        q(i,iw) = 0.0
-       q(i,ip) = p0/100.
+       q(i,ip) = p0/1000.
      ENDIF
   ENDDO
 

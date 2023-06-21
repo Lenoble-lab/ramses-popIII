@@ -944,8 +944,8 @@ SUBROUTINE cmp_chem_eq(TK, nH, t_rad_spec, nSpec, nTot, mu, Zsol)
      if(isHe) then
         D_HeI   = b_HEI*n_E_min  + g_HEI           !  HeI destr. (s-1)
         if(cosmic_rays) D_HeI = D_HeI + 1.1 * cosray_HI
-        C_HeIII = b_HEII*n_E_min + g_HEII          !  HeIII cre. (s-1)
-        f_HeI   = D_HeI / a_HeI / n_E_min          !  Destr/Cre [unitless]
+        C_HeIII = max(b_HEII*n_E_min + g_HEII, tiny(0.0d0))        !  HeIII cre. (s-1)
+        f_HeI   = max(D_HeI / a_HeI / n_E_min, tiny(0.0d0))          !  Destr/Cre [unitless]
         f_HeIII = a_HeII * n_E_min / C_HeIII       !  Destr/Cre [unitless]
 
         n_HEI   = nHe / (1d0 + f_HeI + f_HeI/f_HeIII)

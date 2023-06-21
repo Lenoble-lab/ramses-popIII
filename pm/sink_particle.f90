@@ -117,6 +117,9 @@ subroutine create_sink
   ! So they match their parent sink properties
   call update_cloud(levelmin)
 
+  ! Effective accretion rate during last coarse step
+  acc_rate(1:nsink)=delta_mass(1:nsink)/dtnew(levelmin)
+
   ! Compute and print accretion rates
   call compute_accretion_rate(.true.)
 
@@ -551,7 +554,7 @@ subroutine collect_acczone_avg_np(ind_grid,ind_part,ind_grid_part,ng,np,ilevel)
            ! Get sink index
            isink=-idp(ind_part(j))
 
-           ! Get cloud particle CIC weight
+         ! Get cloud particle CIC weight
            weight=vol_cloud*vol(j,ind)
 
            ! Compute sink average quantities
@@ -717,10 +720,10 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
   use amr_commons
   use pm_commons
   use hydro_commons
-  use constants, only: pi, twopi, c_cgs, factG_in_cgs, M_sun, mH, sigma_t, ev2erg
+  use constants, only: pi, twopi, c_cgs, factG_in_cgs, M_sun, mH, sigma_t, ev2erg, clight
 #ifdef RT
   use rt_hydro_commons,only: rtunew
-  use rt_parameters,only: nGroups, iGroups, group_egy, rt_AGN, group_egy_AGNfrac
+  use rt_parameters,only: nGroups, iGroups, group_egy, rt_AGN, group_egy_AGNfrac, rt_protostar_m1
 #endif
   implicit none
   !-----------------------------------------------------------------------------
@@ -855,7 +858,7 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
 
            ! Cloud particle CIC weight
            weight=vol_cloud*vol(j,ind)
-
+           
            ! Get sink average density
            density=rho_gas(isink)
            volume=volume_gas(isink)
@@ -881,7 +884,12 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
               end if
 
               if (threshold_accretion.and.d_sink>0.0)then
-                 m_acc=c_acc*weight*(d-d_sink)
+                  if (d-d_sink >0 ) then
+                     m_acc=c_acc*(d-d_sink)*weight
+                     dMsink_overdt(isink) = dMsink_overdt(isink) + m_acc/dtnew(ilevel)
+                  else
+                     m_acc = 0
+                  endif
               end if
 
               if(agn.and.msink(isink).gt.0)then
@@ -960,17 +968,28 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
                        end if
                     end if
                  end if
+               end if
 #ifdef RT
-                 if(rt_AGN)then
-                    dert=0.1d0*delta_mass(isink)*(c_cgs/scale_v)**2
-                    do igroup=1,nGroups
-                       Np_inj=dert * group_egy_AGNfrac(igroup) / (scale_evtocode*group_egy(igroup)) / (vol_loc*scale_vol) / scale_Np*weight/volume
-                       rtunew(indp(j,ind),iGroups(igroup))=rtunew(indp(j,ind),iGroups(igroup))+Np_inj
-                    enddo
-                 end if
+               if(rt_AGN.and.agn)then
+                  dert=0.1d0*delta_mass(isink)*(c_cgs/scale_v)**2
+                  do igroup=1,nGroups
+                     Np_inj=dert * group_egy_AGNfrac(igroup) / (scale_evtocode*group_egy(igroup)) / (vol_loc*scale_vol) / scale_Np*weight/volume
+                     rtunew(indp(j,ind),iGroups(igroup))=rtunew(indp(j,ind),iGroups(igroup))+Np_inj
+                  enddo
+               end if
+
+               if(rt_protostar_m1)then
+                  ! To be reconsidered when we will do Hii ionisation for later evolution.
+                  ! weight = 1
+                  ! real(dp),parameter:: Tstar = 1d5
+                  ! real(dp),parameter:: aR=7.56591469318689378e-015_dp !erg cm**-3 K**-4
+                  Np_inj = 7.56591469318689378e-015*(1d5**4) / (scale_d*scale_v**2) * (pi*rsink_star(isink)**2*clight/scale_v) /scale_Np
+                  do igroup=1,nGroups
+                     rtunew(indp(j,ind),iGroups(igroup))=rtunew(indp(j,ind),iGroups(igroup)) + Np_inj*dtnew(ilevel)/((group_egy(1)*ev2erg)/scale_d/scale_v**2)
+                  enddo
+               end if
 #endif
-              end if
-           end if
+            end if
         endif
      end do
   end do
@@ -983,8 +1002,10 @@ subroutine compute_accretion_rate(write_sinks)
   use pm_commons
   use amr_commons
   use hydro_commons
-  use constants, only: pi, twopi, c_cgs, factG_in_cgs, M_sun, mH, sigma_T
+  use constants, only: pi, twopi, c_cgs, factG_in_cgs, M_sun, mH, sigma_T, L_sun, R_sun, yr2sec
   use mpi_mod
+  use cloud_module
+  use rt_parameters, only: rt_protostar_m1
   implicit none
   logical::write_sinks
 
@@ -995,6 +1016,7 @@ subroutine compute_accretion_rate(write_sinks)
   !-----------------------------------------------------------------------------
 
   integer::i,nx_loc,isink
+  integer::imdot,im1,im2
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,scale_m
   real(dp)::factG,d_star,boost
   real(dp)::r2,vrel2,c2,density,volume,ethermal,dx_min,scale,mgas,rho_inf,v_bondi
@@ -1002,6 +1024,9 @@ subroutine compute_accretion_rate(write_sinks)
   real(dp),dimension(1:ndim)::velocity
   real(dp),dimension(1:nsinkmax)::dMEDoverdt,dMEDoverdt_smbh
   real(dp)::T2_gas,delta_mass_min
+  real(dp)::mass,log_mdot,mean_mdot,mass_reduced,star_mass
+  real(dp)::de1,de2,dd1,dd2,mass_table,Lum,radius,mdot_real,y1,y2,z2,z1,a,b,surface
+
 
   ! Gravitational constant
   factG=1d0
@@ -1072,6 +1097,7 @@ subroutine compute_accretion_rate(write_sinks)
      ! Compute final sink accretion rate
      if(bondi_accretion)dMsink_overdt(isink)=dMBHoverdt(isink)
      if(eddington_limit)dMsink_overdt(isink)=min(dMBHoverdt(isink),dMEDoverdt(isink))
+   !   if(threshold_accretion)dMsink_overdt(isink)=(density-d_sink)*volume
 
      if(smbh.and.mass_smbh_seed>0.0)then
         r2_smbh=(factG*msmbh(isink)/v_bondi**2)**2
@@ -1089,23 +1115,241 @@ subroutine compute_accretion_rate(write_sinks)
      volume_gas(isink)=volume
      vel_gas(isink,1:ndim)=velocity(1:ndim)
 
-     if (agn.and.dMsink_overdt(isink)>0.0)then
-        ! Check whether we should have AGN feedback
-        if(T2_min<=0.0)then ! If zero or less, we always deposit feedback
-           ok_blast_agn(isink)=.true.
-        else ! Checking temperature of surrounding gas
-           ok_blast_agn(isink)=.false.
-           T2_gas=ethermal*scale_T2 ! in Kelvin
-           delta_mass_min = mgas*(T2_min-T2_gas)/(T2_AGN-T2_min)
-           if((T2_gas.ge.T2_min).or.(delta_mass(isink).ge.mgas*(T2_min-T2_gas)/(T2_AGN-T2_min)))then
-              ok_blast_agn(isink)=.true.
-           end if
-        end if
-     end if
+      ! make sure, accretion rate is positive
+      dMsink_overdt(isink)=max(0.d0,dMsink_overdt(isink))
 
-     if(msink(isink).ge.max_mass_nsc*M_sun/scale_m.and.mass_smbh_seed>0.0)dMsink_overdt(isink)=0.0
+      ! compute maximum timestep allowed by sink
+      if (dMsink_overdt(isink)>0.0)then
 
+         ! make sure that sink doesnt accrete more than the gas mass within one timestep
+         if (bondi_accretion) then
+            dt_acc(isink)=c_acc*mgas/dMsink_overdt(isink)
+         endif
+         ! make sure that sink doesnt accrete more than its own mass within one timestep
+         dt_acc(isink)=min(dt_acc(isink),(c_acc*msink(isink)/dMsink_overdt(isink)))
+
+         ! make sure that agn feedback doesn't increase the thermal energy of the gas too much
+         if(agn)then
+
+            ! check whether we should have AGN feedback
+            ok_blast_agn(isink)=.false.
+            T2_gas=ethermal*scale_T2 ! in Kelvin
+            delta_mass_min = mgas*(T2_min-T2_gas)/(T2_AGN-T2_min)
+            if((T2_gas.ge.T2_min).or.(delta_mass(isink).ge.mgas*(T2_min-T2_gas)/(T2_AGN-T2_min)))then
+               ok_blast_agn(isink)=.true.
+            end if
+            if(myid==1.and.verbose_AGN.and.ok_blast_agn(isink).and.delta_mass(isink).gt.0.)then
+               write(*,'("***BLAST***",I4,1X,4(1PE12.5,1X))')isink &
+                  & ,msink(isink)*scale_d*scale_l**3/2d33 &
+                  & ,delta_mass(isink)*scale_d*scale_l**3/2d33 &
+                  & ,((delta_mass(isink)*T2_AGN+mgas*T2_gas) &
+                  & /(delta_mass(isink)+mgas))
+            endif
+
+            ! make sure that sink doesnt blast more than the gas internal energy within one timestep
+!              if((T2_gas.ge.T2_min).or.(delta_mass(isink).ge.delta_mass_min))then
+!                 dt_acc(isink)=min(dt_acc(isink),(c_acc*mgas*T2_gas/(dMsink_overdt(isink)*T2_AGN)))
+!              end if
+         end if
+      end if
   end do
+
+   if(PMS_evol .and. rt_protostar_m1)then
+     if(Hosokawa_track)then
+        ! Compute internal luminosity from Hosokawa PMS tracks
+        do isink=1,nsink
+           star_mass=facc_star*msink(isink)
+!           if((star_mass*scale_m/M_sun) .gt. 1.d-2)then! .and. (t-tsink(isink))*(scale_t/yr2sec) .gt. larson_lifetime)then 
+              if(star_mass*scale_m/M_sun .gt. 7.1d-2)then
+                 mean_mdot = star_mass/(t-tsink(isink))*scale_m/M_sun &
+                      & /(scale_t/yr2sec) !in msun/year
+                 mass = star_mass*scale_m/M_sun
+                 
+                 mass=log10(mass)
+                 log_mdot = log10(mean_mdot)
+                 imdot = floor(log_mdot) + 8
+                 
+                 if(imdot .lt. 1)then
+                    imdot=1              
+                    mass_table=-10.0
+                    i=1
+                    do while(mass_table .lt. mass)
+                       if((i+1) .gt. nb_ligne_PMS(imdot))then
+                          lum = data_PMS(imdot,i+1,3)
+                          radius = data_PMS(imdot,i+1,4)
+                          GOTO 110
+                       end if
+                       i=i+1
+                       mass_table = data_PMS(imdot,i,1)
+                    end do
+  
+ !                   if(myid==1)print*,'imdot lt 1',i,imdot,star_mass*scale_m/M_sun
+                  
+                    z1 = data_PMS(imdot,i  ,3)
+                    z2 = data_PMS(imdot,i-1,3)
+                    
+                    y1 = data_PMS(imdot,i  ,1)
+                    y2 = data_PMS(imdot,i-1,1)
+                    
+                    a = (z2-z1)/(y2-y1)
+                    b=z2-a*y2
+                 
+                    lum = a*mass + b
+                    
+                    z1 = data_PMS(imdot,i  ,4)
+                    z2 = data_PMS(imdot,i-1,4)
+                    a = (z2-z1)/(y2-y1)
+                    b=z2-a*y2
+                    
+                    radius = a*mass + b
+                    
+                    
+ !          print*,'Luminosity=',lum,'Lsol',', mass=',mass,'Msol'
+                    
+                 else if(imdot .ge. 5)then
+                    imdot=5
+                    
+                    mass_table=-10.0
+                    i=1
+!                    if(myid==1)print*,i,mass_table,mass, nb_ligne_PMS(imdot),log_mdot
+                    do while(mass_table .lt. mass)
+                       if((i+1) .gt. nb_ligne_PMS(imdot))then
+                          lum = data_PMS(imdot,i+1,3)
+                          radius = data_PMS(imdot,i+1,4)
+                          GOTO 110
+                       end if
+                        i=i+1
+                        mass_table = data_PMS(imdot,i,1)
+                    end do
+!                    if(myid==1)print*,'imdot ge 5',i,imdot,star_mass*scale_m/M_sun
+                    z1 = data_PMS(imdot,i  ,3)
+                    z2 = data_PMS(imdot,i-1,3)
+                    
+                    y1 = data_PMS(imdot,i  ,1)
+                    y2 = data_PMS(imdot,i-1,1)
+                    
+                    a = (z2-z1)/(y2-y1)
+                    b=z2-a*y2
+                    
+                    lum = a*mass + b
+                    
+                    z1 = data_PMS(imdot,i  ,4)
+                    z2 = data_PMS(imdot,i-1,4)
+                    a = (z2-z1)/(y2-y1)
+                    b=z2-a*y2
+                    
+                    radius = a*mass + b
+                    
+                 else !if(imdot .gt. 1 .and. imdot .lt. 5)then
+                    mdot_real = float(imdot-8)
+                    
+                    !   mdot=log10(mdot)
+                    dd1 = log_mdot - (mdot_real)
+                    
+                    i=1
+                    mass_table = data_PMS(imdot,i,1)
+                    do while(mass_table .lt. mass)
+                       if((i+1) .gt. nb_ligne_PMS(imdot))then
+                          GOTO 130
+                       end if
+                       i=i+1
+                       mass_table = data_PMS(imdot,i,1)
+                    end do
+130                 dd2 = mass - mass_table
+                    im1=i
+                    
+                    i=1
+                    mass_table = data_PMS(imdot+1,i,1)
+                    do while(mass_table .lt. mass)
+                       dd2 = mass - mass_table      
+                       if((i+1) .gt. nb_ligne_PMS(imdot))then
+                          GOTO 140
+                       end if
+                       i=i+1
+                       mass_table = data_PMS(imdot+1,i,1)
+                    end do
+                    
+140                 im2=i
+                    
+                    de1 = 1.0d0 - dd1
+                    de2 = 1.0d0 - dd2
+                    Lum = 0.d0
+                    
+!if(myid==1)print*,im1,im2,imdot,star_mass*scale_m/M_sun
+                    Lum = Lum + de1*de2*data_PMS(imdot  ,im1  ,3)
+                    Lum = Lum + dd1*de2*data_PMS(imdot+1,im2  ,3)
+                    Lum = Lum + de1*dd2*data_PMS(imdot  ,im1-1,3)
+                    Lum = Lum + dd1*dd2*data_PMS(imdot+1,im2-1,3)
+                    
+                    radius = 0.d0
+                    
+                    radius = radius + de1*de2*data_PMS(imdot  ,im1  ,4)
+                    radius = radius + dd1*de2*data_PMS(imdot+1,im2  ,4)
+                    radius = radius + de1*dd2*data_PMS(imdot  ,im1-1,4)
+                    radius = radius + dd1*dd2*data_PMS(imdot+1,im2-1,4)
+                    
+                 end if
+                 
+110              int_lum(isink) = (10.0d0**(lum))*L_sun/(scale_d*scale_v**2*scale_l**3/scale_t)
+                 radius=(10.0d0**radius)*R_sun/scale_l
+ !             end ifs
+!              acc_lum(isink) = facc_star_lum*star_mass*star_mass/(t-tsink(isink))/radius!acc_rate(isink)/radiu
+              acc_lum(isink) = facc_star_lum*star_mass*facc_star*acc_rate(isink)/radius
+
+!              print*,'Acc_lum',facc_star_lum,star_mass,(t-tsink(isink)),radius!acc_rate(isink)/radius
+              lum_sink(isink)=acc_lum(isink)+int_lum(isink)
+              surface = 4.*pi*(radius*scale_l)**2 ! stellar surface in cgs
+              Teff_sink(isink) = (lum_sink(isink) *(scale_d*scale_v**2*scale_l**3/scale_t) /(5.6705d-5*surface))**0.25
+              rsink_star(isink) = radius
+           else
+              int_lum(isink)    = 0.0d0
+              acc_lum(isink)    = 0.0d0
+              lum_sink(isink)   = acc_lum(isink)+int_lum(isink)
+              Teff_sink(isink)  = 0.0d0
+           end if
+        end do
+     else ! compute luminosity following the empirical Mass-Luminosity relation (Cox & Giuli's book, p. 8) 
+        do isink=1,nsink
+           star_mass=facc_star*msink(isink)
+           if((star_mass*scale_m/M_sun) .gt. 1.d-2 .and. (t-tsink(isink))*(scale_t/yr2sec) .gt. 5000.)then 
+              lum = -10.
+              mass_reduced=star_mass*scale_m/M_sun
+              if((mass_reduced .gt. 2.d-1) .and. (mass_reduced .lt. 6.d-1)  )then
+                 lum=-0.59d0+2.64d0*log10(mass_reduced)
+              else if((mass_reduced .gt. 6.d-1) .and. (mass_reduced .lt. 2.5)  )then
+                 lum=-0.13d0+4.55d0*log10(mass_reduced)
+              else if((mass_reduced .gt. 2.5) .and. (mass_reduced .lt. 20.0d0)  )then
+                 lum=0.27d0+3.60d0*log10(mass_reduced)
+              end if
+              
+              if(lum .ne. -10)then
+                 int_lum(isink)=(10.0d0**(lum))*L_sun/(scale_d*scale_v**2*scale_l**3/scale_t)
+              else
+                 int_lum(isink)=0.0d0
+              end if
+              
+              acc_lum(isink) = 0.0d0
+              radius=-0.66d0 ! Lower limit form Cox book, ~ 0.2 R_sol
+              mass_reduced=star_mass*scale_m/M_sun
+              if((mass_reduced .gt. 2.d-1) .and. (mass_reduced .lt. 1.5)  )then
+                 radius=-0.03d0+0.9d0*log10(mass_reduced)
+              else if((mass_reduced .gt. 1.5d0) .and. (mass_reduced .lt. 5)  )then
+                 radius=0.05d0+0.51d0*log10(mass_reduced)
+              else if((mass_reduced .gt. 5.) .and. (mass_reduced .lt. 20.0d0)  )then
+                 radius=-0.13d0+0.78d0*log10(mass_reduced)
+              end if
+              radius=(10.0d0**radius)*R_sun/scale_l
+              acc_lum(isink) = facc_star_lum*star_mass*acc_rate(isink)/radius
+              lum_sink(isink)=acc_lum(isink)+int_lum(isink)
+              surface = 4.*pi*(radius*scale_l)**2 ! stellar surface in cgs
+              Teff_sink(isink) = (lum_sink(isink) *(scale_d*scale_v**2*scale_l**3/scale_t) /(5.6705d-5*surface))**0.25
+              rsink_star(isink) = radius ! code units
+
+           end if
+        end do
+     end if
+  end if
+
 
   if (write_sinks)then
      call print_sink_properties(dMEDoverdt,dMEDoverdt_smbh,rho_inf,r2)
@@ -1244,7 +1488,7 @@ subroutine print_sink_properties(dMEDoverdt,dMEDoverdt_smbh,rho_inf,r2)
                 & xsink(isink,1:ndim),&
                 & vsink(isink,1:ndim)*scale_v/1d5,&
                 & l_abs/l_max,&
-                & dMsink_overdt(isink)*scale_m/scale_t/(M_sun/yr2sec),&
+                & delta_mass(isink)*scale_m/scale_t/(M_sun/yr2sec),&
                 & (t-tsink(isink))*scale_t/yr2sec
         end do
         write(*,'(" =============================================================================================================================================")')
@@ -1469,7 +1713,8 @@ subroutine make_sink_from_clump(ilevel)
               call true_max(x(1),x(2),x(3),nlevelmax)
 
               ! Give a tiny bit of mass to the sink...
-              delta_d=d*1d-10
+            !   delta_d=d*1d-10
+              delta_d=d*1d-3 !change value, sinon crash ds Krome (ss doute valeur trop proche de zeros)
               msink_new(index_sink)=delta_d*vol_loc
               msmbh_new(index_sink)=delta_d*vol_loc
               delta_mass_new(index_sink)=msmbh_new(index_sink)
@@ -1855,7 +2100,7 @@ subroutine update_sink(ilevel)
         if (.not. direct_force_sink(isink))then
            fsink(isink,1:ndim)=fsink(isink,1:ndim)/dble(ncloud_sink)
         end if
-
+         
         ! Compute timestep for the synchronization
         if (new_born(isink))then
            ! No sync necessary for newly produced sink
@@ -2908,14 +3153,17 @@ end subroutine synchronize_sink_info
 !###############################################################################
 !###############################################################################
 #ifdef RT
+ !function never called is rt in accrete_sink
+ ! keep it for comparison
 subroutine radiative_feedback_sink(ilevel)
   use pm_commons
   use amr_commons
   use hydro_commons
-  use rt_parameters,only: rt_protostar_m1 !hybrid RT
+  use cloud_module,only: lum_injection
   use constants, only: clight, pi
   use units_commons
   use rt_hydro_commons
+  use rt_parameters, only:rt_protostar_m1
   implicit none
 #ifndef WITHOUTMPI
   include 'mpif.h'
@@ -2924,7 +3172,7 @@ subroutine radiative_feedback_sink(ilevel)
   !------------------------------------------------------------------------
   ! This routine performs radiative feedback from the sink. It vectorizes 
   ! the loop over all sink cloud particles and calls accrete_sink as soon 
-  !as nvector particles are collected
+  ! as nvector particles are collected
   !------------------------------------------------------------------------
 !!$  integer::igrid,jgrid,ipart,jpart,next_part,info,ix,iy,iz
 !!$  integer::ig,ip,npart1,npart2,icpu,lev,isink,ind
@@ -2938,13 +3186,13 @@ subroutine radiative_feedback_sink(ilevel)
   real(dp),dimension(1:3)::skip_loc
   real(dp),dimension(1:twotondim,1:3)::xc
   logical ,dimension(1:nvector)::ok
-  integer :: lum_injection=0           ! sink luminosity injection distribution (0=uniform, 1=peaked)
-  logical :: stellar_photon=.false.  ! Stellar photons are treated as a separate group (igrp=1). No emission for this group (radiation_source=0)
-  real(dp),parameter:: aR=7.56591469318689378e-015_dp
-  logical :: sinks_opt_thin=.false.  ! Optically-thin (min_optical_depth) sink volumes, relevant for hybrid RT
+  real(dp)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
+  real(dp),parameter:: aR=7.56591469318689378e-015_dp !erg cm**-3 K**-4
+
+  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 
   if(numbtot(1,ilevel)==0)return
-  if(verbose)write(*,111)ilevel
+  if(verbose)write(*,111) ilevel
 
   ! Mesh spacing in that level
   nx_loc=(icoarse_max-icoarse_min+1)
@@ -3026,7 +3274,7 @@ subroutine radiative_feedback_sink(ilevel)
                  
                  if(drr.lt.rmax2)then
                     q = rr/h_loc
-                    !              
+
                     ! Spread luminosity using a M4 spline truncated at 2*h_loc
                     kernelvalue=0.0d0
                     
@@ -3044,29 +3292,27 @@ subroutine radiative_feedback_sink(ilevel)
                     !weight =1.0d0 ! bypass wightin. Maybe to be reconsidered...
                     Tstar = 1d5
                     if(Tstar .gt. 0)then
-                       if(.not. rt_protostar_m1 .or. isink .gt. 1)then                       
-                          if(stellar_photon)then
-                             igrp=1    ! Put all stellar radiative flux in the first group
-                           !   uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + Lum_sink(isink)*weight*dtnew(ilevel)
-                           !   uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + Lum_sink(isink)*weight*dtnew(ilevel)
-                              uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + msink(isink)*weight*dtnew(ilevel)
-                              uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + msink(isink)*weight*dtnew(ilevel)
+                       if(.not. rt_protostar_m1 .and. isink .gt. 1)then                       
+                        !   if(stellar_photon)then
+                        !      igrp=1    ! Put all stellar radiative flux in the first group
+                        !    !   uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + Lum_sink(isink)*weight*dtnew(ilevel)
+                        !    !   uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + Lum_sink(isink)*weight*dtnew(ilevel)
+                        !       uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + msink(isink)*weight*dtnew(ilevel)
+                        !       uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + msink(isink)*weight*dtnew(ilevel)
 
-                          else
-                             do igrp=1,nGroups 
-                              !   Lum_group = radiation_source(Tstar,igrp)/(scale_d*scale_v**2)*(pi*rsink_star(isink)**2*clight/scale_v)
-                                Lum_group = 10/(scale_d*scale_v**2)*(pi*msink(isink)**2*clight/scale_v)
-                                uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + Lum_group*weight*dtnew(ilevel)
-                                uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + Lum_group*weight*dtnew(ilevel)
-                             end do
-                          end if
+                           do igrp=1,nGroups 
+                           !   Lum_group = radiation_source(Tstar,igrp)/(scale_d*scale_v**2)*(pi*rsink_star(isink)**2*clight/scale_v)
+                              Lum_group = 10/(scale_d*scale_v**2)*(pi*msink(isink)**2*clight/scale_v)
+                              uold(ind_cell(i),5     )=uold(ind_cell(i),5     ) + Lum_group*weight*dtnew(ilevel)
+                              uold(ind_cell(i),8+igrp)=uold(ind_cell(i),8+igrp) + Lum_group*weight*dtnew(ilevel)
+                           end do
                        endif
 #ifdef RT
-                       if(rt_protostar_m1 .and. isink ==1)then
+                       if(rt_protostar_m1)then
                           ! We assume that energy is transported with M1 (rather than a number of photons with a mean energy groupe_egy).
                           ! To be reconsidered when we will do Hii ionisation for later evolution.
-                        !   Lum_group = aR*(Tstar**4)/(scale_d*scale_v**2)*(pi*rsink_star(isink)**2*clight/scale_v)
-                          Lum_group = aR*(Tstar**4)/(scale_d*scale_v**2)*(pi*msink(isink)**2*clight/scale_v)
+                          Lum_group = aR*(Tstar**4)/(scale_d*scale_v**2)*(pi*rsink_star(isink)**2*clight/scale_v)
+                        !   Lum_group = 1d5*aR*(Tstar**4)/(scale_d*scale_v**2)*(pi*msink(isink)**2*clight/scale_v)
                           rtunew(ind_cell(i),1)=rtunew(ind_cell(i),1) + Lum_group*weight*dtnew(ilevel)/((group_egy(1)*ev2erg)/scale_d/scale_v**2)
                         !   if(sinks_opt_thin) in_sink(ind_cell(i))=.true.
                        end if
@@ -3082,7 +3328,7 @@ subroutine radiative_feedback_sink(ilevel)
      end do
      ! End loop over cells
   end do
-  ! End loop over grids
+!   End loop over grids
 111 format('   Entering radiative_feedback_sink for level ',I2)
 
   ! Update hydro quantities for split cells

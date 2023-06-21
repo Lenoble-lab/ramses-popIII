@@ -171,24 +171,40 @@ subroutine flag_formation_sites
      else
         ! Clump has to be peaky enough
         ok=ok.and.relevance(jj)>0
+      !   print*, 'relevance : ', ok
         ! Clump has to contain at least one cell
         ok=ok.and.n_cells(jj)>0
+      !   print*, 'n_cells : ', ok
         ! Clmup must have no existing sink
         ok=ok.and.occupied(jj)==0
+      !   print*, 'occupied : ', ok
         ! Peak has to be dense enough
         ok=ok.and.max_dens(jj)>d_sink
-        ! Clump has to be massive enough
-        ok=ok.and.clump_mass4(jj)>mass_sink_seed*M_sun/(scale_d*scale_l**3)
+      !   print*, 'max_dens : ', ok
+        ! Clump has to be contracting
+        ok=ok.and.contracting(jj)
+      !   print*, 'contracting : ', ok
+        ! Clump has to be virialized
+      !   ok=ok.and.Icl_dd(jj)<0.
+      !   print*, 'Icl_dd : ', ok
+        ! Avoid formation of sinks from gas which is only comressed by thermal pressure rather than gravity.
+        ok=ok.and.grav_term(jj) + kinetic_support(jj)<0.d0
+      !   print*, ' grav_term(jj) + kinetic_support(jj) < 0 : ', ok, grav_term(jj) + kinetic_support(jj)
+
+!!$    ! Romain master version
+      !   ! Clump has to be massive enough
+      !   ok=ok.and.clump_mass4(jj)>mass_sink_seed*M_sun/(scale_d*scale_l**3)
 !!$        ! Clump has to be contracting
-!!$        ok=ok.and.contracting(jj)
+         !   ok=ok.and.contracting(jj)
 !!$        ! Clump has to be virialized
 !!$        ok=ok.and.Icl_dd(jj)<0.
         ! Avoid formation of sinks from gas which is only compressed by thermal pressure rather than gravity.
-        ok=ok.and.(kinetic_support(jj)<-grav_term(jj))
+      !   ok=ok.and.(kinetic_support(jj)<-grav_term(jj))
 !!$        ! Avoid formation of crazy spins
 !!$        ok=ok.and.(kinetic_support(jj)<factG*mass_sink_seed*M_sun/(scale_d*scale_l**3)/(ir_cloud*dx_min/aexp))
         ! Clumps should not be thermally supported against gravity
-        ok=ok.and.(thermal_support(jj)<-grav_term(jj))
+      !   ok=ok.and.(thermal_support(jj)<-grav_term(jj))
+         ! print*, ok, ' : thermal_support'
         ! Then create a sink at the peak position
         if (ok)then
            form(jj)=1
@@ -332,7 +348,7 @@ subroutine compute_clump_properties_round2
 
   ! Conversion factor from user units to cgs units
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-
+   
 #ifdef RT
   call rt_units(scale_Np, scale_Fp)
   ev_to_uu=eV2erg/(scale_d * scale_l**3 * scale_v**2)
@@ -392,7 +408,7 @@ subroutine compute_clump_properties_round2
      call boundary_peak_dp(peak_pos(1,i))
   end do
 #endif
-
+   
   !---------------------------------------------------------------------------
   ! Loop over all test particles to collect information from the cells
   !---------------------------------------------------------------------------

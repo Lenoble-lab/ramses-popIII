@@ -1,11 +1,10 @@
-
 #############################################################################
 # If you have problems with this makefile, contact Romain.Teyssier@gmail.com
 #############################################################################
 # Compilation time parameters
 
 # Do we want a debug build? 1=Yes, 0=No
-DEBUG = 0
+DEBUG = 1
 # Compiler flavor: GNU or INTEL
 COMPILER = GNU
 # Size of vector cache
@@ -17,40 +16,42 @@ NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH = ../patch/krome/11_gontel_ini_HD_cooling_sink_no_RT
+PATCH = ../patch/krome/13_condinit
 # Use RT? 1=Yes, 0=No
-RT = 0
+RT = 1
 # Use MPI? 1=Yes, 0=No
 MPI = 1
 MPIF90 = mpif90
 # Root name of executable
 EXEC = ramses
+# Number of additional energies
+NENER = 0
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE = 0
 # Number of metal species
-NMETALS = 0
+NMETALS = 1
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
-NIONS = 0
+NIONS = 3
 # Number of photon groups for RT
-NGROUPS = 0
+NGROUPS = 5
 # Number of cosmic ray groups
 NCR = 0
 # Number of additional energies
 NENER = 0+$(NCR)
 # Number of passive scalars
-NPSCAL = 12
+NPSCAL = 0
 
 # Compute NVAR
 NVAR = 2+$(NDIM)
 ifeq ($(SOLVER),mhd)
    NVAR = 8
 endif
-NVAR := $(NVAR)+$(NENER)+$(NMETALS)+$(NPSCAL)
 ifeq ($(RT),1)
-   NVAR := $(NVAR)+$(NIONS)
+   NVAR := $(NVAR)+$(NIONS)+$(NMETALS)
 endif
+NVAR := $(NVAR)+$(NENER)+$(NPSCAL)
 
 # Set to one to use 'include "mpif.h"' instead of more recent "use mpi"
 OLD_MPI_SUPPORT = 0
@@ -86,10 +87,10 @@ ifeq ($(COMPILER),GNU)
       F90 = gfortran
       FFLAGS += -DWITHOUTMPI
    endif
-   F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none
+   F90 += -frecord-marker=4 -fbacktrace -ffree-line-length-none -g -fimplicit-none 
    ifeq ($(DEBUG),1)
       F90 += -O0 -fbounds-check -Wuninitialized -Wall
-      FFLAGS += -ffpe-trap=zero,overflow,invalid -finit-real=nan
+      FFLAGS += -ffpe-trap=zero,invalid -finit-real=nan -g -fsanitize=undefined
    else
       F90 += -O3
    endif
@@ -129,36 +130,27 @@ ifeq ($(GRACKLE),1)
    LIBS_GRACKLE = -L$(HOME)/local/lib -lgrackle -lhdf5 -lz -lgfortran -ldl
    LIBS_OBJ     = -I$(HOME)/local/include -DCONFIG_BFLOAT_8 -DH5_USE_16_API -fPIC
 endif
-LIBS = $(LIBMPI) $(LIBS_GRACKLE)
+LIBS = $(LIBMPI) $(LIBS_GRACKLE) -fsanitize=undefined 
 #############################################################################
 # Sources directories are searched in this exact order
-#VPATH = $(shell [ -z $(PATCH) ] || find $(PATCH) -type d):../$(SOLVER):../aton:
-VPATH = $(PATCH):../$(SOLVER):../aton:
+VPATH = $(shell [ -z $(PATCH) ] || find $(PATCH) -type d):../$(SOLVER):../aton:
 ifeq ($(RT),1)
    VPATH += ../rt:
-endif
-ifeq ($(SOLVER),mhd)
-   VPATH += ../conduction:
-endif
-ifneq ($(NCR),0)
-   VPATH += ../cr:
 endif
 VPATH += ../hydro:../pm:../poisson:../amr:../io
 #############################################################################
 # All objects
-KROMEOBJ = opkda1.o opkda2.o opkdmain.o krome_user_commons.o krome_all.o
-MODOBJ = $(KROMEOBJ) mpi_mod.o amr_parameters.o amr_commons.o random.o pm_parameters.o \
-         pm_commons.o poisson_parameters.o dump_utils.o constants.o
+MODOBJ = mpi_mod.o amr_parameters.o amr_commons.o random.o pm_parameters.o \
+         pm_commons.o poisson_parameters.o dump_utils.o constants.o cloud_module.o
 ifeq ($(GRACKLE),1)
    MODOBJ += grackle_parameters.o
 endif
 MODOBJ += poisson_commons.o hydro_parameters.o hydro_commons.o \
           cooling_module.o bisection.o sparse_mat.o clfind_commons.o \
-          gadgetreadfile.o write_makefile.o write_gitinfo.o #write_patch.o 
+          gadgetreadfile.o write_makefile.o write_patch.o write_gitinfo.o
 ifeq ($(RT),1)
    MODOBJ += rt_parameters.o rt_hydro_commons.o coolrates_module.o \
-             rt_spectra.o rt_cooling_module.o rt_flux_module.o sink_RT_feedback.o table_1d_module.o 
-
+             rt_spectra.o rt_cooling_module.o rt_flux_module.o
 endif
 
 AMROBJ = read_params.o init_amr.o init_time.o init_refine.o adaptive_loop.o \
@@ -169,9 +161,10 @@ AMROBJ = read_params.o init_amr.o init_time.o init_refine.o adaptive_loop.o \
 # Particle-Mesh objects
 PMOBJ = init_part.o output_part.o rho_fine.o synchro_fine.o move_fine.o \
         newdt_fine.o particle_tree.o add_list.o remove_list.o star_formation.o \
-        sink_particle.o feedback.o clump_finder.o clump_merger.o \
-           flag_formation_sites.o init_sink.o output_sink.o
-      # stellar_particle.o singlestar_module.o feedback_module.o 
+      feedback.o clump_finder.o clump_merger.o table_1d_module.o \
+           flag_formation_sites.o init_sink.o output_sink.o \
+                 sink_RT_feedback.o sink_particle.o
+
 # Poisson solver objects
 POISSONOBJ = init_poisson.o phi_fine_cg.o interpol_phi.o force_fine.o \
              multigrid_coarse.o multigrid_fine_commons.o multigrid_fine_fine.o \
@@ -181,12 +174,7 @@ POISSONOBJ = init_poisson.o phi_fine_cg.o interpol_phi.o force_fine.o \
 HYDROOBJ = init_hydro.o init_flow_fine.o write_screen.o output_hydro.o \
            courant_fine.o godunov_fine.o uplmde.o umuscl.o interpol_hydro.o \
            godunov_utils.o condinit.o hydro_flag.o hydro_boundary.o boundana.o \
-           read_hydro_params.o synchro_hydro_fine.o 
-# Conduction objects
-CONDOBJ =  conduction.o cond_split.o cond_split_semi.o conduction_fine.o \
-          coupling_fine.o
-# Cosmic ray objects
-CROBJ =  crdiffusion.o crdiff_split.o crdiffusion_fine.o
+           read_hydro_params.o synchro_hydro_fine.o
 # RT objects
 RTOBJ = rt_init_hydro.o rt_init_xion.o rt_init.o rt_init_flow_fine.o \
         rt_output_hydro.o rt_godunov_fine.o rt_interpol_hydro.o \
@@ -199,12 +187,6 @@ sinclude $(PATCH)/Makefile
 AMRLIB = $(AMROBJ) $(HYDROOBJ) $(PMOBJ) $(POISSONOBJ)
 ifeq ($(RT),1)
    AMRLIB += $(RTOBJ)
-endif
-ifeq ($(SOLVER),mhd)
-   AMRLIB += $(CONDOBJ)
-endif
-ifneq ($(NCR),0)
-   AMRLIB += $(CROBJ)
 endif
 # ATON objects
 ATON_MODOBJ = timing.o radiation_commons.o rad_step.o
@@ -240,4 +222,3 @@ FORCE:
 clean:
 	rm -f *.o *.$(MOD) *.i
 #############################################################################
-print-%  : ; @echo $* = $($*)
