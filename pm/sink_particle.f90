@@ -3161,7 +3161,7 @@ subroutine radiative_feedback_sink(ilevel)
   use hydro_commons
   use cloud_module,only: lum_injection
   use constants, only: clight, pi
-  use units_commons
+!   use units_commons
   use rt_hydro_commons
   use rt_parameters, only:rt_protostar_m1
   implicit none

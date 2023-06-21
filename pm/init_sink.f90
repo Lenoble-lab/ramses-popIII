@@ -28,6 +28,7 @@ subroutine init_sink
   allocate(idsink(1:nsinkmax))
   idsink=0 ! Important: need to set idsink to zero
   allocate(msink(1:nsinkmax))
+
   allocate(msmbh(1:nsinkmax))
   allocate(xsink(1:nsinkmax,1:ndim))
   xsink=boxlen/2
@@ -118,7 +119,17 @@ subroutine init_sink
   lum_sink_all(1:nsinkmax)=0.0d0
   lum_sink(1:nsinkmax)=0.0d0
   Teff_sink(1:nsinkmax)=0.0d0
-  
+
+!   if(rt_protostar_m1 .and. PMS_evol)then
+!      allocate(nburst(1:nsinkmax))
+!      allocate(tsink_star(1:nsinkmax))
+!      allocate(sink_star_accrate(1:nsinkmax),msink_star(1:nsinkmax))
+!      nburst(1:nsinkmax)=0     
+!      tsink_star(1:nsinkmax) = 0.0
+!      sink_star_accrate(1:nsinkmax) = 0.0
+!      msink_star(1:nsinkmax) = mprotostar / (scale_d*scale_l**3)
+!   end if
+
   ! Loading sinks from the restart
   if(nrestart>0)then
 
