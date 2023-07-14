@@ -346,6 +346,8 @@ contains
     dT2=T2(icell) ; dunoneq(:)=unoneq(:,icell) ; dNp(:)=Np(:,icell)
     dFp(:,:)=Fp(:,:,icell) ; dp_gas(:)=p_gas(:,icell)
 
+    ! here define xHI, ixHII, ixHe, ixH2
+
        ! add KROME -> push photons fluxes in each bin, 
        ! get the difference (store initial value)
        ! check if variation by more than 20%

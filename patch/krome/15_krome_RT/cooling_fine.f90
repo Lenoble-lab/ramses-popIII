@@ -364,8 +364,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       ! Get the ionization fractions
       do i=1,nleaf
         ! KROME: from code units to 1/cm3 for KROME
-        unoneq(2,i) = uold(ind_leaf(i),iIons+nIons+2)*scale_d/1.6744434563759998e-24 !H-
         unoneq(1,i) = uold(ind_leaf(i),iIons+nIons+1)*scale_d/9.10938188e-28 !E
+        unoneq(2,i) = uold(ind_leaf(i),iIons+nIons+2)*scale_d/1.6744434563759998e-24 !H-
         unoneq(3,i) = uold(ind_leaf(i),iIons+nIons+3)*scale_d/1.673532518188e-24 !H
         unoneq(4,i) = uold(ind_leaf(i),iIons+nIons+4)*scale_d/3.347065036376e-24 !H2
         unoneq(5,i) = uold(ind_leaf(i),iIons+nIons+5)*scale_d/3.346032518188e-24 !D
@@ -510,8 +510,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
 
       do i=1,nleaf
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
-        uold(ind_leaf(i),iIons+nIons+1)  =  unoneq(2,i)*9.10938188e-28*iscale_d !E
-        uold(ind_leaf(i),iIons+nIons+2)  =  unoneq(1,i)*1.6744434563759998e-24*iscale_d !H-
+        uold(ind_leaf(i),iIons+nIons+1)  =  unoneq(1,i)*9.10938188e-28*iscale_d !E
+        uold(ind_leaf(i),iIons+nIons+2)  =  unoneq(2,i)*1.6744434563759998e-24*iscale_d !H-
         uold(ind_leaf(i),iIons+nIons+3)  =  unoneq(3,i)*1.673532518188e-24*iscale_d !H
         uold(ind_leaf(i),iIons+nIons+4)  =  unoneq(4,i)*3.347065036376e-24*iscale_d !H2
         uold(ind_leaf(i),iIons+nIons+5)  =  unoneq(5,i)*3.346032518188e-24*iscale_d !D

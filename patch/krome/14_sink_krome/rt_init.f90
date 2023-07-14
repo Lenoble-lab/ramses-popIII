@@ -59,7 +59,6 @@ SUBROUTINE rt_init
   if(rt_star) use_proper_time=.true.    ! Need proper birth time for stars
 !   if(rt) neq_chem=.true.        ! Equilibrium cooling doesn't work with RT
 
-   print*, "Neq chem = ", neq_chem
   ! To maximize efficiency, rt advection and rt timestepping is turned off
   ! until needed.
   if(rt .and. .not.rt_otsa) rt_advect=.true.
