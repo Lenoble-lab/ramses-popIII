@@ -138,8 +138,8 @@ subroutine condinit(x,u,dx,nn)
     q(1:nn,iIons+nIons+7)  = 2.475d-01    !HE  
     q(1:nn,iIons+nIons+8)  = 3.711d-06    !H+  
     q(1:nn,iIons+nIons+9)  = 2.770d-15    !H2+ 
-    q(1:nn,iIons+nIons+10) =  2.629d-10   !D+  
-    q(1:nn,iIons+nIons+11) =  1.613d-16   !HEH+  
+    q(1:nn,iIons+nIons+10) = 2.629d-10   !D+  
+    q(1:nn,iIons+nIons+11) = 1.613d-16   !HEH+  
 
   endif
 

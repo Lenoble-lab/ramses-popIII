@@ -496,9 +496,9 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       iscale_d = 1d0/scale_d
 
       !push redshift to Krome
-      call krome_set_zredshift(1/aexp - 1)
-      call krome_set_Tcmb(Tcmb0*1/aexp)
-      call krome_set_user_Trad(Tcmb0*1/aexp)
+      ! call krome_set_zredshift(1/aexp - 1)
+      ! call krome_set_Tcmb(Tcmb0*1/aexp)
+      ! call krome_set_user_Trad(Tcmb0*1/aexp)
 
       T2_new(1:nleaf) = T2(1:nleaf)
       call rt_solve_cooling(T2_new, unoneq, Np, Fp, p_gas, dNpdt, dFpdt  &

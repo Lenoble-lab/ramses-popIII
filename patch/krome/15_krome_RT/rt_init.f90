@@ -13,6 +13,7 @@ SUBROUTINE rt_init
   use rt_parameters
   use SED_module
   use UV_module
+  use krome_main
   implicit none
   integer:: i, nvar_count
 !-------------------------------------------------------------------------
@@ -239,40 +240,40 @@ SUBROUTINE read_rt_params(nml_ok)
   ! fractions, and ionization energies, and check if we have enough
   ! ionization variables (NIONS)
   ! Attention with krome, here is the initialisation
-  if(rt .or. neq_chem) then
-     iCount=0
-     if(isH2) then
-        iCount=iCount+1
-        ixHI=iCount    ; ionEvs(ixHI)=ionEv_HI
-     endif
-     iCount=iCount+1    ; ixHII=iCount   ; ionEvs(ixHII)=ionEv_HII
-     if(isHe) then
-        iCount=iCount+1 ; ixHeII=iCount  ; ionEvs(ixHeII)=ionEv_HeII
-        iCount=iCount+1 ; ixHeIII=iCount ; ionEvs(ixHeIII)=ionEv_HeIII
-     endif
-     nIonsUsed = iCount
-     if(nIonsUsed .gt. NIONS) then
-        if(myid==1) then
-           write(*,*) 'Not enough variables for ionization fractions'
-           write(*,*) 'Have NIONS=',NIONS
-           write(*,*) 'STOPPING!'
-        endif
-        nml_ok=.false.
-     endif
-     if(nIonsUsed .lt. NIONS) then
-        if(myid==1) then
-           write(*,*) 'Too many variables for ionization fractions'
-           write(*,*) 'Have NIONS=',NIONS
-           write(*,*) 'Need NIONS=',nIonsUsed
-           write(*,*) 'Probably no harm, so still continuing...'
-        endif
-     endif
-     if(myid==1) then
-        write(*,*) 'Number of ionization fractions is:',nIonsUsed
-        write(*,*) 'The indexes are iHI, iHII, iHeII, iHeIII ='              &
-             , ixHI, ixHII, ixHeII, ixHeIII
-     endif
-  endif
+!   if(rt .or. neq_chem) then
+!      iCount=0
+!      if(isH2) then
+!         iCount=iCount+1
+!         ixHI=iCount    ; ionEvs(ixHI)=ionEv_HI
+!      endif
+!      iCount=iCount+1    ; ixHII=iCount   ; ionEvs(ixHII)=ionEv_HII
+!      if(isHe) then
+!         iCount=iCount+1 ; ixHeII=iCount  ; ionEvs(ixHeII)=ionEv_HeII
+!         iCount=iCount+1 ; ixHeIII=iCount ; ionEvs(ixHeIII)=ionEv_HeIII
+!      endif
+!      nIonsUsed = iCount
+!      if(nIonsUsed .gt. NIONS) then
+!         if(myid==1) then
+!            write(*,*) 'Not enough variables for ionization fractions'
+!            write(*,*) 'Have NIONS=',NIONS
+!            write(*,*) 'STOPPING!'
+!         endif
+!         nml_ok=.false.
+!      endif
+!      if(nIonsUsed .lt. NIONS) then
+!         if(myid==1) then
+!            write(*,*) 'Too many variables for ionization fractions'
+!            write(*,*) 'Have NIONS=',NIONS
+!            write(*,*) 'Need NIONS=',nIonsUsed
+!            write(*,*) 'Probably no harm, so still continuing...'
+!         endif
+!      endif
+!      if(myid==1) then
+!         write(*,*) 'Number of ionization fractions is:',nIonsUsed
+!         write(*,*) 'The indexes are iHI, iHII, iHeII, iHeIII ='              &
+!              , ixHI, ixHII, ixHeII, ixHeIII
+!      endif
+!   endif
 
   call read_rt_groups()
   
@@ -288,6 +289,8 @@ SUBROUTINE read_rt_groups()
   use rt_parameters
   use rt_cooling_module
   use SED_module
+  use krome_main
+  use krome_user
   implicit none
   integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0
 !-------------------------------------------------------------------------
@@ -398,6 +401,12 @@ SUBROUTINE read_rt_groups()
         endif
     enddo
   endif
+
+  if (krome_chem) then
+   call krome_init()
+   ! init rt bins in krome
+   call krome_set_photobinE_lr(groupL0, groupL1)
+   endif
 
   do i=nlevelmax,levelmin,-1
      call updateRTGroups_CoolConstants(i)
