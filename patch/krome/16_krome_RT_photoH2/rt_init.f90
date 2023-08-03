@@ -291,10 +291,14 @@ SUBROUTINE read_rt_groups()
   use SED_module
   use krome_main
   use krome_user
+  use krome_commons
+  use krome_subs
   implicit none
-  integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0
+  integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0, igroup
+  real(kind=8),dimension(nGroups,3),save:: group_csn_krome, group_cse_krome
+
 !-------------------------------------------------------------------------
-  namelist/rt_groups/group_csn, group_cse, group_egy, spec2group         &
+  namelist/rt_groups/group_csn_krome, group_cse_krome, group_egy, spec2group         &
        & , groupL0, groupL1, kappaAbs, kappaSc, group_egy_AGNfrac
   if(myid==1) then
      write(*,'(" Working with ",I2," photon groups and  "                &
@@ -306,108 +310,41 @@ SUBROUTINE read_rt_groups()
      rt = .false.
      return
   endif
-#if NGROUPS>0
-  !  Use H2, HI, HeI, HeII ionization energies  as default group intervals
-  groupL0(1:min(nGroups,nIons))=ionEvs(1:min(nGroups,nIons))! Lower bounds
-  groupL1(1:min(nGroups,nIons-1))=ionEvs(2:min(nGroups+1,nIons)) !   Upper
-  groupL1(min(nGroups,nIons))=0.                    ! Upper bound=infinity
 
-  i=0
-  if(isH2) then ! Set index for H2 dissociating group
-     i=i+1 ; igroup_HI=i
-  endif
-  if(i .lt. nGroups) then ! Set index for HI ionizing group
-     i=i+1 ; igroup_HII=i
-  endif
-  if(i .lt. nGroups .and. isHe) then ! Set index for HeI ionizing group
-     i=i+1 ; igroup_HeII=i
-  endif
-  if(i .lt. nGroups .and. isHe) then ! Set index for HeII ionizing group
-     i=i+1 ; igroup_HeIII=i
-  endif
-   
-  ! Default groups are all blackbodies at 10^5 Kelvin:
-  group_csn=0d0 ; group_cse=0d0 ; group_egy=0d0         ! Default all zero
-  if(igroup_HI .gt. 0) then
-     if(ixHI .gt. 0) then                                ! H2 dissociation
-        group_csn(igroup_HI,ixHI)=2.1d-19
-        group_cse(igroup_HI,ixHI)=2.1d-19
-     endif  
-     group_egy(igroup_HI)=12.44
-  endif
-  if(igroup_HII .gt. 0) then
-     if(ixHI .gt. 0) then                   ! H2 ionization by HI photons
-        group_csn(igroup_HII,ixHI)=5.0d-18
-        group_cse(igroup_HII,ixHI)=5.3d-18
-     endif
-     group_csn(igroup_HII,ixHII)=3.007d-18                ! HI ionization
-     group_cse(igroup_HII,ixHII)=2.781d-18
-     group_egy(igroup_HII)=18.85
-  endif
-  if(igroup_HeII .gt. 0) then
-     if(ixHI .gt. 0) then                  ! H2 ionization by HeI photons
-        group_csn(igroup_HeII,ixHI)=2.9d-18
-        group_cse(igroup_HeII,ixHI)=2.8d-18
-     endif
-     group_csn(igroup_HeII,ixHII)=5.687d-19! HI ionization by HeI photons
-     group_cse(igroup_HeII,ixHII)=5.042d-19
-     if(ixHeII .gt. 0) then                              ! HeI ionization
-        group_csn(igroup_HeII,ixHeII)=4.478d-18   
-        group_cse(igroup_HeII,ixHeII)=4.130d-18
-     endif
-     group_egy(igroup_HeII)=35.079
-  endif
-  if(igroup_HeIII .gt. 0) then
-     if(ixHI .gt. 0) then                 ! H2 ionization by HeII photons
-        group_csn(igroup_HeIII,ixHI)=4.1d-19 
-        group_cse(igroup_HeIII,ixHI)=4.1d-19
-     endif
-     group_csn(igroup_HeIII,ixHII)=7.889d-20  ! HI ioniz. by HeII photons
-     group_cse(igroup_HeIII,ixHII)=7.456d-20
-     if(ixHeII .gt. 0) then                  ! HeI ioniz. by HeII photons
-        group_csn(igroup_HeIII,ixHeII)=1.197d-18 
-        group_cse(igroup_HeIII,ixHeII)=1.142d-18
-     endif
-     if(ixHeIII .gt. 0) then                            ! HeII ionization
-        group_csn(igroup_HeIII,ixHeIII)=1.055d-18     
-        group_cse(igroup_HeIII,ixHeIII)=1.001d-18
-     endif
-     group_egy(igroup_HeIII)=65.666
-  endif
-#endif
-
-  do i=1,min(nIons,nGroups)
-     spec2group(i)=i                   ! Species contributions to groups
-  end do
 
   ! Read namelist file
   rewind(1)
   read(1,NML=rt_groups,END=101)
 101 continue              ! no harm if no rt namelist
+   ! group_csn and group_cse :  HI, HeI, HeII [cm^2]
 
-  if(minval(group_egy) .le. 0d0 .and. myid==1) then
-     print*,'========================================================='
-     print*,'WARNING! Some photon groups have zero or negative energy!'
-     print*,'This could have unwanted effects, so be careful!!!'
-     print*,'========================================================='
-  endif
+   do igroup=1,nGroups
+      group_csn(igroup, get_index('H')) = group_csn_krome(igroup, 1)
+      group_csn(igroup, get_index('H+')) = group_csn_krome(igroup, 1)
+      group_csn(igroup, get_index('HE')) = group_csn_krome(igroup, 2)
+      group_csn(igroup, get_index('HE+')) = group_csn_krome(igroup, 3)
 
-  if(isH2) then
-     do i=1,nGroups
-        if((groupL0(i) .ge. 11.2) .and. (groupL1(i) .le. 13.6)          &
-           .and. (groupL0(i) .le. 13.6) .and. (groupL1(i) .ge. 11.2))then
-           ssh2(i) = 4d2 ! H2 self-shielding factor
-           isLW(i) = 1d0 ! Index for LW groups
-        endif
-    enddo
-  endif
+      group_cse(igroup, get_index('H')) = group_cse_krome(igroup, 1)
+      group_cse(igroup, get_index('H+')) = group_cse_krome(igroup, 1)
+      group_cse(igroup, get_index('HE')) = group_cse_krome(igroup, 2)
+      group_cse(igroup, get_index('HE+')) = group_cse_krome(igroup, 3)
+   enddo
 
-  if (krome_chem) then
+   do i=1,nGroups
+      if((groupL0(i) .ge. 11.2) .and. (groupL1(i) .le. 13.6)          &
+         .and. (groupL0(i) .le. 13.6) .and. (groupL1(i) .ge. 11.2))then
+         ssh2(i) = 4d2 ! H2 self-shielding factor
+         isLW(i) = 1d0 ! Index for LW groups
+      endif
+   enddo
+
    call krome_init()
    ! init rt bins in krome
-   call krome_set_photobinE_lr(groupL0, groupL1)
-   endif
+   call krome_set_photobinE_lr(group_egy(:)-1, group_egy(:)+1)
 
+   print*, ' Krome bin, left  : ', krome_get_photoBinE_left()
+   print*, ' Krome bin, mid   : ', krome_get_photoBinE_mid()
+   print*, ' Krome bin, right : ', krome_get_photoBinE_right()
   do i=nlevelmax,levelmin,-1
      call updateRTGroups_CoolConstants(i)
   enddo

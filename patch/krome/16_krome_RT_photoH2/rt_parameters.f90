@@ -1,7 +1,7 @@
 module rt_parameters
   use hydro_parameters
   use constants
-
+  use krome_user
 #ifdef NGROUPS
   integer,parameter::nGroups=NGROUPS          ! # of photon groups (set in Makefile)
 #else
@@ -92,7 +92,7 @@ module rt_parameters
   ! Grop props: avg and energy weigthed photoionization c-section (cm2), avg. energy (ev).
   ! Indexes nGroups, nIons stand for photon group vs species (e.g. 1=H, 2=He).
   integer,dimension(nGroups)::iGroups=1                          ! Start indices of groups
-  real(dp),dimension(nGroups,nIons)::group_csn=0, group_cse=0    !    Cross sections (cm2)
+  real(dp),dimension(nGroups,krome_nmols)::group_csn=0, group_cse=0    !    Cross sections (cm2)
   real(dp),dimension(nGroups)::group_egy=0                       !  Avg photon energy (ev)
   real(dp),dimension(nGroups)::group_egy_AGNfrac=0               !  Fraction of AGN energy
   real(dp),dimension(nGroups)::groupL0=13.60                     ! Wavelength lower limits

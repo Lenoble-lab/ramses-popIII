@@ -5,8 +5,8 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-07-31 13:46:18
-  !  Changeset d0f9dcf
+  !  KROME 14.08.dev on 2023-08-02 16:31:21
+  !  Changeset 2311bcd
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -39,7 +39,7 @@ module krome_commons
   integer,parameter::natoms=4
   integer,parameter::ndust=0
   integer,parameter::ndustTypes=0
-  integer,parameter::nPhotoBins=5
+  integer,parameter::nPhotoBins=1
   integer,parameter::nPhotoRea=8
 
   !cooling index
@@ -1515,8 +1515,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-07-31 13:46:18
-  !  Changeset d0f9dcf
+  !  KROME 14.08.dev on 2023-08-02 16:31:21
+  !  Changeset 2311bcd
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2086,8 +2086,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-07-31 13:46:18
-  !  Changeset d0f9dcf
+  !  KROME 14.08.dev on 2023-08-02 16:31:21
+  !  Changeset 2311bcd
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4700,8 +4700,8 @@ end module KROME_coolingGH
 module KROME_cooling
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 13:46:18
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -5237,8 +5237,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 13:46:18
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -5402,8 +5402,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 13:46:18
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -6972,8 +6972,8 @@ implicit none
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 13:46:18
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -7054,7 +7054,7 @@ integer,parameter::krome_nspec=16
 integer,parameter::krome_natoms=4
 integer,parameter::krome_ndust=0
 integer,parameter::krome_ndustTypes=0
-integer,parameter::krome_nPhotoBins=5
+integer,parameter::krome_nPhotoBins=1
 integer,parameter::krome_nPhotoRates=8
 
 real*8,parameter::krome_boltzmann_eV = 8.617332478d-5 !eV / K
@@ -7394,8 +7394,8 @@ call calc_photobins()
 end subroutine krome_set_photoBinJ
 
 !****************************
-! Romain Lenoble, 08/2023
-! set the number of photons per photo bin 
+! Romain Lenoble, 2023
+! set the number of photons per photo bin
 ! cm2/sr
 subroutine krome_set_photoBinJ_photon(phbin)
 use krome_commons
@@ -9380,8 +9380,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 13:46:18
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino

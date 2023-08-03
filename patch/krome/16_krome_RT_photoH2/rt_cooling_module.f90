@@ -9,6 +9,7 @@ module rt_cooling_module
   use rt_parameters
   use coolrates_module
   use constants
+  use krome_commons
   implicit none
 
   private   ! default
@@ -53,7 +54,7 @@ module rt_cooling_module
   !                not include PEH absorption, as this is done separately.
 
   ! Cooling constants, updated on SED and c-change [cm3 s-1],[erg cm3 s-1]
-  real(kind=8),dimension(nGroups,nIons)::signc,sigec,PHrate
+  real(kind=8),dimension(nGroups,krome_nmols)::signc,sigec,PHrate
 
   real(kind=8),dimension(nIons, 2)::UVrates     !UV backgr. heating/ion. rates
 
@@ -219,29 +220,6 @@ SUBROUTINE rt_solve_cooling(T2, unoneq, Np, Fp, p_gas, dNpdt, dFpdt        &
 
   do i=1,ncell
      indact(i) = i                   !      Set up indexes of active cells
-     ! Ensure all state vars are legal:
-   !   T2(i) = MAX(T2(i), T2_min_fix)
-   !   xion(1:nIons,i) = MIN(MAX(xion(1:nIons,i), x_MIN),1d0)
-   !   if(isH2) then
-   !      ! Ensure the total hydrogen fraction is 1:
-   !      if(xion(ixHI,i)+xion(ixHII,i) .gt. 1d0) then
-   !         if(xion(ixHI,i) .gt. xion(ixHII,i)) then
-   !            xion(ixHI,i)=1d0-xion(ixHII,i)
-   !         else
-   !            xion(ixHII,i)=1d0-xion(ixHI,i)
-   !         endif
-   !      endif ! total hydrogen fraction
-   !   endif ! isH2
-   !   if(isHe) then                                        ! Helium species
-   !      ! Ensure the total helium fraction is 1:
-   !      if(xion(ixHeII,i)+xion(ixHeIII,i) .gt. 1d0) then
-   !         if(xion(ixHeII,i) .gt. xion(ixHeIII,i)) then
-   !            xion(ixHeII,i)=1d0-xion(ixHeIII,i)
-   !         else
-   !            xion(ixHeIII,i)=1d0-xion(ixHeII,i)
-   !         endif
-   !      endif
-   !   endif ! isHe
      if(rt) then
         do ig=1,ngroups
            Np(ig,i) = MAX(smallNp, Np(ig,i))
@@ -346,6 +324,10 @@ contains
     dT2=T2(icell) ; dunoneq(:)=unoneq(:,icell) ; dNp(:)=Np(:,icell)
     dFp(:,:)=Fp(:,:,icell) ; dp_gas(:)=p_gas(:,icell)
 
+    fracMax=0d0   ! Max fractional update, to check if dt can be increased
+    ss_factor=1d0                    ! UV background self_shielding factor
+    if(self_shielding) ss_factor = exp(-nH(icell)/1d-2)
+
     ! here define xHI, ixHII, ixHe, ixH2
 
        ! add KROME -> push photons fluxes in each bin, 
@@ -360,7 +342,7 @@ contains
    recRad(1:nGroups)=0.; phAbs(1:nGroups)=0.
    
    do igroup=1,nGroups      ! -------------------Ionization absorbtion
-      phAbs(igroup) = SUM(nN(:)*signc(igroup,:)*ssh2(igroup)) ! s-1
+      phAbs(igroup) = SUM(dunoneq(:)*signc(igroup,:)*ssh2(igroup)) ! s-1
    end do
 
    dmom(1:nDim)=0d0
@@ -392,7 +374,6 @@ contains
          endif
          fracMax=MAX(fracMax,dUU)   ! To check if ddt can be increased
       end do
-
    end do
 
    do igroup=1,nGroups ! -------Momentum transfer from photons to gas:
@@ -468,21 +449,19 @@ contains
     TK  = dT2 * mu_noneq_old
  
     ! Push photon fluxes to krome in eV/cm2/sr
-    call krome_set_photoBinJ_photon(dNp*rt_c_cgs(ilevel))
+    call krome_set_photoBinJ_photon(dNp(:)*rt_c_cgs(ilevel))
 
     ! KROME: do chemistry
     ! dunoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
     call krome(dunoneq(:), TK, ddt(icell))
  
+   ! print*, krome_get_opacity(dunoneq(:), TK)
     !KROME: compute mu with the chemistry updated
     mu_noneq = krome_get_mu(dunoneq(:))
  
     ! Compute temperature difference
     !  as T_new/mu - T_old/mu
     dT2 = TK/mu_noneq
-
-
-
 
     ! CLEAN UP AND RETURN ************************************************
     dT2 = dT2-T2(icell) ; dunoneq(:) = dunoneq(:)-unoneq(:,icell)
@@ -498,538 +477,8 @@ contains
     dt_ok=.true.
     code=0
 
-  END SUBROUTINE cool_step_krome
+END SUBROUTINE cool_step_krome
 
-
-!   !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-!   SUBROUTINE cool_step(icell)
-!   ! Compute change in cell state in timestep ddt(icell), or set in dt_rec
-!   ! a recommendation for new timestep if ddt(icell) proves too large.
-!   ! T2      => T/mu [K]                                -- dT2 is new value
-!   ! xion    => NION ionization fractions               --     dXion is new
-!   ! Np      => NGROUPS photon number densities [cm-3]  -- dNp is new value
-!   ! Fp      => NGROUPS * ndim photon fluxes [cm-2 s-1] -- dFp is new value
-!   ! p_gas   => ndim gas momenta [cm s-1 g cm-3]        --    dp_gas is new
-!   ! dNpdt   =>  Op split increment in photon densities during dt
-!   ! dFpdt   =>  Op split increment in photon flux magnitudes during dt
-!   ! nH      =>  Hydrogen number densities [cm-3]
-!   ! c_switch=>  Cooling switch (1 for cool/heat, 0 for no cool/heat)
-!   ! Zsolar  =>  Cell metallicities [solar fraction]
-!   ! dt      =>  Timestep size [s]
-!   ! a_exp   =>  Cosmic expansion
-!   ! dt_ok   <=  .f. if timestep constraints were broken, .t. otherwise
-!   ! dt_rec  <=  Recommended timesteps for next iteration
-!   ! code    <= Error code in cool step, if dt_ok=.f.
-!   !
-!   ! The original values, T2, xion etc, must stay unchanged, while dT2,
-!   ! dxion etc contain the new values (the difference at the end of the
-!   ! routine).
-!   !-----------------------------------------------------------------------
-!     use amr_commons
-!     use const
-!     implicit none
-!     integer, intent(in)::icell
-!     real(kind=8),dimension(nDim),save:: dmom
-!     real(kind=8),dimension(nIons),save:: alpha, beta, nN, nI
-!     real(kind=8),save:: dUU, fracMax, x_tot
-!     real(kind=8),save:: mu, TK, nHe, ne, neInit, Hrate
-!     real(kind=8):: xHI, dxHI, xH2=0d0, dXH2=0d0, xHeI, dxHeI
-!     real(kind=8),save:: Crate, dCdT2, X_nHkb, rate, dRate, cr, de=0d0
-!     real(kind=8),save:: photoRate, metal_tot,metal_prime, ss_factor, f_dust
-!     integer,save:: iion,igroup,idim
-!     real(kind=8),dimension(nGroups),save:: recRad, phAbs, phSc, dustAbs
-!     real(kind=8),dimension(nGroups),save:: dustSc, kAbs_loc,kSc_loc
-!     real(kind=8),save:: rho, TR, one_over_C_v, E_rad, dE_T, fluxMag, mom_fact
-!     real(dp),save:: G0, eff_peh, cdex, ncr
-!     logical::newAtomicCons=.true.
-!     !---------------------------------------------------------------------
-!     dt_ok=.false.
-!     nHe=0.25*nH(icell)*Y/X  !         Helium number density
-!     ! U contains the original values, dU the updated ones:
-!     dT2=T2(icell) ; dXion(:)=xion(:,icell) ; dNp(:)=Np(:,icell)
-!     dFp(:,:)=Fp(:,:,icell) ; dp_gas(:)=p_gas(:,icell)
-!     ! nN='neutral' species (pre-ionized), nI=their ionized counterparts
-!     ! nN(1) == nN(ixHI)    == nH2         ! nI(1) == nI(ixHI)    == nHI
-!     ! nN(2) == nN(ixHII)   == nHI         ! nI(2) == nI(ixHII)   == nHII
-!     ! nN(3) == nN(ixHeII)  == nHeI        ! nI(3) == nI(ixHeII)  == nHeII
-!     ! nN(4) == nN(ixHeIII) == nHeII       ! nI(4) == nI(ixHeIII) == nHeIII
-!     ! Hydrogen chemistry
-!     xHI = MAX(1d0-dxion(ixHII),x_min)       ! need in case of .not. isH2
-!     if(isH2) xHI = MAX(dxion(ixHI),x_min)
-!     if(isH2) xH2 = MAX((1.-dxion(ixHI)-dxion(ixHII))/2.,x_min)
-!     ! Helium chemistry
-!     if(isHe) xHeI = MAX(1.-dxion(ixHeII)-dxion(ixHeIII),x_min)
-!     ! nN='neutral' species (pre-ionized)
-!     nN=0d0
-!     if(isH2) nN(ixHI) = nH(icell) * xH2                          !     nH2
-!     nN(ixHII) = nH(icell) * xHI                                  !     nHI
-!     if(isHe) nN(ixHeII)  = nHe*xHeI                              !    nHeI
-!     if(isHe) nN(ixHeIII) = nHe*dxion(ixHeII)                     !   nHeII
-!     ! nI=ionized counterparts of the neutral species
-!     nI=0d0
-!     if(isH2) nI(ixHI)  = nN(ixHII)                               !     nHI
-!     nI(ixHII) = nH(icell) * dxion(ixHII)                         !    nHII
-!     if(isHe) nI(ixHeII)  = nN(ixHeIII)                           !   nHeII
-!     if(isHe) nI(ixHeIII) = nHe*dxion(ixHeIII)                    !  nHeIII
-!     f_dust = (1.-dxion(ixHII))                    ! No dust in ionised gas
-
-!     mu = getMu(dxion, dT2)
-!     TK = dT2 * mu                                           !  Temperature
-!     if(rt_isTconst) TK=rt_Tconst                       !  Force constant T
-!     ne= nH(icell)*dxion(ixHII)
-!     if(isHe) ne=ne+nHe*(dxion(ixHeII)+2.*dxion(ixHeIII))! Electron density
-!     neInit=ne
-!     fracMax=0d0   ! Max fractional update, to check if dt can be increased
-!     ss_factor=1d0                    ! UV background self_shielding factor
-!     if(self_shielding) ss_factor = exp(-nH(icell)/1d-2)
-!     rho = nH(icell) / X * mH
-! #if NGROUPS>0
-!     ! Set dust opacities--------------------------------------------------
-!     if(rt .and. nGroups .gt. 0) then
-!        kAbs_loc = kappaAbs
-!        kSc_loc  = kappaSc
-!        if(is_kIR_T) then                           ! k_IR depends on T_rad
-!           ! For the radiation temperature,  weigh the energy in each group
-!           ! by its opacity over IR opacity (derived from IR temperature)
-!           E_rad = group_egy_erg(iIR) * dNp(iIR)
-!           TR = max(0d0,(E_rad*rt_c_fraction(ilevel)/a_r)**0.25)     ! IR T
-!           kAbs_loc(iIR) = kappaAbs(iIR) * (TR/10d0)**2
-!           do iGroup=1,nGroups
-!              if(iGroup .ne. iIR)                                         &
-!                   E_rad = E_rad + kAbs_loc(iGroup) / kAbs_loc(iIR)       &
-!                                 * group_egy_erg(iGroup) * dNp(iGroup)
-!           end do
-!           TR = max(0d0,(E_rad*rt_c_fraction(ilevel)/a_r)**0.25)   ! Rad. T
-!           if(rt_T_rad) then ! Use radiation temperature for everything
-!              dT2 = TR/mu ;   TK = TR
-!           endif
-!           ! Set the IR opacities according to the rad. temperature:
-!           kAbs_loc(iIR) = kappaAbs(iIR) * (TR/10d0)**2 * exp(-TR/1d3)
-!           kSc_loc(iIR)  = kappaSc(iIR)  * (TR/10d0)**2 * exp(-TR/1d3)
-!        endif ! if(is_kIR_T)
-!        ! Set dust absorption and scattering rates [s-1]:
-!        dustAbs(:)  = kAbs_loc(:) *rho*Zsolar(icell)*f_dust*rt_c_cgs(ilevel)
-!        dustSc(iIR) = kSc_loc(iIR)*rho*Zsolar(icell)*f_dust*rt_c_cgs(ilevel)
-
-!     endif
-
-!     ! UPDATE PHOTON DENSITY AND FLUX *************************************
-!     if(rt .and. rt_advect) then
-!        recRad(1:nGroups)=0. ; phAbs(1:nGroups)=0.
-!        ! Scattering rate; reduce the photon flux, but not photon density:
-!        phSc(1:nGroups)=0.
-
-!        ! EMISSION FROM GAS
-!        if(.not. rt_OTSA .and. rt_advect) then ! ----------- Rec. radiation
-!           if(isH2) alpha(ixHI) = 0d0 ! H2 emits no rec. radiation
-!           alpha(ixHII) = inp_coolrates_table(tbl_alphaA_HII, TK,.false.) &
-!                        - inp_coolrates_table(tbl_alphaB_HII, TK,.false.)
-!           if(isHe) then
-!              ! alpha(2) A-B becomes negative around 1K, hence the max
-!              alpha(ixHeII) = &
-!                   MAX(0d0,inp_coolrates_table(tbl_alphaA_HeII,TK,.false.) &
-!                           -inp_coolrates_table(tbl_alphaB_HeII, TK,.false.))
-!              alpha(ixHeIII) = inp_coolrates_table(tbl_alphaA_HeIII, TK,.false.) &
-!                             - inp_coolrates_table(tbl_alphaB_HeIII, TK,.false.)
-!           endif
-!           do iion=1,nIonsUsed
-!              if(spec2group(iion) .gt. 0) &  ! Contribution of ion -> group
-!                   recRad(spec2group(iion)) = &
-!                   recRad(spec2group(iion)) + alpha(iion) * nI(iion) * ne
-!           enddo
-!        endif
-
-!        !add KROME -> push photons fluxes in each bin, 
-!        ! get the difference (store initial value)
-!        ! check if variation by more than 20%
-!        ! update the photons fluxes with the cross section and specie variation
-!        ! check if variation by more than 20%
-
-
-!        ! ABSORPTION/SCATTERING OF PHOTONS BY GAS
-!        do igroup=1,nGroups      ! -------------------Ionization absorbtion
-!           phAbs(igroup) = SUM(nN(:)*signc(igroup,:)*ssh2(igroup)) ! s-1
-!        end do
-!        ! IR, optical and UV depletion by dust absorption: ----------------
-!        if(rt_isIR) & !IR scattering/abs on dust (abs after T update)
-!             phSc(iIR)  = phSc(iIR) + dustSc(iIR)
-!        do igroup=1,nGroups        ! Deplete photons, since they go into IR
-!           if( .not. (rt_isIR .and. igroup.eq.iIR) ) &  ! IR done elsewhere
-!                phAbs(igroup) = phAbs(igroup) + dustAbs(igroup)
-!        end do
-
-!        if(iPEH_group .gt. 0) then
-!           ! Photoelectric absorption: the effective PEH cross section
-!           ! is photoelectric heating rate / habing flux
-!           ! Note: as this absorption is done separately, kappaAbs
-!           !       should not include PEH absorption when PEH is included.
-!           ! from Bakes and Tielens 1994 and Wolfire 2003
-!           G0  = group_egy_erg(iPEH_group)                                &
-!               * dNp(iPEH_group) * rt_c_cgs(ilevel) / 1.6d-3
-!           eff_peh = 4.87d-2                                              &
-!                   / (1d0 + 4d-3 * (G0*sqrt(TK)/ne*2.)**0.73)      &
-!                   + 3.65d-2 * (TK/1d4)**0.7                       &
-!                   / (1d0 + 2d-4 * (G0 * sqrt(TK) / ne*2. ))
-!           phAbs(iPEH_group) = phAbs(iPEH_group)                          &
-!                             + 8.125d-22 * eff_peh * rt_c_cgs(ilevel)     &
-!                             * nH(icell) * Zsolar(icell) * f_dust
-!        endif
-
-!        dmom(1:nDim)=0d0
-!        do igroup=1,nGroups  ! ------------------- Do the update of N and F
-!           dNp(igroup)= MAX(smallNp,                                      &
-!                         (ddt(icell)*(recRad(igroup)+dNpdt(igroup,icell)) &
-!                                     +dNp(igroup))                        &
-!                         / (1d0+ddt(icell)*phAbs(igroup)))
-
-!           dUU = ABS(dNp(igroup)-Np(igroup,icell))                        &
-!                 /(Np(igroup,icell)+Np_MIN) * one_over_Np_FRAC
-!           if(dUU .gt. 1d0) then
-!              code=1 ;   RETURN                        ! ddt(icell) too big
-!           endif
-!           fracMax=MAX(fracMax,dUU)      ! To check if ddt can be increased
-
-!           do idim=1,nDim
-!              dFp(idim,igroup) = &
-!                   (ddt(icell)*dFpdt(idim,igroup,icell)+dFp(idim,igroup)) &
-!                   /(1d0+ddt(icell)*(phAbs(igroup)+phSc(igroup)))
-!           end do
-!           call reduce_flux(dFp(:,igroup),dNp(igroup)*rt_c_cgs(ilevel))
-
-!           do idim=1,nDim
-!              dUU = ABS(dFp(idim,igroup)-Fp(idim,igroup,icell))           &
-!                   / (ABS(Fp(idim,igroup,icell))+Fp_MIN) * one_over_Fp_FRAC
-!              if(dUU .gt. 1d0) then
-!                 code=2 ;   RETURN                     ! ddt(icell) too big
-!              endif
-!              fracMax=MAX(fracMax,dUU)   ! To check if ddt can be increased
-!           end do
-
-!        end do
-
-!        do igroup=1,nGroups ! -------Momentum transfer from photons to gas:
-!           mom_fact = ddt(icell) * (phAbs(igroup) + phSc(igroup)) &
-!                * group_egy_erg(igroup) * one_over_c_cgs
-
-!           if(rt_isoPress .and. .not. (rt_isIR .and. igroup==iIR)) then
-!              ! rt_isoPress: assume f=1, where f is reduced flux.
-!              fluxMag=sqrt(sum((dFp(:,igroup))**2))
-!              if(fluxMag .gt. 0d0) then
-!                 mom_fact = mom_fact * dNp(igroup) / fluxMag
-!              else
-!                 mom_fact = 0d0
-!              endif
-!           else
-!              mom_fact = mom_fact * one_over_rt_c_cgs
-!           end if
-
-!           do idim = 1, nDim
-!              dmom(idim) = dmom(idim) + dFp(idim,igroup) * mom_fact
-!           end do
-!        end do
-!        dp_gas = dp_gas + dmom * rt_pressBoost        ! update gas momentum
-
-!        ! Add absorbed UV/optical energy to IR:----------------------------
-!        if(rt_isIR) then
-!           do igroup=iIR+1,nGroups
-!              dNp(iIR) = dNp(iIR) + dustAbs(igroup) * ddt(icell)          &
-!                   * dNp(igroup) * group_egy_ratio(igroup)
-!           end do
-!        endif
-!        ! -----------------------------------------------------------------
-!     endif !if(rt)
-! #endif
-!     ! UPDATE TEMPERATURE *************************************************
-!     if(c_switch(icell) .and. cooling .and. .not. rt_T_rad) then
-!        Hrate=0.                             !  Heating rate [erg cm-3 s-1]
-!        if(rt .and. rt_advect) then
-!           do igroup=1,nGroups                              !  Photoheating
-!              Hrate = Hrate + dNp(igroup) * SUM(nN(:) * PHrate(igroup,:))
-!           end do
-!        endif
-!        if(haardt_madau) Hrate= Hrate + SUM(nN(:)*UVrates(:,2)) * ss_factor
-!        if(iPEH_group .gt. 0 .and. rt_advect) then
-!           ! Photoelectric heating Bakes & Tielens 1994
-!           ! and Wolfire 2003, [erg cm-3 s-1]
-!           Hrate = Hrate + 1.3d-24 * eff_peh * G0 * nH(icell)             &
-!                 * Zsolar(icell) * f_dust
-!        endif
-!        if(isH2) then
-!           !UV pumping, Baczynski 2015
-!           cdex  = 1d-12 * (1.4 * exp(-18100. / (TK + 1200.)) * xH2       &
-!                 + exp(-1000. / TK) * dxion(ixHI))                        &
-!                 * sqrt(TK) * nH(icell) ![s-1]
-!           Hrate = Hrate + 6.94 * SUM(dNp(:) * signc(:,ixHI) * isLW(:))   &
-!                 * 2. * eV2erg * cdex / (cdex + 2d-7) * nH(icell) * xH2
-!           !H2 formation heating, Omukai 2000
-!           ! and Hollenbach and McKee 1976, [erg cm-3 s-1]
-!           ncr   = 1d6 * TK**(-0.5)                                       &
-!                 / (1.6 * dxion(ixHI) * exp(-(400. / TK)**2)              &
-!                 + 1.4 * xH2 * exp(-12000. / (TK + 1200.))) ![cm-3]
-!           Hrate = Hrate + eV2erg                                         &
-!                 * ((0.2 + 4.2 / (1. + ncr / nH(icell)))                  &
-!                 * inp_coolrates_table(tbl_AlphaZ_H2,TK,.false.)          &
-!                 * Zsolar(icell) * f_dust                                 &
-!                 * nH(icell)**2 * dxion(ixHI)                             &
-!                 + 3.53 / (1. + ncr/nH(icell))                            &
-!                 * inp_coolrates_table(tbl_AlphaGP_H2,TK,.false.)         &
-!                 * nH(icell) * dxion(ixHI) * ne                           &
-!                 + 4.48 / (1.+ncr / nH(icell))                            &
-!                 * inp_coolrates_table(tbl_Beta_H3B,TK,.false.)           &
-!                 * nH(icell)**3 * dxion(ixHI)**2 * (dxion(ixHI) + xH2/8.))
-!        endif
-!        if (cosmic_rays) then !CR heating [erg cm-3 s-1]
-!           !Glassgold 2012, ~10 ev/ionisation
-!           Hrate = Hrate + 10. * eV2erg                                   &
-!                 * nH(icell) * xHI * cosray_HI
-!           if (isH2) Hrate = Hrate + 10. * eV2erg                      &
-!                           * nH(icell) * xH2 * cosray_H2
-!           if (isHe) Hrate = Hrate + 10. * eV2erg                      &
-!                           * nHe * xHeI * 1.1 * cosray_HI
-!        endif
-!        Crate = compCoolrate(TK,ne,nN,nI,dCdT2)       ! Cooling
-!        dCdT2 = dCdT2 * mu                            ! dC/dT2 = mu * dC/dT
-!        metal_tot=0d0 ; metal_prime=0d0               ! Metal cooling
-!        if(Zsolar(icell) .gt. 0d0) then
-!             call rt_cmp_metals(T2(icell),nH(icell),mu,metal_tot          &
-!                               ,metal_prime,a_exp)
-!        end if
-!        X_nHkb= X/(1.5 * nH(icell) * kB)            ! Multiplication factor
-!        rate  = X_nHkb*(Hrate - Crate - Zsolar(icell)*metal_tot)
-!        !print*,'Cooling rate',X_nHkb*Crate
-!        !print*,'cooling in sec',300/(X_nHkb*Crate)
-
-!        dRate = -X_nHkb*(dCdT2 + Zsolar(icell)*metal_prime)     ! dRate/dT2
-!        !print*,'dRate*ddt',dRate*ddt(icell)
-!        !print*,'Ion fraction',nN
-!        ! 1st order dt constr
-!        dUU   = ABS(MAX(T2_min_fix, T2(icell)+rate*ddt(icell))-T2(icell))
-!        ! New T2 value
-!        dT2   = MAX(T2_min_fix &
-!                   ,T2(icell)+rate*ddt(icell)/(1.-dRate*ddt(icell)))
-!        dUU   = MAX(dUU, ABS(dT2-T2(icell))) / (T2(icell)+T_MIN) &
-!                         *one_over_T_FRAC
-!        if(dUU .gt. 1.) then                                     ! 10% rule
-!           code=3 ; RETURN
-!        endif
-!        fracMax=MAX(fracMax,dUU)
-!        TK=dT2*mu
-!     endif
-
-! #if NGROUPS>0
-!     if(rt_isIR) then
-!        if(kAbs_loc(iIR) .gt. 0d0 .and. .not. rt_T_rad) then
-!           ! Evolve IR-Dust equilibrium temperature------------------------
-!           ! Delta (Cv T)= ( c_red/lambda E - c/lambda a T^4)
-!           !           / ( 1/Delta t + 4 c/lambda/C_v a T^3 + c_red/lambda)
-!           one_over_C_v = mh*mu*(gamma-1d0) / (rho*kb)
-!           E_rad = group_egy_erg(iIR) * dNp(iIR)
-!           dE_T = (rt_c_cgs(ilevel) * E_rad - c_cgs*a_r*TK**4)            &
-!                /(1d0/(kAbs_loc(iIR) * Zsolar(icell) * rho * ddt(icell))  &
-!                +4d0*c_cgs * one_over_C_v *a_r*TK**3+rt_c_cgs(ilevel))
-!           dT2 = dT2 + 1d0/mu * one_over_C_v * dE_T
-!           dNp(iIR) = dNp(iIR) - dE_T * one_over_egy_IR_erg
-
-!           dT2 = max(T2_min_fix,dT2)
-!           dNp(iIR) = max(dNp(iIR), smallNp)
-!           ! 10% rule for photon density:
-!           dUU = ABS(dNp(iIR)-Np(iIR,icell)) / (Np(iIR,icell)+Np_MIN)     &
-!                                             * one_over_Np_FRAC
-!           if(dUU .gt. 1.) then
-!              code=4 ;   RETURN
-!           endif
-!           fracMax=MAX(fracMax,dUU)
-
-!           dUU   = ABS(dT2-T2(icell)) / (T2(icell)+T_MIN) * one_over_T_FRAC
-!           if(dUU .gt. 1.) then                           ! 10% rule for T2
-!              code=5 ; RETURN
-!           endif
-!           fracMax=MAX(fracMax,dUU)
-!           TK=dT2*mu
-!           call reduce_flux(dFp(:,iIR),dNp(iIR)*rt_c_cgs(ilevel))
-!        endif
-!     endif
-! #endif
-
-!     ! HYDROGEN UPDATE*****************************************************
-!     ! Update xH2**********************************************************
-!     dxH2=xH2
-!     if(isH2) then
-!        alpha(ixHI) = inp_coolrates_table(tbl_AlphaZ_H2, TK,.false.)      &
-!                    * Zsolar(icell) * f_dust * nH(icell)                  &
-!                    + inp_coolrates_table(tbl_AlphaGP_H2,TK,.false.) * ne &
-!                    + inp_coolrates_table(tbl_Beta_H3B,TK,.false.)        &
-!                    * nH(icell)**2 * dxion(ixHI) * (dxion(ixHI) + xH2/ 8.)
-!        beta(ixHI)  = inp_coolrates_table(tbl_Beta_H2HI, TK,.false.)      &
-!                    * dxion(ixHI)                                         &
-!                    + inp_coolrates_table(tbl_Beta_H2H2, TK,.false.) * xH2
-!        cr = alpha(ixHI) * dxion(ixHI)                        ! H2 Creation
-!        photoRate=0.
-!        if(rt) photoRate = SUM(signc(:,ixHI)*dNp)
-!        if(haardt_madau) photoRate = photoRate + UVrates(ixHI,1)*ss_factor
-!        de = beta(ixHI) * nH(icell) + photoRate           ! H2 Destruction
-!        if(cosmic_rays) de = de + cosray_H2
-!        dxH2 = (cr*ddt(icell)+xH2)/(1.+de*ddt(icell))
-!        dxH2 = MIN(MAX(dxH2, x_min), 0.5)
-!     endif !if(isH2)
-!     ! Update xHI (also if .not. isH2, for stability)**********************
-!     if(rt_OTSA .or. .not. rt_advect) then         !    Recombination rates
-!        alpha(ixHII) = inp_coolrates_table(tbl_AlphaB_HII, TK,.false.)
-!     else
-!        alpha(ixHII) = inp_coolrates_table(tbl_AlphaA_HII, TK,.false.)
-!     endif
-!     beta(ixHII) = inp_coolrates_table(tbl_Beta_HI, TK,.false.)! Coll.ion.rate
-!     cr = alpha(ixHII) * ne * dxion(ixHII) + 2. * de * dxH2 !   HI creation
-!     photoRate=0.
-!     if(rt) photoRate = SUM(signc(:,ixHII)*dNp)    !                  [s-1]
-!     if(haardt_madau) photoRate = photoRate + UVrates(ixHII,1)*ss_factor
-!     de = beta(ixHII) * ne + photoRate             !         HI destruction
-!     if(cosmic_rays) de = de + cosray_HI
-!     if(isH2) de = de + 2. * alpha(ixHI)
-!     dxHI = (cr*ddt(icell)+xHI)/(1.+de*ddt(icell))
-!     dxHI = MIN(MAX(dxHI, x_min),1.)
-!     if(isH2) dxion(ixHI)=dxHI
-!     ! Update xHII*********************************************************
-!     cr = (beta(ixHII)*ne+photoRate)*dxHI            !             Creation
-!     if(cosmic_rays) cr = cr + cosray_HI * dxHI
-!     de = alpha(ixHII) * ne                          !          Destruction
-!     dxion(ixHII) = (cr*ddt(icell)+dxion(ixHII))/(1.+de*ddt(icell))
-!     dxion(ixHII) = MIN(MAX(dxion(ixHII), x_MIN),1d0)
-!     ! Atomic conservation of H *******************************************
-!     if(newAtomicCons) then
-!        x_tot = 2.*dxH2 + dxHI + dxion(ixHII)
-!        dxH2 = dxH2/x_tot
-!        dxHI = dxHI/x_tot
-!        if(isH2) dxion(ixHI) = dxHI
-!        dxion(ixHII)=dxion(ixHII)/x_tot
-!     else
-!        if(isH2) then
-!           if(dxH2.ge.dxion(ixHII)) then      !   H2 or HI is most abundant
-!              if(dxH2.le.dxion(ixHI)) &       !    -> HI
-!                   dxion(ixHI)=1.-2.*dxH2-dxion(ixHII)
-!           else                               !  HI or HII is most abundant
-!              if(dxion(ixHI).le.dxion(ixHII)) then
-!                 dxion(ixHII) = 1.-2.*dxH2-dxion(ixHI)             ! -> HII
-!              else
-!                 dxion(ixHI) = 1.-2.*dxH2-dxion(ixHII)             ! ->  HI
-!              endif
-!           endif
-!        else
-!           if(dxHI.le.dxion(ixHII)) dxion(ixHII) = 1.-dxHI         ! -> HII
-!        endif ! if(isH2)
-!     endif ! if(newAtomicCons)
-!     ! Timestep ok for hydrogen update? ***********************************
-!     dUU = 0d0
-!     if(isH2) dUU = MAX(dUU,ABS((dxH2-xH2)/(xH2+x_FM)))
-!     dUU = MAX(dUU,ABS((dxHI-xHI)/(xHI+x_FM)))
-!     dUU = MAX(dUU &
-!          ,ABS(dXion(ixHII)-xion(ixHII,icell))/(xion(ixHII,icell)+x_FM))  &
-!         * one_over_x_FRAC
-!     if(dUU .gt. 1.) then
-!        code=6 ; RETURN
-!     endif
-!     fracMax=MAX(fracMax,dUU)
-!     ! HELIUM UPDATE*******************************************************
-!     if(isHe) then
-!        ! Update ne because of changed hydrogen ionisation:
-!        ne= nH(icell)*dXion(ixHII)+nHE*(dXion(ixHeII)+2.*dXion(ixHeIII))
-!        mu = getMu(dXion, dT2)
-!        if(.not. rt_isTconst) TK=dT2*mu !  Update TK because of changed  mu
-!        ! Update xHeI *****************************************************
-!        if(rt_OTSA .or. .not. rt_advect) then
-!           alpha(ixHeII)  = inp_coolrates_table(tbl_alphaB_HeII, TK,.false.)
-!           alpha(ixHeIII) = inp_coolrates_table(tbl_alphaB_HeIII, TK,.false.)
-!        else
-!           alpha(ixHeII)  = inp_coolrates_table(tbl_alphaA_HeII, TK,.false.)
-!           alpha(ixHeIII) = inp_coolrates_table(tbl_alphaA_HeIII, TK,.false.)
-!        endif
-!        beta(ixHeII)  =  inp_coolrates_table(tbl_beta_HeI, TK,.false.)
-!        beta(ixHeIII) = inp_coolrates_table(tbl_beta_HeII, TK,.false.)
-!        ! Creation = recombination of HeII and electrons
-!        cr = alpha(ixHeII) * ne * dXion(ixHeII)
-!        ! Destruction = collisional ionization+photoionization of HeI
-!        de = beta(ixHeII) * ne
-!        if(cosmic_rays) de = de + 1.1 * cosray_HI
-!        if(rt) de = de + SUM(signc(:,ixHeII)*dNp)
-!        if(haardt_madau) de = de + UVrates(ixHeII,1) * ss_factor
-!        dxHeI = (cr*ddt(icell)+xHeI)/(1.+de*ddt(icell))         ! The update
-!        dxHeI = MIN(MAX(dxHeI, x_min),1.)
-!        ! Update xHeII ****************************************************
-!        ! Creation = coll.- and photo-ionization of HI + rec. of HeIII
-!        cr = de * xHeI + alpha(ixHeIII) * ne * dXion(ixHeIII)
-!        ! Destruction = rec. of HeII + coll.- and photo-ionization of HeII
-!        photoRate=0.
-!        if(rt) photoRate = SUM(signc(:,ixHeIII)*dNp)
-!        if(haardt_madau) &
-!             photoRate = photoRate + UVrates(ixHeIII,1) * ss_factor
-!        de = (alpha(ixHeII) + beta(ixHeIII)) * ne + photoRate
-!        dXion(ixHeII) = (cr*ddt(icell)+dXion(ixHeII))/(1.+de*ddt(icell))
-!        dXion(ixHeII) = MIN(MAX(dXion(ixHeII), x_MIN),1.)
-!        ! Update xHeIII ***************************************************
-!        ! Creation = coll.- and photo-ionization of HeII
-!        cr = (beta(ixHeIII) * ne + photoRate) * dXion(ixHeII)   ! new xHeII
-!        ! Destruction = rec. of HeIII and e
-!        de = alpha(ixHeIII) * ne
-!        dXion(ixHeIII) = (cr*ddt(icell)+dXion(ixHeIII))/(1.+de*ddt(icell))
-!        dXion(ixHeIII) = MIN(MAX(dXion(ixHeIII), x_MIN),1.)
-!        ! Atomic conservation of He ***************************************
-!        if(newAtomicCons) then
-!           x_tot = dxHeI + dXion(ixHeII) + dxion(ixHeIII)
-!           dxHeI          = dxHeI / x_tot
-!           dxion(ixHeII)  = dxion(ixHeII)/x_tot
-!           dxion(ixHeIII) = dxion(ixHeIII)/x_tot
-!        else
-!           if(dxHeI .ge. dXion(ixHeIII)) then! Either HeI or HeII most abundant
-!              if(dxHeI.le.dXion(ixHeII)) dXion(ixHeII) = 1.-dxHeI-dXion(ixHeIII)
-!           else                        ! Either HeII or HeIII is most abundant
-!              if(dxion(ixHeII) .le. dxion(ixHeIII)) then
-!                 dxion(ixHeIII) = 1. - dxHeI-dxion(ixHeII)
-!              else
-!                 dxion(ixHeII) = 1. - dxHeI-dxion(ixHeIII)              !  HeII
-!              endif
-!           endif
-!        endif
-!        ! Timestep ok for helium update?
-!        dUU = ABS(dxHeI-xHeI)/(xHeI+x_FM)
-!        dUU = MAX(dUU, ABS(dxion(ixHeII)-xion(ixHeII,icell)) &
-!                       /(xion(ixHeII,icell)+x_FM))
-!        dUU = MAX(dUU, ABS(dxion(ixHeIII)-xion(ixHeIII,icell)) &
-!                       /(xion(ixHeIII,icell)+x_FM)) &
-!            * one_over_x_FRAC
-!        if(dUU .gt. 1.) then
-!           code=7 ; RETURN
-!        endif
-!        fracMax=MAX(fracMax,dUU)
-!     endif !if(isHe) ! END HELIUM UPDATE***********************************
-
-!     ! CHECK FRACTIONAL CHANGE IN ELECTRON ABUNDANCE **********************
-!     ne = nH(icell)*dxion(ixHII)
-!     if(isHe) ne = ne + nHe*(dxion(ixHeII)+2.*dxion(ixHeIII))
-!     dUU=ABS((ne-neInit)) / (neInit+x_FM) * one_over_x_FRAC
-!     if(dUU .gt. 1.) then
-!        code=8 ; RETURN
-!     endif
-!     fracMax=MAX(fracMax,dUU)
-!     if(rt_isTconst)then
-!        mu = getMu(dXion, dT2)
-!        dT2=rt_Tconst/mu
-!     endif
-
-!     ! CLEAN UP AND RETURN ************************************************
-!     dT2 = dT2-T2(icell) ; dXion(:) = dXion(:)-xion(:,icell)
-!     dNp(:) = dNp(:)-Np(:,icell) ; dFp(:,:) = dFp(:,:)-Fp(:,:,icell)
-!     dp_gas(:)= dp_gas(:)-p_gas(:,icell)
-!     ! Now the dUs are really changes, not new values
-!     ! Check if we are safe to use a bigger timestep in next iteration:
-!     if(fracMax .lt. 0.5) then
-!        dt_rec=ddt(icell)*2.
-!     else
-!        dt_rec=ddt(icell)
-!     endif
-!     dt_ok=.true.
-!     code=0
-
-!   END SUBROUTINE cool_step
 
 END SUBROUTINE rt_solve_cooling
 
