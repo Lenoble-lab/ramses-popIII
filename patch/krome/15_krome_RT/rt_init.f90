@@ -58,7 +58,7 @@ SUBROUTINE rt_init
      call clean_stop
   endif
   if(rt_star) use_proper_time=.true.    ! Need proper birth time for stars
-  if(rt) neq_chem=.false.        ! Equilibrium cooling doesn't work with RT -> NO, we want to use KROME
+  if(rt) neq_chem=.true.        ! Equilibrium cooling doesn't work with RT -> NO, we want to use KROME
 
   ! To maximize efficiency, rt advection and rt timestepping is turned off
   ! until needed.
@@ -236,44 +236,44 @@ SUBROUTINE read_rt_params(nml_ok)
 
   if(rt_Tconst .ge. 0d0) rt_isTconst=.true.
 
-  ! Set number of used ionisation fractions, indexes of ionization
-  ! fractions, and ionization energies, and check if we have enough
-  ! ionization variables (NIONS)
-  ! Attention with krome, here is the initialisation
-!   if(rt .or. neq_chem) then
-!      iCount=0
-!      if(isH2) then
-!         iCount=iCount+1
-!         ixHI=iCount    ; ionEvs(ixHI)=ionEv_HI
-!      endif
-!      iCount=iCount+1    ; ixHII=iCount   ; ionEvs(ixHII)=ionEv_HII
-!      if(isHe) then
-!         iCount=iCount+1 ; ixHeII=iCount  ; ionEvs(ixHeII)=ionEv_HeII
-!         iCount=iCount+1 ; ixHeIII=iCount ; ionEvs(ixHeIII)=ionEv_HeIII
-!      endif
-!      nIonsUsed = iCount
-!      if(nIonsUsed .gt. NIONS) then
-!         if(myid==1) then
-!            write(*,*) 'Not enough variables for ionization fractions'
-!            write(*,*) 'Have NIONS=',NIONS
-!            write(*,*) 'STOPPING!'
-!         endif
-!         nml_ok=.false.
-!      endif
-!      if(nIonsUsed .lt. NIONS) then
-!         if(myid==1) then
-!            write(*,*) 'Too many variables for ionization fractions'
-!            write(*,*) 'Have NIONS=',NIONS
-!            write(*,*) 'Need NIONS=',nIonsUsed
-!            write(*,*) 'Probably no harm, so still continuing...'
-!         endif
-!      endif
-!      if(myid==1) then
-!         write(*,*) 'Number of ionization fractions is:',nIonsUsed
-!         write(*,*) 'The indexes are iHI, iHII, iHeII, iHeIII ='              &
-!              , ixHI, ixHII, ixHeII, ixHeIII
-!      endif
-!   endif
+!   Set number of used ionisation fractions, indexes of ionization
+!   fractions, and ionization energies, and check if we have enough
+!   ionization variables (NIONS)
+!   Attention with krome, here is the initialisation
+  if(rt .or. neq_chem) then
+     iCount=0
+     if(isH2) then
+        iCount=iCount+1
+        ixHI=iCount    ; ionEvs(ixHI)=ionEv_HI
+     endif
+     iCount=iCount+1    ; ixHII=iCount   ; ionEvs(ixHII)=ionEv_HII
+     if(isHe) then
+        iCount=iCount+1 ; ixHeII=iCount  ; ionEvs(ixHeII)=ionEv_HeII
+        iCount=iCount+1 ; ixHeIII=iCount ; ionEvs(ixHeIII)=ionEv_HeIII
+     endif
+     nIonsUsed = iCount
+     if(nIonsUsed .gt. NIONS) then
+        if(myid==1) then
+           write(*,*) 'Not enough variables for ionization fractions'
+           write(*,*) 'Have NIONS=',NIONS
+           write(*,*) 'STOPPING!'
+        endif
+        nml_ok=.false.
+     endif
+     if(nIonsUsed .lt. NIONS) then
+        if(myid==1) then
+           write(*,*) 'Too many variables for ionization fractions'
+           write(*,*) 'Have NIONS=',NIONS
+           write(*,*) 'Need NIONS=',nIonsUsed
+           write(*,*) 'Probably no harm, so still continuing...'
+        endif
+     endif
+     if(myid==1) then
+        write(*,*) 'Number of ionization fractions is:',nIonsUsed
+        write(*,*) 'The indexes are iHI, iHII, iHeII, iHeIII ='              &
+             , ixHI, ixHII, ixHeII, ixHeIII
+     endif
+  endif
 
   call read_rt_groups()
   

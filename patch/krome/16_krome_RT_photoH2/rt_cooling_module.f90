@@ -455,6 +455,7 @@ contains
     ! dunoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
     call krome(dunoneq(:), TK, ddt(icell))
  
+   ! print*, krome_get_opacity(dunoneq(:), TK)
     !KROME: compute mu with the chemistry updated
     mu_noneq = krome_get_mu(dunoneq(:))
  

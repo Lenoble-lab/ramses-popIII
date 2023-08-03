@@ -36,65 +36,66 @@ subroutine condinit(x,u,dx,nn)
   real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
 
   call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  ! Call built-in initial condition generator
+  call region_condinit(x,q,dx,nn)
+!   id=1; iu=2; iv=3; iw=4; ip=5
+!   x0=0.5*boxlen
+!   y0=0.5*boxlen
+!   z0=0.5*boxlen
+!   pi=acos(-1.0d0)
 
-  id=1; iu=2; iv=3; iw=4; ip=5
-  x0=0.5*boxlen
-  y0=0.5*boxlen
-  z0=0.5*boxlen
-  pi=acos(-1.0d0)
+!   ! cloud radius equal to unity
+!   r0 = 1.0
+!   ! cloud density equal to unity
+!   d0 = 1.0
+!   ! cloud rotation, beta is the ratio E_cin/E_g
+!   beta_dense_core=0.1 ! 0.1
+!   omega0 = sqrt(beta_dense_core*4.*pi)
 
-  ! cloud radius equal to unity
-  r0 = 1.0
-  ! cloud density equal to unity
-  d0 = 1.0
-  ! cloud rotation, beta is the ratio E_cin/E_g
-  beta_dense_core=0.1 ! 0.1
-  omega0 = sqrt(beta_dense_core*4.*pi)
+!   ! cloud pressure to ensure initial temperature to 200 K
+!   p0 = alpha_dense_core*d0*8.*pi/15.
+!   p0 = 200/scale_T2 * d0
+!   ! vertical magnetic field
+!   ! B0 = sqrt(4.*pi/5.)/0.53*crit
 
-  ! cloud pressure to ensure initial temperature to 200 K
-  p0 = alpha_dense_core*d0*8.*pi/15.
-  p0 = 200/scale_T2 * d0
-  ! vertical magnetic field
-  ! B0 = sqrt(4.*pi/5.)/0.53*crit
+!   DO i=1,nn
+!      xx=x(i,1)-x0
+!      yy=x(i,2)-y0
+!      zz=x(i,3)-z0
+!      rc=sqrt(xx**2+yy**2)
+!      rs=sqrt(xx**2+yy**2+zz**2)
 
-  DO i=1,nn
-     xx=x(i,1)-x0
-     yy=x(i,2)-y0
-     zz=x(i,3)-z0
-     rc=sqrt(xx**2+yy**2)
-     rs=sqrt(xx**2+yy**2+zz**2)
+!      !Bx component
+!      !q(i,6     ) = 0.
+!      !q(i,nvar+1) = 0.
 
-     !Bx component
-     !q(i,6     ) = 0.
-     !q(i,nvar+1) = 0.
+!      !By component
+!      !q(i,7     ) = 0.
+!      !q(i,nvar+2) = 0.
 
-     !By component
-     !q(i,7     ) = 0.
-     !q(i,nvar+2) = 0.
+!      !Bz component
+!      !q(i,8     ) = B0
+!      !q(i,nvar+3) = B0
 
-     !Bz component
-     !q(i,8     ) = B0
-     !q(i,nvar+3) = B0
-
-     IF(rs .le. r0) THEN 
-       !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
-      !  q(i,id) = d0*r0**2/(r0**2+rs**2)
-       q(i,id) = d0
-       q(i,iu) = omega0 * yy
-       q(i,iv) = -omega0 * xx
-       q(i,iw) = 0.0
-      !  q(i,ip) = alpha_dense_core*q(i,id)*8.*pi/15.
-       q(i,ip) = p0
-     ELSE
-       q(i,id) = d0/1000.
-       xx = r0 * xx / rc
-       yy = r0 * yy / rc
-       q(i,iu) = 0.0! omega0 * yy
-       q(i,iv) = 0.0!-omega0 * xx
-       q(i,iw) = 0.0
-       q(i,ip) = p0/1000.
-     ENDIF
-  ENDDO
+!      IF(rs .le. r0) THEN 
+!        !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
+!       !  q(i,id) = d0*r0**2/(r0**2+rs**2)
+!        q(i,id) = d0
+!        q(i,iu) = omega0 * yy
+!        q(i,iv) = -omega0 * xx
+!        q(i,iw) = 0.0
+!       !  q(i,ip) = alpha_dense_core*q(i,id)*8.*pi/15.
+!        q(i,ip) = p0
+!      ELSE
+!        q(i,id) = d0/1000.
+!        xx = r0 * xx / rc
+!        yy = r0 * yy / rc
+!        q(i,iu) = 0.0! omega0 * yy
+!        q(i,iv) = 0.0!-omega0 * xx
+!        q(i,iw) = 0.0
+!        q(i,ip) = p0/1000.
+!      ENDIF
+! ENDDO
 
   ! Convert primitive to conservative variables
   ! density -> density
@@ -128,7 +129,6 @@ subroutine condinit(x,u,dx,nn)
 #endif
 
   if(krome_chem)then
-
     q(1:nn,iIons+nIons+1)  = 2.014d-09  !E
     q(1:nn,iIons+nIons+2)  = 2.184d-13  !H-
     q(1:nn,iIons+nIons+3)  = 7.469d-01  !H

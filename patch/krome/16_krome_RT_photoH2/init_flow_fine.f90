@@ -293,6 +293,21 @@ subroutine init_flow_fine(ilevel)
         endif
       endif
 
+  if(krome_chem)then
+    if(ivar==ndim+iIons+nIons+1)  init_array = 2.014d-09  !E
+    if(ivar==ndim+iIons+nIons+2)  init_array = 2.184d-13  !H-
+    if(ivar==ndim+iIons+nIons+3)  init_array = 7.469d-01  !H
+    if(ivar==ndim+iIons+nIons+4)  init_array = 0.24375  !HE
+    if(ivar==ndim+iIons+nIons+5)  init_array = 5.570d-03  !H2
+    if(ivar==ndim+iIons+nIons+6)  init_array = 6.306d-05  !D
+    if(ivar==ndim+iIons+nIons+7)  init_array = 1.041d-05  !HD
+    if(ivar==ndim+iIons+nIons+8)  init_array = 3.711d-06  !H+
+    if(ivar==ndim+iIons+nIons+9)  init_array = 1d-40  !HE+
+    if(ivar==ndim+iIons+nIons+10)  init_array =  2.770d-15  !H2+
+    if(ivar==ndim+iIons+nIons+11)  init_array =  2.629d-10  !D+
+    if(ivar==ndim+iIons+nIons+12)  init_array =  1.613d-16  !HE++
+
+  endif
      if(ncache>0)then
 
         ! For cosmo runs, rescale initial conditions to code units

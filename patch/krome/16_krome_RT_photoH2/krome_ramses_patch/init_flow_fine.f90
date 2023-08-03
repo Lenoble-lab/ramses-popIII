@@ -265,7 +265,6 @@ subroutine init_flow_fine(ilevel)
       ! Initial values for chemical abundances (mass fraction).
       ! KROME: initialize the species according to the default values suggested by KROME
       if(krome_chem) then
-
         if(ivar==ndim+2+1)  init_array = 4.4983e-08  !E
         if(ivar==ndim+2+2)  init_array = 1e-40  !H-
         if(ivar==ndim+2+3)  init_array = 0.75615  !H
