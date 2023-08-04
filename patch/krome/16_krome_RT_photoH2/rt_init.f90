@@ -345,6 +345,13 @@ SUBROUTINE read_rt_groups()
    print*, ' Krome bin, left  : ', krome_get_photoBinE_left()
    print*, ' Krome bin, mid   : ', krome_get_photoBinE_mid()
    print*, ' Krome bin, right : ', krome_get_photoBinE_right()
+   print*, ' photoBinJTab, in cm**-2 : ', krome_get_xsec_all()
+   print*, ' Krome cross section, in cm**-2 : ', krome_get_xsec_specie()
+   print*, krome_get_names()
+
+   ! take same parameters for the cross section
+   group_csn = krome_get_xsec_specie()
+
   do i=nlevelmax,levelmin,-1
      call updateRTGroups_CoolConstants(i)
   enddo

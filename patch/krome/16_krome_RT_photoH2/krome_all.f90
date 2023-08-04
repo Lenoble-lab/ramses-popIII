@@ -5278,7 +5278,7 @@ heats(idx_heat_chem) = heatingChem(n(:), Tgas, k(:), nH2dust)
 
 heats(idx_heat_photo) = photo_heating(n(:),f2)
 
-heats(idx_heat_custom) = heat_custom(n(:),Tgas)
+ heats(idx_heat_custom) = heat_custom(n(:),Tgas)
 
 get_heating_array(:) = heats(:)
 
@@ -7652,6 +7652,39 @@ integer :: idx
 krome_get_xsec(:) = photoBinJTab(idx,:)
 
 end function krome_get_xsec
+
+!*********************************
+!returns an array of size krome_nPhotoBins containing
+! the cross section (cm2) of the idx-th photoreaction
+function krome_get_xsec_all()
+use krome_commons
+real*8 :: krome_get_xsec_all(nPhotoRea,nPhotoBins)
+krome_get_xsec_all = photoBinJTab
+end function krome_get_xsec_all
+
+!**************************
+function krome_get_xsec_specie()
+!photo cross section in cm2 for each species
+use krome_commons
+use krome_constants
+implicit none
+real*8::krome_get_xsec_specie(nPhotoBins,krome_nmols)
+integer::iBins,ispecie
+
+krome_get_xsec_specie=0.
+
+do iBins =1, nPhotoBins 
+  krome_get_xsec_specie(iBins,idx_H) = photoBinJTab(1, iBins)
+  krome_get_xsec_specie(iBins,idx_D)  =  krome_get_xsec_specie(iBins,idx_D) + photoBinJTab(2, iBins)
+  krome_get_xsec_specie(iBins,idx_HE) =  krome_get_xsec_specie(iBins,idx_HE) + photoBinJTab(3, iBins)
+  krome_get_xsec_specie(iBins,idx_HEj)=  krome_get_xsec_specie(iBins,idx_HEj) + photoBinJTab(4, iBins)
+  krome_get_xsec_specie(iBins,idx_H2) =  krome_get_xsec_specie(iBins,idx_H2) + photoBinJTab(5, iBins)
+  krome_get_xsec_specie(iBins,idx_H2) =  krome_get_xsec_specie(iBins,idx_H2) + photoBinJTab(6, iBins)
+  krome_get_xsec_specie(iBins,idx_H2) =  krome_get_xsec_specie(iBins,idx_H2) + photoBinJTab(7, iBins)
+  krome_get_xsec_specie(iBins,idx_Hk) =  krome_get_xsec_specie(iBins,idx_Hk) + photoBinJTab(8, iBins)
+enddo
+
+end function krome_get_xsec_specie
 
 !*********************************
 !returns an array of size krome_nPhotoBins with the
