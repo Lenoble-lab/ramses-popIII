@@ -32,7 +32,7 @@ NMETALS = 1
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
-NIONS = 1
+NIONS = 4
 # Number of photon groups for RT
 NGROUPS = 5
 # Number of cosmic ray groups

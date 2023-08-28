@@ -281,7 +281,7 @@ contains
   ! Compute change in cell state in timestep ddt(icell), or set in dt_rec
   ! a recommendation for new timestep if ddt(icell) proves too large.
   ! T2      => T/mu [K]                                -- dT2 is new value
-  ! unoneq  => Abundance of the chemical species, set by KROME
+  ! unoneq  => Abundance of the chemical species, set by KROME [cm-3]
   ! Np      => NGROUPS photon number densities [cm-3]  -- dNp is new value
   ! Fp      => NGROUPS * ndim photon fluxes [cm-2 s-1] -- dFp is new value
   ! p_gas   => ndim gas momenta [cm s-1 g cm-3]        --    dp_gas is new
@@ -339,7 +339,7 @@ contains
 
    ! START step 1 : absorbtion ***********************************
    ! UPDATE PHOTON DENSITY AND FLUX *************************************
-   recRad(1:nGroups)=0.; phAbs(1:nGroups)=0.
+   recRad(1:nGroups)=0.; phAbs(1:nGroups)=0.; phSc(1:nGroups)=0.
    
    do igroup=1,nGroups      ! -------------------Ionization absorbtion
       phAbs(igroup) = SUM(dunoneq(:)*signc(igroup,:)*ssh2(igroup)) ! s-1
@@ -448,8 +448,10 @@ contains
     !convert to K
     TK  = dT2 * mu_noneq_old
  
-    ! Push photon fluxes to krome in eV/cm2/sr
-    call krome_set_photoBinJ_photon(dNp(:)*rt_c_cgs(ilevel))
+   ! if(myid==1) print*, 'T = ', TK
+    ! Push photon fluxes to krome in [cm-2 s-1 sr-1]
+
+    call krome_set_photoBinJ_photon(dNp(:)*rt_c_cgs(ilevel)/(4*pi))
 
     ! KROME: do chemistry
     ! dunoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)

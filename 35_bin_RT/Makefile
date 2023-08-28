@@ -10,13 +10,13 @@ COMPILER = GNU
 # Size of vector cache
 NVECTOR = 32
 # Number of dimensions
-NDIM = 3
+NDIM = 2
 # Float precision size
 NPRE = 8
 # hydro/mhd solver
 SOLVER = hydro
 # Patch
-PATCH = ../patch/krome/13_condinit
+# PATCH = ../patch/krome/13_condinit
 # Use RT? 1=Yes, 0=No
 RT = 1
 # Use MPI? 1=Yes, 0=No
@@ -29,13 +29,13 @@ NENER = 0
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE = 0
 # Number of metal species
-NMETALS = 1
+NMETALS = 0
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
 NIONS = 3
 # Number of photon groups for RT
-NGROUPS = 5
+NGROUPS = 1
 # Number of cosmic ray groups
 NCR = 0
 # Number of additional energies

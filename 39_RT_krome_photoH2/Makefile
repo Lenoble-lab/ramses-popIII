@@ -34,7 +34,7 @@ ATON_FLAGS = #-DATON
 # Number of ions for RT
 NIONS = 0
 # Number of photon groups for RT
-NGROUPS = 5
+NGROUPS = 1
 # Number of cosmic ray groups
 NCR = 0
 # Number of additional energies

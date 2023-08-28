@@ -7669,19 +7669,15 @@ use krome_commons
 use krome_constants
 implicit none
 real*8::krome_get_xsec_specie(nPhotoBins,krome_nmols)
-integer::iBins,ispecie
+integer::iBins,ispecie,idx,i
 
 krome_get_xsec_specie=0.
 
-do iBins =1, nPhotoBins 
-  krome_get_xsec_specie(iBins,idx_H) = photoBinJTab(1, iBins)
-  krome_get_xsec_specie(iBins,idx_D)  =  krome_get_xsec_specie(iBins,idx_D) + photoBinJTab(2, iBins)
-  krome_get_xsec_specie(iBins,idx_HE) =  krome_get_xsec_specie(iBins,idx_HE) + photoBinJTab(3, iBins)
-  krome_get_xsec_specie(iBins,idx_HEj)=  krome_get_xsec_specie(iBins,idx_HEj) + photoBinJTab(4, iBins)
-  krome_get_xsec_specie(iBins,idx_H2) =  krome_get_xsec_specie(iBins,idx_H2) + photoBinJTab(5, iBins)
-  krome_get_xsec_specie(iBins,idx_H2) =  krome_get_xsec_specie(iBins,idx_H2) + photoBinJTab(6, iBins)
-  krome_get_xsec_specie(iBins,idx_H2) =  krome_get_xsec_specie(iBins,idx_H2) + photoBinJTab(7, iBins)
-  krome_get_xsec_specie(iBins,idx_Hk) =  krome_get_xsec_specie(iBins,idx_Hk) + photoBinJTab(8, iBins)
+do iBins=1,nPhotoBins 
+  do i=1,nPhotoRea
+    idx = photoPartners(i)
+    krome_get_xsec_specie(iBins,idx)  =  krome_get_xsec_specie(iBins,idx) + photoBinJTab(i,iBins)
+  enddo
 enddo
 
 end function krome_get_xsec_specie

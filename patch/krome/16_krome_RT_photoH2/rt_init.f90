@@ -296,6 +296,7 @@ SUBROUTINE read_rt_groups()
   implicit none
   integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0, igroup
   real(kind=8),dimension(nGroups,3),save:: group_csn_krome, group_cse_krome
+  character*16, dimension(12)::names_mol
 
 !-------------------------------------------------------------------------
   namelist/rt_groups/group_csn_krome, group_cse_krome, group_egy, spec2group         &
@@ -318,6 +319,7 @@ SUBROUTINE read_rt_groups()
 101 continue              ! no harm if no rt namelist
    ! group_csn and group_cse :  HI, HeI, HeII [cm^2]
 
+   ! attention : group_csn overwrite after, use csn from krome
    do igroup=1,nGroups
       group_csn(igroup, get_index('H')) = group_csn_krome(igroup, 1)
       group_csn(igroup, get_index('H+')) = group_csn_krome(igroup, 1)
@@ -342,15 +344,18 @@ SUBROUTINE read_rt_groups()
    ! init rt bins in krome
    call krome_set_photobinE_lr(group_egy(:)-1, group_egy(:)+1)
 
+   ! take same parameters for the cross section
+   group_csn = krome_get_xsec_specie()
+
    print*, ' Krome bin, left  : ', krome_get_photoBinE_left()
    print*, ' Krome bin, mid   : ', krome_get_photoBinE_mid()
    print*, ' Krome bin, right : ', krome_get_photoBinE_right()
-   print*, ' photoBinJTab, in cm**-2 : ', krome_get_xsec_all()
-   print*, ' Krome cross section, in cm**-2 : ', krome_get_xsec_specie()
-   print*, krome_get_names()
 
-   ! take same parameters for the cross section
-   group_csn = krome_get_xsec_specie()
+   names_mol = krome_get_names()
+   do i=1, krome_nmols
+      print*, 'Krome cross section of ', names_mol(i), ' : ', group_csn(:,i)
+   enddo
+
 
   do i=nlevelmax,levelmin,-1
      call updateRTGroups_CoolConstants(i)

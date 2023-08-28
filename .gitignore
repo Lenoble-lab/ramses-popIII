@@ -5,6 +5,7 @@
 /ramse*
 ramses1d
 ramses3d
+ramses2d
 .vscode/
 
 *.DS_Store
