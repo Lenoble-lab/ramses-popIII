@@ -448,9 +448,7 @@ contains
     !convert to K
     TK  = dT2 * mu_noneq_old
  
-   ! if(myid==1) print*, 'T = ', TK
     ! Push photon fluxes to krome in [cm-2 s-1 sr-1]
-
     call krome_set_photoBinJ_photon(dNp(:)*rt_c_cgs(ilevel)/(4*pi))
 
     ! KROME: do chemistry

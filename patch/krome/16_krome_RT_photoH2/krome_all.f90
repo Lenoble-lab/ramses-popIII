@@ -4039,7 +4039,8 @@ do j=1,nPhotoBins
     Eth = photoBinEth(i) !reaction energy treshold, eV
     if(E>Eth) then
       !approx bin integral
-      kk = photoBinJTab(i,j)*Jval/E*dE
+      ! kk = photoBinJTab(i,j)*Jval/E*dE
+      kk = photoBinJTab(i,j)*Jval/E
       photoBinRates(i) = photoBinRates(i) + kk
       photoBinHeats(i) = photoBinHeats(i) + kk*(E-Eth)
     end if
@@ -4050,10 +4051,12 @@ end do
 GHabing_thin = GHabing_thin * 4d0 * pi / (1.6d-3) * iplanck_eV * eV_to_erg
 
 !converts to 1/s
-photoBinRates(:) = 4d0*pi*photoBinRates(:) * iplanck_eV
+! photoBinRates(:) = 4d0*pi*photoBinRates(:) * iplanck_eV
+photoBinRates(:) = 4d0*pi*photoBinRates(:)
 
 !converts to erg/s
-photoBinHeats(:) = 4d0*pi*photoBinHeats(:) * iplanck_eV * eV_to_erg
+! photoBinHeats(:) = 4d0*pi*photoBinHeats(:) * iplanck_eV * eV_to_erg
+photoBinHeats(:) = 4d0*pi*photoBinHeats(:) * eV_to_erg
 
 end subroutine calc_photoBins_thick
 

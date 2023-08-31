@@ -301,8 +301,8 @@ subroutine init_flow_fine(ilevel)
     if(ivar==ndim+iIons+nIons+5)  init_array = 5.570d-03  !H2
     if(ivar==ndim+iIons+nIons+6)  init_array = 6.306d-05  !D
     if(ivar==ndim+iIons+nIons+7)  init_array = 1.041d-05  !HD
-    if(ivar==ndim+iIons+nIons+8)  init_array = 3.711d-06  !H+
-    if(ivar==ndim+iIons+nIons+9)  init_array = 1d-40  !HE+
+    if(ivar==ndim+iIons+nIons+8)  init_array = 0.02628  !H+
+    if(ivar==ndim+iIons+nIons+9)  init_array = 7.25643d-08  !HE+
     if(ivar==ndim+iIons+nIons+10)  init_array =  2.770d-15  !H2+
     if(ivar==ndim+iIons+nIons+11)  init_array =  2.629d-10  !D+
     if(ivar==ndim+iIons+nIons+12)  init_array =  1.613d-16  !HE++
