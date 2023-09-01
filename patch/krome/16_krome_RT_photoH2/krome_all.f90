@@ -39,7 +39,7 @@ module krome_commons
   integer,parameter::natoms=4
   integer,parameter::ndust=0
   integer,parameter::ndustTypes=0
-  integer,parameter::nPhotoBins=1
+  integer,parameter::nPhotoBins=3
   integer,parameter::nPhotoRea=8
 
   !cooling index

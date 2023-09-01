@@ -27,14 +27,14 @@ MPIF90 = mpif90
 EXEC = ramses
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE = 0
-# Number of metal species  
+# Number of metal species
 NMETALS = 0
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
 NIONS = 0
 # Number of photon groups for RT
-NGROUPS = 1
+NGROUPS = 3
 # Number of cosmic ray groups
 NCR = 0
 # Number of additional energies

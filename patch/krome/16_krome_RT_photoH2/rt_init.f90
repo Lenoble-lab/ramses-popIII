@@ -295,11 +295,10 @@ SUBROUTINE read_rt_groups()
   use krome_subs
   implicit none
   integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0, igroup
-  real(kind=8),dimension(nGroups,3),save:: group_csn_krome, group_cse_krome
   character*16, dimension(12)::names_mol
 
 !-------------------------------------------------------------------------
-  namelist/rt_groups/group_csn_krome, group_cse_krome, group_egy, spec2group         &
+  namelist/rt_groups/group_egy, spec2group         &
        & , groupL0, groupL1, kappaAbs, kappaSc, group_egy_AGNfrac
   if(myid==1) then
      write(*,'(" Working with ",I2," photon groups and  "                &
@@ -317,21 +316,6 @@ SUBROUTINE read_rt_groups()
   rewind(1)
   read(1,NML=rt_groups,END=101)
 101 continue              ! no harm if no rt namelist
-   ! group_csn and group_cse :  HI, HeI, HeII [cm^2]
-
-   ! attention : group_csn overwrite after, use csn from krome
-   do igroup=1,nGroups
-      group_csn(igroup, get_index('H')) = group_csn_krome(igroup, 1)
-      group_csn(igroup, get_index('H+')) = group_csn_krome(igroup, 1)
-      group_csn(igroup, get_index('HE')) = group_csn_krome(igroup, 2)
-      group_csn(igroup, get_index('HE+')) = group_csn_krome(igroup, 3)
-
-      group_cse(igroup, get_index('H')) = group_cse_krome(igroup, 1)
-      group_cse(igroup, get_index('H+')) = group_cse_krome(igroup, 1)
-      group_cse(igroup, get_index('HE')) = group_cse_krome(igroup, 2)
-      group_cse(igroup, get_index('HE+')) = group_cse_krome(igroup, 3)
-   enddo
-
    do i=1,nGroups
       if((groupL0(i) .ge. 11.2) .and. (groupL1(i) .le. 13.6)          &
          .and. (groupL0(i) .le. 13.6) .and. (groupL1(i) .ge. 11.2))then
@@ -344,18 +328,21 @@ SUBROUTINE read_rt_groups()
    ! init rt bins in krome
    call krome_set_photobinE_lr(group_egy(:)-1, group_egy(:)+1)
 
-   ! take same parameters for the cross section
+   ! take krome parameters for the cross section
    group_csn = krome_get_xsec_specie()
 
-   print*, ' Krome bin, left  : ', krome_get_photoBinE_left()
-   print*, ' Krome bin, mid   : ', krome_get_photoBinE_mid()
-   print*, ' Krome bin, right : ', krome_get_photoBinE_right()
 
-   names_mol = krome_get_names()
-   do i=1, krome_nmols
-      print*, 'Krome cross section of ', names_mol(i), ' : ', group_csn(:,i)
-   enddo
+   ! group_csn(1,3)= 3d-18
+   if (myid == 1) then
+      print*, ' Krome bin, left  : ', krome_get_photoBinE_left()
+      print*, ' Krome bin, mid   : ', krome_get_photoBinE_mid()
+      print*, ' Krome bin, right : ', krome_get_photoBinE_right()
 
+      names_mol = krome_get_names()
+      do i=1, krome_nmols
+         print*, 'Krome cross section of ', names_mol(i), ' : ', group_csn(:,i)
+      enddo
+   endif
 
   do i=nlevelmax,levelmin,-1
      call updateRTGroups_CoolConstants(i)

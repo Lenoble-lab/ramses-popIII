@@ -10,7 +10,7 @@ COMPILER = GNU
 # Size of vector cache
 NVECTOR = 32
 # Number of dimensions
-NDIM = 1
+NDIM = 2
 # Float precision size
 NPRE = 8
 # hydro/mhd solver
@@ -35,7 +35,7 @@ ATON_FLAGS = #-DATON
 # Number of ions for RT
 NIONS = 3
 # Number of photon groups for RT
-NGROUPS = 1
+NGROUPS = 3
 # Number of cosmic ray groups
 NCR = 0
 # Number of additional energies
