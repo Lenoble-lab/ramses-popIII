@@ -4746,9 +4746,9 @@ f2 = 1d0
 !returns cooling in erg/cm3/s
 cools(:) = 0d0
 
-cools(idx_cool_H2) = cooling_H2(n(:), Tgas)
-
-cools(idx_cool_HD) = cooling_HD(n(:), Tgas)
+cools(idx_cool_H2) = cooling_H2(n(:), Tgas) - cooling_H2(n(:), phys_Tcmb)
+  
+cools(idx_cool_HD) = cooling_HD(n(:), Tgas) - cooling_HD(n(:), phys_Tcmb)
 
 cools(idx_cool_atomic) = cooling_Atomic(n(:), Tgas)
 

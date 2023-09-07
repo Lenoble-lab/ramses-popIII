@@ -58,6 +58,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
   use cooling_module
   use krome_main !mandatory
   use krome_user !array sizes and utils
+  use krome_getphys
 #ifdef grackle
   use grackle_parameters
 #endif
@@ -66,6 +67,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
 #endif
 #ifdef RT
   use rt_parameters, only: nGroups, iGroups, iIons,nIons
+
   use rt_hydro_commons
   use rt_cooling_module, only: rt_solve_cooling,iIR,rt_isIRtrap &
       ,rt_pressBoost,iIRtrapVar,kappaSc,kappaAbs,is_kIR_T,rt_vc
@@ -359,12 +361,22 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
     dtcool = dtnew(ilevel)*scale_t
 
 #ifdef RT
-    if(neq_chem) then
+    if(krome_chem) then
       ! Get the ionization fractions
-      do ii=0,nIons-1
-        do i=1,nleaf
-          xion(1+ii,i) = uold(ind_leaf(i),iIons+ii)/uold(ind_leaf(i),1)
-        end do
+      do i=1,nleaf
+        ! KROME: from code units to 1/cm3 for KROME
+        ! print*, iIons+nIons = 6
+        unoneq(1,i)  = uold(ind_leaf(i),iIons+nIons+1) * scale_d/9.10938188e-28  !E  
+        unoneq(2,i)  = uold(ind_leaf(i),iIons+nIons+2) * scale_d/1.6744434563759998e-24  !H- 
+        unoneq(3,i)  = uold(ind_leaf(i),iIons+nIons+3) * scale_d/1.673532518188e-24  !H  
+        unoneq(4,i)  = uold(ind_leaf(i),iIons+nIons+4) * scale_d/3.347065036376e-24  !H2  
+        unoneq(5,i)  = uold(ind_leaf(i),iIons+nIons+5) * scale_d/3.346032518188e-24  !D  
+        unoneq(6,i)  = uold(ind_leaf(i),iIons+nIons+6) * scale_d/5.0195650363760004e-24  !HD  
+        unoneq(7,i)  = uold(ind_leaf(i),iIons+nIons+7) * scale_d/6.692065036376e-24  !HE  
+        unoneq(8,i)  = uold(ind_leaf(i),iIons+nIons+8) * scale_d/1.67262158e-24  !H+ 
+        unoneq(9,i)  = uold(ind_leaf(i),iIons+nIons+9) * scale_d/3.346154098188e-24  !H2+ 
+        unoneq(10,i) = uold(ind_leaf(i),iIons+nIons+10)* scale_d/3.34512158e-24  !D+ 
+        unoneq(11,i) = uold(ind_leaf(i),iIons+nIons+11)* scale_d/8.364686616375999e-24  !HEH+ 
       end do
 
       ! Get photon densities and flux magnitudes
@@ -479,12 +491,34 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
     endif
 #endif
 #ifdef RT
-    if(neq_chem) then
+    ! Compute non-eq chemical/thermal evolution with Krome
+    if(krome_chem)then
+
+      !scale_d inverse
+      iscale_d = 1d0/scale_d
+
       T2_new(1:nleaf) = T2(1:nleaf)
-      call rt_solve_cooling(T2_new, xion, Np, Fp, p_gas, dNpdt, dFpdt  &
+      call rt_solve_cooling(T2_new, unoneq, Np, Fp, p_gas, dNpdt, dFpdt  &
           ,nH, cooling_on, Zsolar, dtcool, aexp_loc   &
           ,nleaf, ilevel)
+
+      ! Compute temperature difference
       delta_T2(1:nleaf) = T2_new(1:nleaf) - T2(1:nleaf)
+
+      do i=1,nleaf
+        ! KROME: from 1dim array of KROME to 2dim array of RAMSES
+        uold(ind_leaf(i),iIons+nIons+1) = unoneq(1,i)   * 9.10938188e-28 *iscale_d !E  
+        uold(ind_leaf(i),iIons+nIons+2) = unoneq(2,i)   * 1.6744434563759998e-24 *iscale_d !H- 
+        uold(ind_leaf(i),iIons+nIons+3) = unoneq(3,i)   * 1.673532518188e-24 *iscale_d !H  
+        uold(ind_leaf(i),iIons+nIons+4) = unoneq(4,i)   * 3.347065036376e-24 *iscale_d !H2  
+        uold(ind_leaf(i),iIons+nIons+5) = unoneq(5,i)   * 3.346032518188e-24 *iscale_d !D  
+        uold(ind_leaf(i),iIons+nIons+6) = unoneq(6,i)   * 5.0195650363760004e-24 *iscale_d !HD  
+        uold(ind_leaf(i),iIons+nIons+7) = unoneq(7,i)   * 6.692065036376e-24 *iscale_d !HE  
+        uold(ind_leaf(i),iIons+nIons+8) = unoneq(8,i)   * 1.67262158e-24 *iscale_d !H+ 
+        uold(ind_leaf(i),iIons+nIons+9) = unoneq(9,i)   * 3.346154098188e-24 *iscale_d !H2+ 
+        uold(ind_leaf(i),iIons+nIons+10) = unoneq(10,i) * 3.34512158e-24 *iscale_d !D+ 
+        uold(ind_leaf(i),iIons+nIons+11) = unoneq(11,i) * 8.364686616375999e-24 *iscale_d !HEH+ 
+      enddo
     endif
 #endif
 
@@ -505,6 +539,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       end do
       do i=1,nleaf
         ! Update the pressure variable with the new kinetic energy:
+        if (uold(ind_leaf(i),ndim+2)- ekk(i) + ekk_new(i)<0) print*, uold(ind_leaf(i),ndim+2)- ekk(i) + ekk_new(i), uold(ind_leaf(i),ndim+2), ekk(i), ekk_new(i)
+
         uold(ind_leaf(i),ndim+2) = uold(ind_leaf(i),ndim+2)           &
             - ekk(i) + ekk_new(i)
       end do
@@ -523,91 +559,6 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       ! End energy update ==============================================
     endif ! if(.not. static)
 #endif
-    ! Compute non-eq chemical/thermal evolution with Krome
-    if(krome_chem)then
-
-      !scale_d inverse
-      iscale_d = 1d0/scale_d
-
-      do i=1,nleaf
-
-        ! KROME: from 2dim array of RAMSES to 1dim array for KROME
-        unoneq(1) = uold(ind_leaf(i),ndim+2+1) !E
-        unoneq(2) = uold(ind_leaf(i),ndim+2+2) !H-
-        unoneq(3) = uold(ind_leaf(i),ndim+2+3) !H
-        unoneq(4) = uold(ind_leaf(i),ndim+2+4) !HE
-        unoneq(5) = uold(ind_leaf(i),ndim+2+5) !H2
-        unoneq(6) = uold(ind_leaf(i),ndim+2+6) !D
-        unoneq(7) = uold(ind_leaf(i),ndim+2+7) !HD
-        unoneq(8) = uold(ind_leaf(i),ndim+2+8) !H+
-        unoneq(9) = uold(ind_leaf(i),ndim+2+9) !HE+
-        unoneq(10) = uold(ind_leaf(i),ndim+2+10) !H2+
-        unoneq(11) = uold(ind_leaf(i),ndim+2+11) !D+
-        unoneq(12) = uold(ind_leaf(i),ndim+2+12) !HE++
-
-        ! KROME: from code units to 1/cm3 for KROME
-        unoneq(1) = unoneq(1)*scale_d/9.10938188e-28 !E
-        unoneq(2) = unoneq(2)*scale_d/1.6744434563759998e-24 !H-
-        unoneq(3) = unoneq(3)*scale_d/1.673532518188e-24 !H
-        unoneq(4) = unoneq(4)*scale_d/6.692065036376e-24 !HE
-        unoneq(5) = unoneq(5)*scale_d/3.347065036376e-24 !H2
-        unoneq(6) = unoneq(6)*scale_d/3.346032518188e-24 !D
-        unoneq(7) = unoneq(7)*scale_d/5.0195650363760004e-24 !HD
-        unoneq(8) = unoneq(8)*scale_d/1.67262158e-24 !H+
-        unoneq(9) = unoneq(9)*scale_d/6.691154098188e-24 !HE+
-        unoneq(10) = unoneq(10)*scale_d/3.346154098188e-24 !H2+
-        unoneq(11) = unoneq(11)*scale_d/3.34512158e-24 !D+
-        unoneq(12) = unoneq(12)*scale_d/6.690243159999999e-24 !HE++
-
-        !get the mean molecular weight
-        mu_noneq_old = krome_get_mu(unoneq(:))
-
-        !convert to K
-        tgas  = T2(i) * mu_noneq_old
-        t2old = T2(i)
-
-        ! KROME: do chemistry
-        ! unoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
-        call krome(unoneq(:), tgas, dtcool)
-
-        !KROME: compute mu with the chemistry updated
-        mu_noneq = krome_get_mu(unoneq(:))
-
-        ! KROME: from KROME 1/cm3 to code units of RAMSES
-        unoneq(1) = unoneq(1)*9.10938188e-28*iscale_d !E
-        unoneq(2) = unoneq(2)*1.6744434563759998e-24*iscale_d !H-
-        unoneq(3) = unoneq(3)*1.673532518188e-24*iscale_d !H
-        unoneq(4) = unoneq(4)*6.692065036376e-24*iscale_d !HE
-        unoneq(5) = unoneq(5)*3.347065036376e-24*iscale_d !H2
-        unoneq(6) = unoneq(6)*3.346032518188e-24*iscale_d !D
-        unoneq(7) = unoneq(7)*5.0195650363760004e-24*iscale_d !HD
-        unoneq(8) = unoneq(8)*1.67262158e-24*iscale_d !H+
-        unoneq(9) = unoneq(9)*6.691154098188e-24*iscale_d !HE+
-        unoneq(10) = unoneq(10)*3.346154098188e-24*iscale_d !H2+
-        unoneq(11) = unoneq(11)*3.34512158e-24*iscale_d !D+
-        unoneq(12) = unoneq(12)*6.690243159999999e-24*iscale_d !HE++
-
-        ! KROME: from 1dim array of KROME to 2dim array of RAMSES
-        uold(ind_leaf(i),ndim+2+1) = unoneq(1)
-        uold(ind_leaf(i),ndim+2+2) = unoneq(2)
-        uold(ind_leaf(i),ndim+2+3) = unoneq(3)
-        uold(ind_leaf(i),ndim+2+4) = unoneq(4)
-        uold(ind_leaf(i),ndim+2+5) = unoneq(5)
-        uold(ind_leaf(i),ndim+2+6) = unoneq(6)
-        uold(ind_leaf(i),ndim+2+7) = unoneq(7)
-        uold(ind_leaf(i),ndim+2+8) = unoneq(8)
-        uold(ind_leaf(i),ndim+2+9) = unoneq(9)
-        uold(ind_leaf(i),ndim+2+10) = unoneq(10)
-        uold(ind_leaf(i),ndim+2+11) = unoneq(11)
-        uold(ind_leaf(i),ndim+2+12) = unoneq(12)
-
-        ! Compute temperature difference
-        !  as T_new/mu - T_old/mu
-        t2gas    = tgas/mu_noneq
-        delta_T2(i) = t2gas - t2old
-        !T2(i) = t2gas !new temperature
-      enddo
-    endif
 
     ! Compute rho
     do i=1,nleaf
@@ -801,3 +752,4 @@ subroutine cmp_Eddington_tensor(Npc,Fp,T_Edd)
 
 end subroutine cmp_Eddington_tensor
 #endif
+ 

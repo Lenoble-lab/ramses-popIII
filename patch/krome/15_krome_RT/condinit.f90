@@ -11,6 +11,8 @@ subroutine condinit(x,u,dx,nn)
   use rt_parameters, only : iIons,nIons
 
   ! use krome_user                            ! Krome user module
+  use krome_getphys
+
   implicit none
   integer ::nn                            ! Number of cells
   real(dp)::dx                            ! Cell size
@@ -138,9 +140,11 @@ subroutine condinit(x,u,dx,nn)
     q(1:nn,iIons+nIons+7)  = 2.475d-01    !HE  
     q(1:nn,iIons+nIons+8)  = 3.711d-06    !H+  
     q(1:nn,iIons+nIons+9)  = 2.770d-15    !H2+ 
-    q(1:nn,iIons+nIons+10) = 2.629d-10   !D+  
-    q(1:nn,iIons+nIons+11) = 1.613d-16   !HEH+  
+    q(1:nn,iIons+nIons+10) =  2.629d-10   !D+  
+    q(1:nn,iIons+nIons+11) =  1.613d-16   !HEH+  
 
+    q(1:nn,iIons+nIons+1)  = get_electrons(q(1,iIons+nIons+1:iIons+nIons+12)) ! set neutral medium
+    ! if (id == 1) print*, "E density : ", q(1:nn,iIons+nIons+1)
   endif
 
 #if NVAR>NDIM+2+NENER

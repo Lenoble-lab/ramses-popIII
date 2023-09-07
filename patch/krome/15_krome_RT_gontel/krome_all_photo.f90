@@ -5,8 +5,8 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-07-31 14:51:41
-  !  Changeset d0f9dcf
+  !  KROME 14.08.dev on 2023-08-02 16:31:21
+  !  Changeset 2311bcd
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -39,7 +39,7 @@ module krome_commons
   integer,parameter::natoms=4
   integer,parameter::ndust=0
   integer,parameter::ndustTypes=0
-  integer,parameter::nPhotoBins=5
+  integer,parameter::nPhotoBins=3
   integer,parameter::nPhotoRea=8
 
   !cooling index
@@ -1515,8 +1515,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-07-31 14:51:41
-  !  Changeset d0f9dcf
+  !  KROME 14.08.dev on 2023-08-02 16:31:21
+  !  Changeset 2311bcd
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2086,8 +2086,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-07-31 14:51:41
-  !  Changeset d0f9dcf
+  !  KROME 14.08.dev on 2023-08-02 16:31:21
+  !  Changeset 2311bcd
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4039,7 +4039,8 @@ do j=1,nPhotoBins
     Eth = photoBinEth(i) !reaction energy treshold, eV
     if(E>Eth) then
       !approx bin integral
-      kk = photoBinJTab(i,j)*Jval/E*dE
+      ! kk = photoBinJTab(i,j)*Jval/E*dE
+      kk = photoBinJTab(i,j)*Jval/E
       photoBinRates(i) = photoBinRates(i) + kk
       photoBinHeats(i) = photoBinHeats(i) + kk*(E-Eth)
     end if
@@ -4050,10 +4051,12 @@ end do
 GHabing_thin = GHabing_thin * 4d0 * pi / (1.6d-3) * iplanck_eV * eV_to_erg
 
 !converts to 1/s
-photoBinRates(:) = 4d0*pi*photoBinRates(:) * iplanck_eV
+! photoBinRates(:) = 4d0*pi*photoBinRates(:) * iplanck_eV
+photoBinRates(:) = 4d0*pi*photoBinRates(:)
 
 !converts to erg/s
-photoBinHeats(:) = 4d0*pi*photoBinHeats(:) * iplanck_eV * eV_to_erg
+! photoBinHeats(:) = 4d0*pi*photoBinHeats(:) * iplanck_eV * eV_to_erg
+photoBinHeats(:) = 4d0*pi*photoBinHeats(:) * eV_to_erg
 
 end subroutine calc_photoBins_thick
 
@@ -4700,8 +4703,8 @@ end module KROME_coolingGH
 module KROME_cooling
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 14:51:41
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4743,9 +4746,9 @@ f2 = 1d0
 !returns cooling in erg/cm3/s
 cools(:) = 0d0
 
-cools(idx_cool_H2) = cooling_H2(n(:), Tgas)
-
-cools(idx_cool_HD) = cooling_HD(n(:), Tgas)
+cools(idx_cool_H2) = cooling_H2(n(:), Tgas) - cooling_H2(n(:), phys_Tcmb)
+  
+cools(idx_cool_HD) = cooling_HD(n(:), Tgas) - cooling_HD(n(:), phys_Tcmb)
 
 cools(idx_cool_atomic) = cooling_Atomic(n(:), Tgas)
 
@@ -5237,8 +5240,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 14:51:41
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -5278,7 +5281,7 @@ heats(idx_heat_chem) = heatingChem(n(:), Tgas, k(:), nH2dust)
 
 heats(idx_heat_photo) = photo_heating(n(:),f2)
 
-heats(idx_heat_custom) = heat_custom(n(:),Tgas)
+ heats(idx_heat_custom) = heat_custom(n(:),Tgas)
 
 get_heating_array(:) = heats(:)
 
@@ -5402,8 +5405,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 14:51:41
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -6972,8 +6975,8 @@ implicit none
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 14:51:41
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -7054,7 +7057,7 @@ integer,parameter::krome_nspec=16
 integer,parameter::krome_natoms=4
 integer,parameter::krome_ndust=0
 integer,parameter::krome_ndustTypes=0
-integer,parameter::krome_nPhotoBins=5
+integer,parameter::krome_nPhotoBins=1
 integer,parameter::krome_nPhotoRates=8
 
 real*8,parameter::krome_boltzmann_eV = 8.617332478d-5 !eV / K
@@ -7393,6 +7396,23 @@ call calc_photobins()
 
 end subroutine krome_set_photoBinJ
 
+!****************************
+! Romain Lenoble, 2023
+! set the number of photons per photo bin
+! cm2/sr
+subroutine krome_set_photoBinJ_photon(phbin)
+use krome_commons
+use krome_photo
+implicit none
+real*8 :: phbin(nPhotoBins)
+photoBinJ(:) = phbin(:)*photoBinEmid(:) ! convert to ev
+photoBinJ_org(:) = phbin(:)*photoBinEmid(:) !for restore
+
+!compute rates
+call calc_photobins()
+
+end subroutine krome_set_photoBinJ_photon
+
 !*************************
 ! set the energy (frequency) of the photobin
 ! as left-right limits in eV
@@ -7635,6 +7655,35 @@ integer :: idx
 krome_get_xsec(:) = photoBinJTab(idx,:)
 
 end function krome_get_xsec
+
+!*********************************
+!returns an array of size krome_nPhotoBins containing
+! the cross section (cm2) of the idx-th photoreaction
+function krome_get_xsec_all()
+use krome_commons
+real*8 :: krome_get_xsec_all(nPhotoRea,nPhotoBins)
+krome_get_xsec_all = photoBinJTab
+end function krome_get_xsec_all
+
+!**************************
+function krome_get_xsec_specie()
+!photo cross section in cm2 for each species
+use krome_commons
+use krome_constants
+implicit none
+real*8::krome_get_xsec_specie(nPhotoBins,krome_nmols)
+integer::iBins,ispecie,idx,i
+
+krome_get_xsec_specie=0.
+
+do iBins=1,nPhotoBins 
+  do i=1,nPhotoRea
+    idx = photoPartners(i)
+    krome_get_xsec_specie(iBins,idx)  =  krome_get_xsec_specie(iBins,idx) + photoBinJTab(i,iBins)
+  enddo
+enddo
+
+end function krome_get_xsec_specie
 
 !*********************************
 !returns an array of size krome_nPhotoBins with the
@@ -9363,8 +9412,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-07-31 14:51:41
-!  Changeset d0f9dcf
+!  KROME 14.08.dev on 2023-08-02 16:31:21
+!  Changeset 2311bcd
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino

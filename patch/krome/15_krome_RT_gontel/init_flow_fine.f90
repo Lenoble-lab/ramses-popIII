@@ -6,12 +6,19 @@ subroutine init_flow
   use amr_commons
   use hydro_commons, ONLY: nvar, uold
   use krome_main
+  use krome_user
+
   implicit none
 
   integer::ilevel,ivar
 
   if(verbose)write(*,*)'Entering init_flow'
-  call krome_init()
+  ! call krome_init()
+  !initialise redshift and Tcmb
+  ! call krome_set_zredshift(1/aexp - 1)
+  ! call krome_set_Tcmb(Tcmb0*1/aexp)
+  ! call krome_set_user_Trad(Tcmb0*1/aexp)
+
   do ilevel=nlevelmax,1,-1
     if(ilevel>=levelmin)call init_flow_fine(ilevel)
     call upload_fine(ilevel)
@@ -32,6 +39,9 @@ subroutine init_flow_fine(ilevel)
   use hydro_commons
   use cooling_module
   use mpi_mod
+  use krome_commons
+  use krome_user
+  use rt_parameters, only : iIons,nIons
   implicit none
 #ifndef WITHOUTMPI
   integer::info,info2,dummy_io
@@ -51,6 +61,8 @@ subroutine init_flow_fine(ilevel)
   real(dp),dimension(1:nvector)       ,save::vv
   real(dp),dimension(1:nvector,1:ndim),save::xx
   real(dp),dimension(1:nvector,1:nvar),save::uu
+  real*8 :: krome_x(krome_nmols),krome_n(krome_nmols), krome_mass(krome_nmols), cosmo_ratio_D_H
+  real*8 :: rhogas
 
   real(dp),allocatable,dimension(:,:,:)::init_array
   real(kind=4),allocatable,dimension(:,:)  ::init_plane
@@ -89,6 +101,25 @@ subroutine init_flow_fine(ilevel)
   scale=boxlen/dble(nx_loc)
   dx_loc=dx*scale
   ncache=active(ilevel)%ngrid
+
+  ! ! krome initial condition in number densities (1/cm3)
+  ! cosmo_ratio_D_H = 2.6e-5 ! ratio D/H
+
+  ! krome_n(1)  = 2.11214d-4          !E
+  ! krome_n(2)  = 1.3599d-11          !H-
+  ! krome_n(3)  = 0.92378             !H
+  ! krome_n(4)  = 1.2684567d-06	      !H2
+  ! krome_n(5)  = 4.298503d-05	      !D
+  ! krome_n(6)  = 2.3494293d-10	      !HD
+  ! krome_n(7)  = 0.076               !HE
+  ! krome_n(8)  = 2.11222d-4          !H+
+  ! krome_n(9)  = 1.0417831d-13       !H2+
+  ! krome_n(10) = 8.4554474d-09	      !D+
+  ! krome_n(11) = 1.2969047d-15       !HEH+
+
+  ! krome_mass = krome_get_mass()
+  ! rhogas =  sum(krome_mass(1:krome_nmols) * krome_n)
+  ! krome_x = krome_n2x(krome_n, rhogas) !convert number density to mass fraction
 
   !--------------------------------------
   ! Compute initial conditions from files
@@ -262,32 +293,30 @@ subroutine init_flow_fine(ilevel)
         endif
       endif
 
-      ! Initial values for chemical abundances (mass fraction).
-      ! KROME: initialize the species according to the default values suggested by KROME
-      if(krome_chem) then
-        if(ivar==ndim+2+1)  init_array = 4.4983e-08  !E
-        if(ivar==ndim+2+2)  init_array = 1e-40  !H-
-        if(ivar==ndim+2+3)  init_array = 0.75615  !H
-        if(ivar==ndim+2+4)  init_array = 0.24375  !HE
-        if(ivar==ndim+2+5)  init_array = 1.5123e-06  !H2
-        if(ivar==ndim+2+6)  init_array = 1e-40  !D
-        if(ivar==ndim+2+7)  init_array = 1e-40  !HD
-        if(ivar==ndim+2+8)  init_array = 8.1967e-05  !H+
-        if(ivar==ndim+2+9)  init_array = 1e-40  !HE+
-        if(ivar==ndim+2+10)  init_array = 1e-40  !H2+
-        if(ivar==ndim+2+11)  init_array = 1e-40  !D+
-        if(ivar==ndim+2+12)  init_array = 1e-40  !HE++
+  if(krome_chem)then
+    if(ivar==ndim+iIons+nIons+1)  init_array = 2.014d-09  !E
+    if(ivar==ndim+iIons+nIons+2)  init_array = 2.184d-13  !H-
+    if(ivar==ndim+iIons+nIons+3)  init_array = 7.469d-01  !H
+    if(ivar==ndim+iIons+nIons+4)  init_array = 0.24375  !HE
+    if(ivar==ndim+iIons+nIons+5)  init_array = 5.570d-03  !H2
+    if(ivar==ndim+iIons+nIons+6)  init_array = 6.306d-05  !D
+    if(ivar==ndim+iIons+nIons+7)  init_array = 1.041d-05  !HD
+    if(ivar==ndim+iIons+nIons+8)  init_array = 0.02628  !H+
+    if(ivar==ndim+iIons+nIons+9)  init_array = 7.25643d-08  !HE+
+    if(ivar==ndim+iIons+nIons+10)  init_array =  2.770d-15  !H2+
+    if(ivar==ndim+iIons+nIons+11)  init_array =  2.629d-10  !D+
+    if(ivar==ndim+iIons+nIons+12)  init_array =  1.613d-16  !HE++
 
-      end if
-
-      if(ncache>0)then
+  endif
+     if(ncache>0)then
 
         ! For cosmo runs, rescale initial conditions to code units
         if(cosmo)then
           ! Compute approximate average temperature in K
           if(.not. cooling)T2_start=1.356d-2/aexp**2
           if(ivar==1)init_array=(1.0d0+dfact(ilevel)*init_array)*omega_b/omega_m
-          if(ivar==2)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
+          ! add streaming velocity along x axis, vel_streaming in cm/s
+          if(ivar==2)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel) + vel_streaming_dm/scale_v
           if(ivar==3)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
           if(ivar==4)init_array=dfact(ilevel)*vfact(1)*dx_loc/dxini(ilevel)*init_array/vfact(ilevel)
           if(ivar==ndim+2)init_array=(1.0d0+init_array)*T2_start/scale_T2
@@ -583,6 +612,7 @@ subroutine region_condinit(x,q,dx,nn)
           q(i,ndim+2+ivar)=q(i,ndim+2+ivar)+prad_region(k,ivar)*r/vol
         enddo
 #endif
+
 #if NVAR>NDIM+2+NENER
         do ivar=ndim+3+nener,nvar
           q(i,ivar)=var_region(k,ivar-ndim-2-nener)
@@ -591,6 +621,5 @@ subroutine region_condinit(x,q,dx,nn)
       end do
     end if
   end do
-
   return
 end subroutine region_condinit

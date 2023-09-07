@@ -41,12 +41,13 @@ subroutine condinit(x,u,dx,nn)
   r0 = 1.0
   ! cloud density equal to unity
   d0 = 1.0
-  ! cloud rotation
-  beta_dense_core=0.01
+  ! cloud rotation, beta is the ratio E_cin/E_g
+  beta_dense_core=0.1 ! 0.1
   omega0 = sqrt(beta_dense_core*4.*pi)
-  ! cloud pressure
-  alpha_dense_core=0.0001
+
+  ! cloud pressure to ensure initial temperature to 200 K
   p0 = alpha_dense_core*d0*8.*pi/15.
+  p0 = 200/scale_T2 * d0
   ! vertical magnetic field
   ! B0 = sqrt(4.*pi/5.)/0.53*crit
 
@@ -70,20 +71,22 @@ subroutine condinit(x,u,dx,nn)
      !q(i,nvar+3) = B0
 
      IF(rs .le. r0) THEN 
-      !  q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
-       q(i,id) = d0*r0**2/(r0**2+rs**2)
+       !q(i,id) = d0*(1.0+delta_rho*cos(2.*atan(yy/xx)))!(2.0*(xx/rc)**2-1.0))
+      !  q(i,id) = d0*r0**2/(r0**2+rs**2)
+       q(i,id) = d0
        q(i,iu) = omega0 * yy
        q(i,iv) = -omega0 * xx
        q(i,iw) = 0.0
-       q(i,ip) = alpha_dense_core*q(i,id)*8.*pi/15.
-     ELSE
-       q(i,id) = d0/100.
+      !  q(i,ip) = alpha_dense_core*q(i,id)*8.*pi/15.
+       q(i,ip) = p0
+    ELSE
+       q(i,id) = d0/1000.
        xx = r0 * xx / rc
        yy = r0 * yy / rc
        q(i,iu) = 0.0! omega0 * yy
        q(i,iv) = 0.0!-omega0 * xx
        q(i,iw) = 0.0
-       q(i,ip) = p0/100.
+       q(i,ip) = p0/1000.
      ENDIF
   ENDDO
 
@@ -120,17 +123,17 @@ subroutine condinit(x,u,dx,nn)
 
   if(krome_chem)then
 
-    q(1:nn,ndim+2+1)  = 4.4983d-08  !E
-    q(1:nn,ndim+2+2)  = 1d-40  !H-
-    q(1:nn,ndim+2+3)  = 0.75615  !H
-    q(1:nn,ndim+2+4)  = 1.5123d-06  !H2
-    q(1:nn,ndim+2+5)  = 1d-40  !D
-    q(1:nn,ndim+2+6)  = 1d-40  !HD
-    q(1:nn,ndim+2+7)  = 0.24375  !HE
-    q(1:nn,ndim+2+8)  = 8.1967d-05  !H+
-    q(1:nn,ndim+2+9)  = 1d-40  !H2+
-    q(1:nn,ndim+2+10)  = 1d-40  !D+
-    q(1:nn,ndim+2+11)  = 1d-40  !HEH+
+    q(1:nn,ndim+2+1)  = 2.014d-09    !E 
+    q(1:nn,ndim+2+2)  = 2.184d-13    !H-
+    q(1:nn,ndim+2+3)  = 7.469d-01    !H 
+    q(1:nn,ndim+2+4)  = 5.570d-03    !H2  
+    q(1:nn,ndim+2+5)  = 6.306d-05    !D 
+    q(1:nn,ndim+2+6)  = 1.041d-05    !HD  
+    q(1:nn,ndim+2+7)  = 2.475d-01    !HE  
+    q(1:nn,ndim+2+8)  = 3.711d-06    !H+
+    q(1:nn,ndim+2+9)  = 2.770d-15    !H2+
+    q(1:nn,ndim+2+10) = 2.629d-10    !D+
+    q(1:nn,ndim+2+11) = 1.613d-16    !HEH+
 
   endif
 

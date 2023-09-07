@@ -405,7 +405,7 @@ SUBROUTINE read_rt_groups()
   if (krome_chem) then
    call krome_init()
    ! init rt bins in krome
-   call krome_set_photobinE_lr(groupL0, groupL1)
+   ! call krome_set_photobinE_lr(groupL0, groupL1)
    endif
 
   do i=nlevelmax,levelmin,-1

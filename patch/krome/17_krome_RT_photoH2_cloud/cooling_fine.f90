@@ -375,7 +375,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         unoneq(9,i)  = uold(ind_leaf(i),iIons+nIons+9) *scale_d/6.691154098188e-24 !HE+
         unoneq(10,i) = uold(ind_leaf(i),iIons+nIons+10)*scale_d/3.346154098188e-24 !H2+
         unoneq(11,i) = uold(ind_leaf(i),iIons+nIons+11)*scale_d/3.34512158e-24 !D+
-        unoneq(12,i) = uold(ind_leaf(i),iIons+nIons+11)*scale_d/6.690243159999999e-24 !HE++
+        unoneq(12,i) = uold(ind_leaf(i),iIons+nIons+12)*scale_d/6.690243159999999e-24 !HE++
       end do
 
       ! Get photon densities and flux magnitudes
@@ -510,6 +510,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       delta_T2(1:nleaf) = T2_new(1:nleaf) - T2(1:nleaf)
 
       do i=1,nleaf
+        if (T2_new(i)<0) print*, delta_T2(i), T2(i)
+
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
         uold(ind_leaf(i),iIons+nIons+1) = unoneq(1,i)*9.10938188e-28*iscale_d !E
         uold(ind_leaf(i),iIons+nIons+2) = unoneq(2,i)*1.6744434563759998e-24*iscale_d !H-
@@ -522,7 +524,7 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         uold(ind_leaf(i),iIons+nIons+9) = unoneq(9,i)*6.691154098188e-24*iscale_d !HE+
         uold(ind_leaf(i),iIons+nIons+10) = unoneq(10,i)*3.346154098188e-24*iscale_d !H2+
         uold(ind_leaf(i),iIons+nIons+11) = unoneq(11,i)*3.34512158e-24*iscale_d !D+
-        uold(ind_leaf(i),iIons+nIons+11) = unoneq(12,i)*6.690243159999999e-24*iscale_d !HE++
+        uold(ind_leaf(i),iIons+nIons+12) = unoneq(12,i)*6.690243159999999e-24*iscale_d !HE++
       enddo
     endif
 #endif
@@ -544,6 +546,8 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       end do
       do i=1,nleaf
         ! Update the pressure variable with the new kinetic energy:
+        if (uold(ind_leaf(i),ndim+2)- ekk(i) + ekk_new(i)<0) print*, uold(ind_leaf(i),ndim+2)- ekk(i) + ekk_new(i), uold(ind_leaf(i),ndim+2), ekk(i), ekk_new(i)
+
         uold(ind_leaf(i),ndim+2) = uold(ind_leaf(i),ndim+2)           &
             - ekk(i) + ekk_new(i)
       end do

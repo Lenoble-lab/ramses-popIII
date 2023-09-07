@@ -571,12 +571,16 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
         t2old = T2(i)
 
         !push redshift to Krome
+        aexp=1
         call krome_set_zredshift(1/aexp - 1)
         call krome_set_Tcmb(Tcmb0*1/aexp)
         call krome_set_user_Trad(Tcmb0*1/aexp)
 
         ! KROME: do chemistry
         ! unoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
+        ! print*, unoneq(:), tgas, dtcool
+        ! if (unoneq(1).gt.1e-5)  print*, unoneq(:), tgas, dtcool
+
         call krome(unoneq(:), tgas, dtcool)
 
         !KROME: compute mu with the chemistry updated

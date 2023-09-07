@@ -11,6 +11,8 @@ subroutine condinit(x,u,dx,nn)
   use rt_parameters, only : iIons,nIons
 
   ! use krome_user                            ! Krome user module
+  use krome_getphys
+
   implicit none
   integer ::nn                            ! Number of cells
   real(dp)::dx                            ! Cell size
@@ -140,7 +142,6 @@ subroutine condinit(x,u,dx,nn)
     q(1:nn,iIons+nIons+9)  = 2.770d-15    !H2+ 
     q(1:nn,iIons+nIons+10) =  2.629d-10   !D+  
     q(1:nn,iIons+nIons+11) =  1.613d-16   !HEH+  
-
   endif
 
 #if NVAR>NDIM+2+NENER

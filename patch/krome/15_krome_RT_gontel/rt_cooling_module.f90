@@ -1,0 +1,1193 @@
+! Non-equlibrium (in H2, HI, HII, HeI, HeII, HeIII)
+! cooling module for radiation-hydrodynamics.
+! For details, see Rosdahl et al. (2013), Rosdahl & Teyssier (2015),
+! and Nickerson, Teyssier, & Rosdahl (2018).
+! Joki Rosdahl, Sarah Nickerson, Andreas Bleuler, and Romain Teyssier.
+
+module rt_cooling_module
+  use cooling_module,only:X, Y
+  use rt_parameters
+  use coolrates_module
+  use constants
+  use krome_commons
+  implicit none
+
+  private   ! default
+
+  public rt_set_model, rt_solve_cooling, update_UVrates, cmp_chem_eq     &
+         , getMu, is_mu_H2, X, Y, T2_min_fix                             &
+         , signc, sigec, PHrate, UVrates, rt_isIR, kappaAbs, kappaSc     &
+         , is_kIR_T, iIR, rt_isIRtrap, iIRtrapVar, rt_pressBoost         &
+         , rt_isoPress, rt_T_rad, rt_vc, iPEH_group
+
+  ! NOTE: T2=T/mu
+  ! Np = photon density, Fp = photon flux,
+
+  real(kind=8),parameter::T2_min_fix=1d-2      !       Min temperature [K]
+
+  ! cosmic ray ionisation rates, primary and secondary
+  ! for HeI ionisation, use Glover 2010 cosray_HeI = 1.1 * cosray_HI
+  ! see Nickerson, Teyssier, & Rosdahl (2018)
+  real(kind=8),parameter::cosray_H2 = 7.525d-16 !Indriolo 2012, Gong 2017[s-1]
+  real(kind=8),parameter::cosray_HI = 4.45d-16  !Indriolo 2015, Gong 2017[s-1]
+
+  real(kind=8)::T_min, T_frac, x_min, x_fm, x_frac
+  real(kind=8)::Np_min, Np_frac, Fp_min, Fp_frac
+
+  integer,parameter::iIR=1             !                    IR group index
+  integer::iPEH_group=0                ! Photoelectric heating group index
+  integer::iIRtrapVar=1                !  Trapped IR energy variable index
+  ! Namelist parameters:
+  logical::is_mu_H2=.false.
+  logical::rt_isoPress=.false.         ! Use cE, not F, for rad. pressure
+  real(kind=8)::rt_pressBoost=1d0          ! Boost on RT pressure            
+  logical::rt_isIR=.false.             ! Using IR scattering on dust?    
+  logical::rt_isIRtrap=.false.         ! IR trapping in NENER variable?  
+  logical::is_kIR_T=.false.            ! k_IR propto T^2?               
+  logical::rt_T_rad=.false.            ! Use T_gas = T_rad
+  logical::rt_vc=.false.               ! (semi-) relativistic RT
+  real(kind=8)::Tmu_dissoc=1d3             ! Dissociation temperature [K]
+  real(kind=8),dimension(nGroups)::kappaAbs=0! Dust absorption opacity    
+  real(kind=8),dimension(nGroups)::kappaSc=0 ! Dust scattering opacity    
+  ! Note to users: if photoelectric heating is activated with iPEH_group,
+  !                the value or expression used for kappaAbs should
+  !                not include PEH absorption, as this is done separately.
+
+  ! Cooling constants, updated on SED and c-change [cm3 s-1],[erg cm3 s-1]
+  real(kind=8),dimension(nGroups,krome_nmols)::signc,sigec,PHrate
+
+  real(kind=8),dimension(nIons, 2)::UVrates     !UV backgr. heating/ion. rates
+
+CONTAINS
+
+!XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+SUBROUTINE rt_set_model(h,omegab, omega0, omegaL, astart_sim, T2_sim)
+! Initialize cooling. All these parameters are unused at the moment and
+! are only there for the original cooling-module.
+! h (dble)            => H0/100
+! omegab (dble)       => Omega baryons
+! omega0 (dble)       => Omega materal total
+! omegaL (dble)       => Omega Lambda
+! astart_sim (dble)   => Redshift at which we start the simulation
+! T2_sim (dble)      <=  Starting temperature in simulation?
+!-------------------------------------------------------------------------
+  use amr_commons, ONLY: myid
+  use UV_module
+  use coolrates_module,only: init_coolrates_tables
+  real(kind=8) :: astart_sim, T2_sim, h, omegab, omega0, omegaL
+  real(kind=8) :: astart=0.0001, aend, dasura, T2end=T2_min_fix, mu=1., ne
+!-------------------------------------------------------------------------
+  if(myid==1) write(*,*) &
+       '==================RT momentum pressure is turned ON=============='
+  if(myid==1 .and. rt_isIR) &
+       write(*,*) 'There is an IR group, with index ',iIR
+  if(myid==1 .and. rt_isIRtrap) write(*,*) &
+       '=========IR trapping is turned ON=============='
+  ! do initialization
+  isHe=.true. ; if(Y .le. 0.) isHe=.false.
+  T_MIN           = 0.1                  !                      Minimum T2
+  T_FRAC          = 0.1            
+
+  x_FRAC          = 0.1
+  x_MIN           = 1d-20               !    Minimum ionization fractions
+  x_FM            = 1d-6                !  Min at which to consider frac.
+
+  Np_MIN = 1d-13                        !            Photon density floor
+  Np_FRAC = 0.2
+
+  Fp_MIN  = 1D-13*rt_c_cgs(levelmin)    !           Minimum photon fluxes
+  Fp_FRAC = 0.5
+
+  ! Calculate initial temperature
+  if (astart_sim < astart) then
+     write(*,*) 'ERROR in set_model : astart_sim is too small.'
+     write(*,*) 'astart     =',astart
+     write(*,*) 'astart_sim =',astart_sim
+     STOP
+  endif
+  aend=astart_sim
+  dasura=0.02d0
+
+  call update_rt_c
+  call init_UV_background
+  if(cosmo) then
+     call update_UVrates(dble(aexp))
+     call init_coolrates_tables(dble(aexp))
+  else
+     call update_UVrates(astart_sim)
+     call init_coolrates_tables(astart_sim)
+  endif
+
+!   if(nrestart==0 .and. cosmo)                                            &
+!        call rt_evol_single_cell(astart,aend,dasura,h,omegab,omega0       &
+!                                ,omegaL,T2end,mu,ne,.false.)
+  T2_sim=T2end
+
+END SUBROUTINE rt_set_model
+
+!XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+SUBROUTINE update_UVrates(aexp)
+! Set the UV ionization and heating rates according to the given a_exp.
+!-------------------------------------------------------------------------
+  use UV_module
+  use amr_parameters,only:haardt_madau
+  real(kind=8)::aexp
+!------------------------------------------------------------------------
+  UVrates=0.
+  if(.not. haardt_madau) RETURN
+
+  call inp_UV_rates_table(1./aexp - 1., UVrates, .true.)
+
+  !if(myid==1) then
+  !   write(*,*) 'The UV rates have changed to:'
+  !   do i=1,nIons
+  !      write(*,910) UVrates(i,:)
+  !   enddo
+  !endif
+!910 format (1pe21.6, ' s-1', 1pe21.6,' erg s-1')
+
+END SUBROUTINE update_UVrates
+
+!XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+SUBROUTINE rt_solve_cooling(T2, unoneq, Np, Fp, p_gas, dNpdt, dFpdt        &
+                           ,nH, c_switch, Zsolar, dt, a_exp, nCell,ilevel)
+! Semi-implicitly solve for new temperature, ionization states,
+! photon density/flux, and gas velocity in a number of cells.
+! Parameters:
+! T2     <=> T/mu [K]
+! unoneq   <=> NION ionization fractions
+! Np     <=> NGROUPS photon number densities [cm-3]
+! Fp     <=> NGROUPS * ndim photon number fluxes [cm-2 s-1]
+! p_gas  <=> ndim gas momentum densities [cm s-1 g cm-3]
+! dNpdt   =>  Op split increment in photon densities during dt
+! dFpdt   =>  Op split increment in photon flux magnitudes during dt
+! nH      =>  Hydrogen number densities [cm-3]
+! c_switch=>  Cooling switch (1 for cool/heat, 0 for no cool/heat)
+! Zsolar  =>  Cell metallicities [solar fraction]
+! dt      =>  Timestep size             [s]
+! a_exp   =>  Cosmic expansion
+! nCell   =>  Number of cells (length of all the above vectors)
+! ilevel  =>  Cell refinement level
+!
+! We use a slightly modified method of Anninos et al. (1997).
+!-------------------------------------------------------------------------
+  use amr_commons
+  use krome_main !mandatory
+  use krome_user !array sizes and utils
+  implicit none  
+  real(kind=8),dimension(1:nvector):: T2
+  real(kind=8),dimension(1:krome_nmols, 1:nvector):: unoneq
+  real(kind=8),dimension(1:krome_nmols):: dunoneq
+  real(kind=8),dimension(1:nGroups, 1:nvector):: Np, dNpdt
+  real(kind=8),dimension(1:ndim, 1:nGroups, 1:nvector):: Fp, dFpdt
+  real(kind=8),dimension(1:ndim, 1:nvector):: p_gas
+  real(kind=8),dimension(1:nvector):: nH, Zsolar
+  logical,dimension(1:nvector):: c_switch
+  real(kind=8)::dt, a_exp
+  integer::ncell, ilevel !------------------------------------------------
+  real(kind=8),dimension(1:nvector):: tLeft, ddt
+  logical:: dt_ok
+  real(kind=8)::dt_rec
+  real(kind=8):: dT2
+  real(kind=8),dimension(nGroups):: dNp
+  real(kind=8),dimension(1:ndim, 1:nGroups):: dFp
+  real(kind=8),dimension(1:ndim):: dp_gas
+  integer::i, ia, ig,  nAct, nAct_next, loopcnt, code
+  integer,dimension(1:nvector):: indAct              ! Active cell indexes
+  real(kind=8)::one_over_rt_c_cgs, one_over_egy_IR_erg, one_over_x_FRAC
+  real(kind=8)::one_over_Np_FRAC, one_over_Fp_FRAC, one_over_T_FRAC
+  real(kind=8),dimension(1:nGroups) :: group_egy_ratio, group_egy_erg
+
+  call updateRTGroups_CoolConstants(ilevel)
+  ! Store some temporary variables reduce computations
+  one_over_rt_c_cgs = 1d0 / rt_c_cgs(ilevel)
+  one_over_Np_FRAC = 1d0 / Np_FRAC
+  one_over_Fp_FRAC = 1d0 / Fp_FRAC
+  one_over_T_FRAC = 1d0 / T_FRAC
+  one_over_x_FRAC = 1d0 / x_FRAC
+#if NGROUPS>0
+  if(rt .and. nGroups .gt. 0) then
+     group_egy_erg(1:nGroups) = group_egy(1:nGroups) * eV2erg
+     if(rt_isIR) then
+        group_egy_ratio(1:nGroups) = group_egy(1:nGroups) / group_egy(iIR)
+        one_over_egy_IR_erg = 1d0 / group_egy_erg(iIR)
+     endif
+  endif
+#endif
+  !-----------------------------------------------------------------------
+  tleft(1:ncell) = dt                !       Time left in dt for each cell
+  ddt(1:ncell) = dt                  ! First guess at sub-timestep lengths
+
+  do i=1,ncell
+     indact(i) = i                   !      Set up indexes of active cells
+     if(rt) then
+        do ig=1,ngroups
+           Np(ig,i) = MAX(smallNp, Np(ig,i))
+           call reduce_flux(Fp(:,ig,i),Np(ig,i)*rt_c_cgs(ilevel))
+        end do
+     endif
+  end do
+
+  ! Loop until all cells have tleft=0
+  ! **********************************************
+  nAct=nCell                                      ! Currently active cells
+  
+  loopcnt=0 ; n_cool_cells=n_cool_cells+nCell     !             Statistics
+  do while (nAct .gt. 0)      ! Iterate while there are still active cells
+     loopcnt=loopcnt+1   ;   tot_cool_loopcnt=tot_cool_loopcnt+nAct
+     nAct_next=0                     ! Active cells for the next iteration
+     do ia=1,nAct                             ! Loop over the active cells
+        i = indAct(ia)                        !                 Cell index
+        call cool_step_krome(i)
+        if(loopcnt .gt. 100000) then
+        	call display_coolinfo(.true., loopcnt, i, dt-tleft(i), dt     &
+                            ,ddt(i), nH(i), T2(i),  unoneq(:,i),  Np(:,i)  &
+                            ,Fp(:,:,i),  p_gas(:,i)                      &
+                            ,dT2, dunoneq, dNp, dFp, dp_gas, code, ilevel)
+        endif
+        if(.not. dt_ok) then
+           ddt(i)=ddt(i)/2.                    ! Try again with smaller dt
+           nAct_next=nAct_next+1 ; indAct(nAct_next) = i
+           loopCodes(code) = loopCodes(code)+1
+           cycle
+        endif
+        ! Update the cell state (advance the time by ddt): -> update cell in cool_step_krome()
+        T2(i)     = T2(i) + dT2
+        unoneq(:,i) = unoneq(:,i) + dunoneq(:)
+        if(nGroups .gt. 0) then
+           Np(:,i)   = Np(:,i) + dNp(:)
+           Fp(:,:,i) = Fp(:,:,i) + dFp(:,:)
+        endif
+        p_gas(:,i)   = p_gas(:,i) + dp_gas(:)
+
+        tleft(i)=tleft(i)-ddt(i)
+        if(tleft(i) .gt. 0.) then           ! Not finished with this cell
+           nAct_next=nAct_next+1 ; indAct(nAct_next) = i
+        else if(tleft(i) .lt. 0.) then        ! Overshot by abs(tleft(i))
+           print*,'In rt_solve_cooling: tleft < 0  !!'
+           stop
+        endif
+        ddt(i)=min(dt_rec,tleft(i))    ! Use recommended dt from cool_step
+     end do ! end loop over active cells
+     nAct=nAct_next
+  end do ! end iterative loop
+  ! loop statistics
+  max_cool_loopcnt=max(max_cool_loopcnt,loopcnt)
+contains
+
+
+  !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+  SUBROUTINE cool_step_krome(icell)
+  ! Compute change in cell state in timestep ddt(icell), or set in dt_rec
+  ! a recommendation for new timestep if ddt(icell) proves too large.
+  ! T2      => T/mu [K]                                -- dT2 is new value
+  ! unoneq  => Abundance of the chemical species, set by KROME [cm-3]
+  ! Np      => NGROUPS photon number densities [cm-3]  -- dNp is new value
+  ! Fp      => NGROUPS * ndim photon fluxes [cm-2 s-1] -- dFp is new value
+  ! p_gas   => ndim gas momenta [cm s-1 g cm-3]        --    dp_gas is new
+  ! dNpdt   =>  Op split increment in photon densities during dt
+  ! dFpdt   =>  Op split increment in photon flux magnitudes during dt
+  ! nH      =>  Hydrogen number densities [cm-3]
+  ! c_switch=>  Cooling switch (1 for cool/heat, 0 for no cool/heat)
+  ! Zsolar  =>  Cell metallicities [solar fraction]
+  ! dt      =>  Timestep size [s]
+  ! a_exp   =>  Cosmic expansion
+  ! dt_ok   <=  .f. if timestep constraints were broken, .t. otherwise
+  ! dt_rec  <=  Recommended timesteps for next iteration
+  ! code    <= Error code in cool step, if dt_ok=.f.
+  !
+  ! The original values, T2, xion etc, must stay unchanged, while dT2,
+  ! dxion etc contain the new values (the difference at the end of the
+  ! routine).
+  !-----------------------------------------------------------------------
+    use amr_commons
+    use const
+    implicit none
+    integer, intent(in)::icell
+    real(kind=8),dimension(nDim),save:: dmom
+    real(kind=8),dimension(nIons),save:: alpha, beta, nN, nI
+    real(kind=8),save:: dUU, fracMax, x_tot
+    real(kind=8),save:: mu_noneq, mu_noneq_old, TK
+    real(kind=8):: xHI, dxHI, xH2=0d0, dXH2=0d0, xHeI, dxHeI
+    real(kind=8),save:: Crate, dCdT2, X_nHkb, rate, dRate, cr, de=0d0
+    real(kind=8),save:: photoRate, metal_tot,metal_prime, ss_factor, f_dust
+    integer,save:: iion,igroup,idim
+    real(kind=8),dimension(nGroups),save:: recRad, phAbs, phSc, dustAbs
+    real(kind=8),dimension(nGroups),save:: dustSc, kAbs_loc,kSc_loc
+    real(kind=8),save:: rho, TR, one_over_C_v, E_rad, dE_T, fluxMag, mom_fact
+    real(dp),save:: G0, eff_peh, cdex, ncr, iscale_d
+    logical::newAtomicCons=.true.
+    !---------------------------------------------------------------------
+    dt_ok=.false.
+   !  nH e=0.25*nH(icell)*Y/X  !         Helium number density
+    ! U contains the original values, dU the updated ones:
+    dT2=T2(icell) ; dunoneq(:)=unoneq(:,icell) ; dNp(:)=Np(:,icell)
+    dFp(:,:)=Fp(:,:,icell) ; dp_gas(:)=p_gas(:,icell)
+
+    fracMax=0d0   ! Max fractional update, to check if dt can be increased
+    ss_factor=1d0                    ! UV background self_shielding factor
+    if(self_shielding) ss_factor = exp(-nH(icell)/1d-2)
+
+    ! here define xHI, ixHII, ixHe, ixH2
+
+       ! add KROME -> push photons fluxes in each bin, 
+       ! get the difference (store initial value)
+       ! check if variation by more than 20%
+       ! update the photons fluxes with the cross section and specie variation
+       ! check if variation by more than 20%
+
+
+   ! START step 1 : absorbtion ***********************************
+   ! UPDATE PHOTON DENSITY AND FLUX *************************************
+   recRad(1:nGroups)=0.; phAbs(1:nGroups)=0.; phSc(1:nGroups)=0.
+   
+   ! do igroup=1,nGroups      ! -------------------Ionization absorbtion
+   !    phAbs(igroup) = SUM(dunoneq(:)*signc(igroup,:)*ssh2(igroup)) ! s-1
+   ! end do
+
+   ! dmom(1:nDim)=0d0
+   ! do igroup=1,nGroups  ! ------------------- Do the update of N and F
+   !    dNp(igroup)= MAX(smallNp,                                      &
+   !                (ddt(icell)*(recRad(igroup)+dNpdt(igroup,icell)) &
+   !                            +dNp(igroup))                        &
+   !                / (1d0+ddt(icell)*phAbs(igroup)))
+
+   !    dUU = ABS(dNp(igroup)-Np(igroup,icell))                        &
+   !          /(Np(igroup,icell)+Np_MIN) * one_over_Np_FRAC
+   !    if(dUU .gt. 1d0) then
+   !       code=1 ;   RETURN                        ! ddt(icell) too big
+   !    endif
+   !    fracMax=MAX(fracMax,dUU)      ! To check if ddt can be increased
+
+   !    do idim=1,nDim
+   !       dFp(idim,igroup) = &
+   !          (ddt(icell)*dFpdt(idim,igroup,icell)+dFp(idim,igroup)) &
+   !          /(1d0+ddt(icell)*(phAbs(igroup)+phSc(igroup)))
+   !    end do
+   !    call reduce_flux(dFp(:,igroup),dNp(igroup)*rt_c_cgs(ilevel))
+
+   !    do idim=1,nDim
+   !       dUU = ABS(dFp(idim,igroup)-Fp(idim,igroup,icell))           &
+   !          / (ABS(Fp(idim,igroup,icell))+Fp_MIN) * one_over_Fp_FRAC
+   !       if(dUU .gt. 1d0) then
+   !          code=2 ;   RETURN                     ! ddt(icell) too big
+   !       endif
+   !       fracMax=MAX(fracMax,dUU)   ! To check if ddt can be increased
+   !    end do
+   ! end do
+
+   ! do igroup=1,nGroups ! -------Momentum transfer from photons to gas:
+   !    mom_fact = ddt(icell) * (phAbs(igroup) + phSc(igroup)) &
+   !       * group_egy_erg(igroup) * one_over_c_cgs
+
+   !    if(rt_isoPress .and. .not. (rt_isIR .and. igroup==iIR)) then
+   !       ! rt_isoPress: assume f=1, where f is reduced flux.
+   !       fluxMag=sqrt(sum((dFp(:,igroup))**2))
+   !       if(fluxMag .gt. 0d0) then
+   !          mom_fact = mom_fact * dNp(igroup) / fluxMag
+   !       else
+   !          mom_fact = 0d0
+   !       endif
+   !    else
+   !       mom_fact = mom_fact * one_over_rt_c_cgs
+   !    end if
+
+   !    do idim = 1, nDim
+   !       dmom(idim) = dmom(idim) + dFp(idim,igroup) * mom_fact
+   !    end do
+   ! end do
+   ! dp_gas = dp_gas + dmom * rt_pressBoost        ! update gas momentum
+
+   !  ! HYDROGEN UPDATE*****************************************************
+   !  photoRate = SUM(signc(:,ixH2)*dNp)     !                  [s-1]
+   !  de = photoRate           ! H2 Destruction
+   !  cr = 0.                  ! H2 Creation
+   !  dunoneq(ixH2) = (cr*ddt(icell)+unoneq(ixH2))/(1.+de*ddt(icell))  ! Update xH2
+
+   !  ! update xHI
+   !  photoRate = SUM(signc(:,ixHI)*dNp)    !                  [s-1]
+   !  de = photoRate           ! HI Destruction
+   !  cr = 2. * de * dunoneq(ixH2) !   HI creation
+   !  dunoneq(ixHI) = (cr*ddt(icell)+unoneq(ixHI))/(1.+de*ddt(icell)) ! Update xHI
+
+   !  ! update xHII
+   !  cr = photoRate*dunoneq(ixHI)            !         HII Creation
+   !  de = 0.                                 !         HII Destruction
+   !  dunoneq(ixHII) = (cr*ddt(icell)+unoneq(ixHII))/(1.+de*ddt(icell)) !update
+   !  ! Electron abundance
+   !  dunoneq(ixE) = dunoneq(ixE) + (dunoneq(ixHII)-unoneq(ixHII))
+
+   !  ! HELIUM UPDATE*******************************************************
+   !  ! update HeI
+   !  photorate =  SUM(signc(:,ixHeII)*dNp)    !                  [s-1]
+   !  de = photorate         ! HeI destruction
+   !  cr = 0.                ! HeI creation
+   !  dunoneq(ixHeI) = (cr*ddt(icell)+unoneq(ixHeI))/(1.+de*ddt(icell))         ! The update
+    
+   !  ! update HeII
+   !  cr = de * unoneq(ixHeI) ! HeII creation
+   !  photoRate = SUM(signc(:,ixHeIII)*dNp)     !             [s-1]
+   !  de = photorate                 ! HeII destruction
+   !  dunoneq(ixHeII) = (cr*ddt(icell)+unoneq(ixHeII))/(1.+de*ddt(icell))
+   !  ! Electron abundance
+   !  dunoneq(ixE) = dunoneq(ixE) + (dunoneq(ixHII)-unoneq(ixHII))
+
+   !  ! update HeIII
+   !  cr = de * unoneq(ixHeII) ! HeII creation
+   !  de = 0.                 ! HeII destruction
+   !  dunoneq(ixHeIII) = (cr*ddt(icell)+unoneq(ixHeIII))/(1.+de*ddt(icell))
+   !  ! Electron abundance
+   !  dunoneq(ixE) = dunoneq(ixE) + (dunoneq(ixHIII)-unoneq(ixHIII))
+
+ 
+   ! END step 1, start KROME step ***********************************
+
+    !get the mean molecular weight
+    mu_noneq_old = krome_get_mu(dunoneq(:))
+ 
+    !convert to K
+    TK  = dT2 * mu_noneq_old
+ 
+    ! Push photon fluxes to krome in [cm-2 s-1 sr-1]
+   !  call krome_set_photoBinJ_photon(dNp(:)*rt_c_cgs(ilevel)/(4*pi))
+
+    ! KROME: do chemistry
+    ! dunoneq (abundances in 1/cm3), Tgas (temperature, K), dtcool (time-step, s)
+    call krome(dunoneq(:), TK, ddt(icell))
+ 
+    !KROME: compute mu with the chemistry updated
+    mu_noneq = krome_get_mu(dunoneq(:))
+ 
+    ! Compute temperature difference
+    !  as T_new/mu - T_old/mu
+    dT2 = TK/mu_noneq
+
+    ! CLEAN UP AND RETURN ************************************************
+    dT2 = dT2-T2(icell) ; dunoneq(:) = dunoneq(:)-unoneq(:,icell)
+    dNp(:) = dNp(:)-Np(:,icell) ; dFp(:,:) = dFp(:,:)-Fp(:,:,icell)
+    dp_gas(:)= dp_gas(:)-p_gas(:,icell)
+    ! Now the dUs are really changes, not new values
+    ! Check if we are safe to use a bigger timestep in next iteration:
+   !  if(fracMax .lt. 0.5) then
+   !     dt_rec=ddt(icell)*2.
+   !  else
+   !     dt_rec=ddt(icell)
+   !  endif
+    dt_ok=.true.
+    code=0
+
+END SUBROUTINE cool_step_krome
+
+
+END SUBROUTINE rt_solve_cooling
+
+!XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+SUBROUTINE display_coolinfo(stopRun, loopcnt, i, dtDone, dt, ddt, nH    &
+                            ,T2,  xion,  Np,  Fp,  p_gas                &
+                            ,dT2, dXion, dNp, dFp, dp_gas, code, ilevel)
+! Print cooling information to standard output, and maybe stop execution.
+!------------------------------------------------------------------------
+  use amr_commons
+  use rt_parameters
+  real(kind=8),dimension(nIons):: xion, dXion
+  real(kind=8),dimension(nGroups):: Np, dNp
+  real(kind=8),dimension(nDim, nGroups):: Fp, dFp
+  real(kind=8),dimension(nDim):: p_gas, dp_gas
+  real(kind=8)::T2, dT2, dtDone, dt, ddt, nH
+  logical::stopRun
+  integer::loopcnt,i, code, ilevel
+!------------------------------------------------------------------------
+  if(stopRun) write(*, 111) loopcnt
+  if(.true.) then
+     write(*,900) loopcnt,myid,code,i,dtDone,dt,ddt,rt_c_cgs(ilevel),nH,ilevel
+     write(*,901) T2,      xion,      Np,      Fp,      p_gas
+     write(*,902) dT2,     dXion,     dNp,     dFp,     dp_gas
+     write(*,903) dT2/ddt, dXion/ddt, dNp/ddt, dFp/ddt, dp_gas/ddt
+     write(*,904) abs(dT2)/(T2+T_MIN), abs(dxion)/(xion+x_FM),          &
+                  abs(dNp)/(Np+Np_MIN), abs(dFp)/(Fp+Fp_MIN)
+  endif
+  print*,loopcodes
+  print*,group_egy(:)
+  if(stopRun) then
+     print *,'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
+     STOP
+  endif
+
+111 format(' Stopping because of large number of timestesps in', &
+           ' rt_solve_cooling (', I6, ')')
+900 format (I3, '  myid=', I2, ' code=', I2, ' i=', I5, ' t=', 1pe12.3,xs&
+            '/', 1pe12.3, ' ddt=', 1pe12.3, ' c=', 1pe12.3, &
+            ' nH=', 1pe12.3, ' ilevel=', I3)
+901 format ('  U      =', 20(1pe12.3))
+902 format ('  dU     =', 20(1pe12.3))
+903 format ('  dU/dt  =', 20(1pe12.3))
+904 format ('  dU/U % =', 20(1pe12.3))
+END SUBROUTINE display_coolinfo
+
+!XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+SUBROUTINE cmp_chem_eq(TK, nH, t_rad_spec, nSpec, nTot, mu, Zsol)
+
+! Compute chemical equilibrium abundances of e,H2,HI,HII,HeI,HeII,HeIII.
+! TK         => Temperature in Kelvin
+! nH         => Hydrogen density in cm^-3
+! r_rad_spec => Photoionization rates [s-1] for H2, HI, HeI, HeII
+! nSpec      <= Resulting species number densities
+! nTot       <= Resulting total number density (=sum of nSpec)
+! mu         <= Resulting average particle mass in units of proton mass
+! Zsol       => Metallicity in Solar units
+!------------------------------------------------------------------------
+  implicit none
+  real(kind=8),intent(in)::TK, nH, Zsol
+  real(kind=8),intent(out)::nTot, mu
+  real(kind=8),dimension(nIons),intent(in)::t_rad_spec
+  real(kind=8),dimension(1:7),intent(out)::nSpec!------------------------
+  real(kind=8)::nHe
+  real(kind=8)::n_H2, n_HI, n_HII, n_HEI, n_HEII, n_HEIII, n_E, n_E_min
+  real(kind=8)::g_H2=0,   g_HI=0,    g_HEI=0, g_HEII=0   ! Photoion/dissoc
+  real(kind=8)::aZ_H2=0,  aGP_H2,    a_HI=0,  a_HEI=0,   a_HEII=0  ! Formation
+  real(kind=8)::b_H2HI=0, b_H2H2=0,  b_H3B,   b_HI=0,    b_HEI=0, b_HEII=0!Col
+  real(kind=8)::C_HII=0,  C_H2=0,    D_H2=0,  f_HII=0,   f_H2=0  ! Cre & destr
+  real(kind=8)::D_HEI=0,  C_HEIII=0, f_HeI=0, f_HeIII=0, f_dust=0! Cre & destr
+  real(kind=8)::err_nE, err_nH2, n_H2_old
+!-------------------------------------------------------------------------
+
+  g_HI   = t_rad_spec(ixHII)                  !      Photoionization [s-1]
+  if(isH2) then
+     g_H2   = t_rad_spec(ixHI)                !    Photodissociation [s-1]
+     aZ_H2  = inp_coolrates_table(tbl_AlphaZ_H2, TK,.false.) ! Dust form [cm3 s-1]
+     aGP_H2 = inp_coolrates_table(tbl_AlphaGP_H2, TK,.false.)! Gas phase [cm3 s-1]
+     b_H3B  = inp_coolrates_table(tbl_Beta_H3B,TK,.false.)   ! 3 body H2 [cm3 s-1]
+     b_H2HI = inp_coolrates_table(tbl_Beta_H2HI, TK,.false.) !     Cdiss [cm3 s-1]
+     b_H2H2 = inp_coolrates_table(tbl_Beta_H2H2, TK,.false.) !     Cdiss [cm3 s-1]
+  endif
+  if(rt_OTSA) then                             !   Recombination [cm3 s-1]
+     a_HI   = inp_coolrates_table(tbl_AlphaB_HII, TK,.false.)
+     a_HEI  = inp_coolrates_table(tbl_AlphaB_HeII, TK,.false.)
+     a_HEII = inp_coolrates_table(tbl_AlphaB_HeIII, TK,.false.)
+  else
+     a_HI   = inp_coolrates_table(tbl_AlphaA_HII, TK,.false.)
+     a_HEI  = inp_coolrates_table(tbl_AlphaA_HeII, TK,.false.)
+     a_HEII = inp_coolrates_table(tbl_AlphaA_HeIII, TK,.false.)
+  endif
+  b_HI   = inp_coolrates_table(tbl_Beta_HI, TK,.false.)  !  Cion [cm3 s-1]
+  if(isHe) then
+     nHe = Y/(1.-Y)/4.*nH
+     g_HEI  = t_rad_spec(ixHeII)
+     g_HEII = t_rad_spec(ixHeIII)
+     b_HEI  = inp_coolrates_table(tbl_Beta_HeI, TK,.false.)
+     b_HEII = inp_coolrates_table(tbl_Beta_HeII, TK,.false.)
+  endif
+
+  n_E = nH     ; n_H2 = 0d0    ; n_H2_old = nH/2d0
+  n_HeI=0d0    ; n_HeII=0d0    ; n_HeIII=0d0
+  err_nE = 1d0 ; err_nH2=0d0   ! err_nH2 initialisation in case of no H2
+  n_HI = 0.0d0 ; n_HII=nH
+
+  do while(err_nE > 1d-8 .or. err_nH2 > 1d-8)
+     n_E_min = MAX(n_E,1e-15*nH)
+     C_HII = b_HI * n_E_min + g_HI                   !  HII creation (s-1)
+     if(cosmic_rays) C_HII = C_HII + cosray_HI
+     f_HII = max(C_HII / a_HI / n_E_min, 1d-20)     ! Cre/Destr [unitless]
+     f_H2 = 0d0
+     if(isH2) then
+        f_dust = 1d0-n_HII/nH
+        C_H2   = aZ_H2 * nH * Zsol * f_dust                              &
+               + aGP_H2 * n_E_min                                        &
+               + b_H3B * n_HI * (n_HI + n_H2/ 8.)
+        D_H2   = b_H2HI * n_HI + b_H2H2 * n_H2 + g_H2 ! H2 destr. (s-1)
+        if(cosmic_rays) D_H2 = D_H2 + cosray_H2
+        f_H2   = C_H2 / max(D_H2,1d-50)         ! Cre/Destr [unitless]
+        n_H2   = nH / (2d0 + 1d0/f_H2 + f_HII/f_H2)
+     endif ! if(isH2)
+     n_HI  = nH / (1d0 + f_HII + 2d0*f_H2)
+     n_HII = nH / (1d0 + 1d0/f_HII + 2d0*f_H2/f_HII)
+
+     if(isHe) then
+        D_HeI   = b_HEI*n_E_min  + g_HEI           !  HeI destr. (s-1)
+        if(cosmic_rays) D_HeI = D_HeI + 1.1 * cosray_HI
+        C_HeIII = max(b_HEII*n_E_min + g_HEII, tiny(0.0d0))        !  HeIII cre. (s-1)
+        f_HeI   = max(D_HeI / a_HeI / n_E_min, tiny(0.0d0))          !  Destr/Cre [unitless]
+        f_HeIII = a_HeII * n_E_min / C_HeIII       !  Destr/Cre [unitless]
+
+        n_HEI   = nHe / (1d0 + f_HeI + f_HeI/f_HeIII)
+        n_HEII  = nHe / (1d0 + 1d0/f_HeI + 1d0/f_HeIII)
+        n_HEIII = nHe / (1d0 + f_HeIII + f_HeIII/f_HeI)
+     endif ! if(isHe)
+
+     err_nE = ABS((n_E - (n_HII + n_HEII + 2.*n_HEIII))/nH)
+     n_E = 0.5*n_E+0.5*(n_HII + n_HEII + 2.*n_HEIII)
+
+     if(isH2) then
+        err_nH2 = ABS((n_H2_old - n_H2)/nH)
+        n_H2_old = n_H2
+     endif
+
+  end do
+
+  nTOT     = n_E+n_H2+n_HI+n_HII+n_HEI+n_HEII+n_HEIII
+  mu       = nH/(1.-Y)/nTOT
+  nSpec(1) = n_E
+  nSpec(2) = n_H2
+  nSpec(3) = n_HI
+  nSpec(4) = n_HII
+  nSpec(5) = n_HEI
+  nSpec(6) = n_HEII
+  nSpec(7) = n_HEIII
+
+END SUBROUTINE cmp_chem_eq
+
+! !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+! SUBROUTINE rt_evol_single_cell(astart,aend,dasura,h,omegab,omega0,omegaL &
+!                               ,T2end,mu,ne,if_write_result)
+! !-------------------------------------------------------------------------
+! ! Used for initialization of thermal state in cosmological simulations.
+! !
+! ! astart : valeur du facteur d'expansion au debut du calcul
+! ! aend   : valeur du facteur d'expansion a la fin du calcul
+! ! dasura : la valeur de da/a entre 2 pas de temps
+! ! h      : la valeur de H0/100
+! ! omegab : la valeur de Omega baryons
+! ! omega0 : la valeur de Omega matiere (total)
+! ! omegaL : la valeur de Omega Lambda
+! ! T2end  : Le T/mu en output
+! ! mu     : le poids moleculaire en output
+! ! ne     : le ne en output
+! ! if_write_result : .true. pour ecrire l'evolution de la temperature
+! !          et de n_e sur l'ecran.
+! !-------------------------------------------------------------------------
+!   use UV_module
+!   implicit none
+!   real(kind=8)::astart,aend,T2end,h,omegab,omega0,omegaL,ne,dasura
+!   logical :: if_write_result
+!   real(kind=8)::aexp,daexp=0.,dt_cool,T2_com, nH_com  
+!   real(kind=8),dimension(nIons)::pHI_rates=0.
+!   real(kind=8) ::mu
+!   real(kind=8) ::mu_dp
+!   real(kind=8) :: n_spec(1:7)
+!   real(kind=8),dimension(1:nvector):: T2
+!   real(kind=8),dimension(1:nIons, 1:nvector):: xion
+!   real(kind=8),dimension(1:nGroups, 1:nvector):: Np, dNpdt
+!   real(kind=8),dimension(1:ndim, 1:nGroups, 1:nvector):: Fp, dFpdt
+!   real(kind=8),dimension(1:ndim, 1:nvector):: p_gas
+!   real(kind=8),dimension(1:nvector)::nH=0., Zsolar=0.
+!   logical,dimension(1:nvector)::c_switch=.true.
+! !-------------------------------------------------------------------------
+!   aexp = astart
+!   T2_com = 2.726d0 / aexp * aexp**2 / mu_mol
+!   nH_com = omegab*rhoc*h**2*X/mH
+
+!   mu_dp = mu
+!   call cmp_Equilibrium_Abundances(                                       &
+!           T2_com/aexp**2, nH_com/aexp**3, pHI_rates, mu_dp, n_Spec, z_ave)
+!   ! Initialize cell state
+!   T2(1)=T2_com                                          !      Temperature
+!   if(isH2) xion(1,ixHI)=n_Spec(3)/(nH_com/aexp**3)      !   HI frac
+!   xion(1,ixHII)=n_Spec(4)/(nH_com/aexp**3)              !   HII   fraction
+!   if(isHe) xion(1,ixHeII)=n_Spec(6)/(nH_com/aexp**3)    !   HeII  fraction
+!   if(isHe) xion(1,ixHeIII)=n_Spec(7)/(nH_com/aexp**3)   !   HeIII fraction
+!   p_gas(:,1)=0.
+!   Np(:,1)=0. ; Fp(:,:,1)=0.                  ! Photon densities and fluxes
+!   dNpdt(:,1)=0. ; dFpdt(:,:,1)=0.
+!   do while (aexp < aend)
+!      call update_UVrates(dble(aexp))
+!      call update_coolrates_tables(dble(aexp))
+     
+!      daexp = dasura*aexp
+!      dt_cool = daexp                                                     &
+!              / (aexp*100.*h*3.2408608e-20)                               &
+!              / HsurH0(1.0/dble(aexp)-1.,omega0,omegaL,1.-omega0-omegaL)
+
+!      nH(1) = nH_com/aexp**3
+!      T2(1) = T2(1)/aexp**2
+!      call rt_solve_cooling(T2,xion,Np,Fp,p_gas,dNpdt,dFpdt,nH,c_switch   &
+!                            ,Zsolar,dt_cool,aexp,1,levelmin)
+!      T2(1)=T2(1)*aexp**2
+!      aexp = aexp + daexp
+!      if (if_write_result) write(*,'(4(1pe10.3))')                        &
+!                               aexp,nH(1),T2_com*mu/aexp**2,n_spec(1)/nH(1)
+!   end do
+!   T2end=T2(1)/(aexp-daexp)**2
+!   ne=(n_spec(3)+(n_spec(5)+2.*n_spec(6))*0.25*Y/X)
+! end subroutine rt_evol_single_cell
+
+!XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+FUNCTION HsurH0(z,omega0,omegaL,OmegaR)
+!-------------------------------------------------------------------------
+  implicit none
+  real(kind=8) :: HsurH0,z,omega0,omegaL,omegaR
+!-------------------------------------------------------------------------
+  HsurH0=sqrt(Omega0*(1d0+z)**3+OmegaR*(1d0+z)**2+OmegaL)
+END FUNCTION HsurH0
+
+!=========================================================================
+subroutine rt_cmp_metals(T2,nH,mu,metal_tot,metal_prime,aexp)
+! Taken from the equilibrium cooling_module of RAMSES
+! Compute cooling enhancement due to metals
+! T2           => Temperature in Kelvin, divided by mu
+! nH           => Hydrogen number density (H/cc)
+! mu           => Average mass per particle in terms of mH
+! metal_tot   <=  Metal cooling contribution to de/dt [erg s-1 cm-3]
+! metal_prime <=  d(metal_tot)/dT2 [erg s-1 cm-3 K-1]
+!=========================================================================
+  implicit none
+  real(kind=8) ::T2,nH,mu,metal_tot,metal_prime,aexp
+  ! Cloudy at solar metalicity
+  real(kind=8),dimension(1:91),parameter :: temperature_cc07 = (/ &
+       & 3.9684,4.0187,4.0690,4.1194,4.1697,4.2200,4.2703, &
+       & 4.3206,4.3709,4.4212,4.4716,4.5219,4.5722,4.6225, &
+       & 4.6728,4.7231,4.7734,4.8238,4.8741,4.9244,4.9747, &
+       & 5.0250,5.0753,5.1256,5.1760,5.2263,5.2766,5.3269, &
+       & 5.3772,5.4275,5.4778,5.5282,5.5785,5.6288,5.6791, &
+       & 5.7294,5.7797,5.8300,5.8804,5.9307,5.9810,6.0313, &
+       & 6.0816,6.1319,6.1822,6.2326,6.2829,6.3332,6.3835, &
+       & 6.4338,6.4841,6.5345,6.5848,6.6351,6.6854,6.7357, &
+       & 6.7860,6.8363,6.8867,6.9370,6.9873,7.0376,7.0879, &
+       & 7.1382,7.1885,7.2388,7.2892,7.3395,7.3898,7.4401, &
+       & 7.4904,7.5407,7.5911,7.6414,7.6917,7.7420,7.7923, &
+       & 7.8426,7.8929,7.9433,7.9936,8.0439,8.0942,8.1445, &
+       & 8.1948,8.2451,8.2955,8.3458,8.3961,8.4464,8.4967 /)
+  ! Cooling from metals only (without the contribution of H and He)
+  ! log cooling rate in [erg s-1 cm3]
+  ! S. Ploeckinger 06/2015
+  real(kind=8),dimension(1:91) :: excess_cooling_cc07 = (/ &
+       &  -24.9082, -24.9082, -24.5503, -24.0898, -23.5328, -23.0696, -22.7758, &
+       &  -22.6175, -22.5266, -22.4379, -22.3371, -22.2289, -22.1181, -22.0078, &
+       &  -21.8992, -21.7937, -21.6921, -21.5961, -21.5089, -21.4343, -21.3765, &
+       &  -21.3431, -21.3274, -21.3205, -21.3142, -21.3040, -21.2900, -21.2773, &
+       &  -21.2791, -21.3181, -21.4006, -21.5045, -21.6059, -21.6676, -21.6877, &
+       &  -21.6934, -21.7089, -21.7307, -21.7511, -21.7618, -21.7572, -21.7532, &
+       &  -21.7668, -21.7860, -21.8129, -21.8497, -21.9035, -21.9697, -22.0497, &
+       &  -22.1327, -22.2220, -22.3057, -22.3850, -22.4467, -22.4939, -22.5205, &
+       &  -22.5358, -22.5391, -22.5408, -22.5408, -22.5475, -22.5589, -22.5813, &
+       &  -22.6122, -22.6576, -22.7137, -22.7838, -22.8583, -22.9348, -23.0006, &
+       &  -23.0547, -23.0886, -23.1101, -23.1139, -23.1147, -23.1048, -23.1017, &
+       &  -23.0928, -23.0969, -23.0968, -23.1105, -23.1191, -23.1388, -23.1517, &
+       &  -23.1717, -23.1837, -23.1986, -23.2058, -23.2134, -23.2139, -23.2107 /)
+  real(kind=8),dimension(1:91),parameter :: excess_prime_cc07 = (/       & 
+       &   2.0037,  4.7267, 12.2283, 13.5820,  9.8755,  4.8379,  1.8046, &
+       &   1.4574,  1.8086,  2.0685,  2.2012,  2.2250,  2.2060,  2.1605, &
+       &   2.1121,  2.0335,  1.9254,  1.7861,  1.5357,  1.1784,  0.7628, &
+       &   0.1500, -0.1401,  0.1272,  0.3884,  0.2761,  0.1707,  0.2279, &
+       &  -0.2417, -1.7802, -3.0381, -2.3511, -0.9864, -0.0989,  0.1854, &
+       &  -0.1282, -0.8028, -0.7363, -0.0093,  0.3132,  0.1894, -0.1526, &
+       &  -0.3663, -0.3873, -0.3993, -0.6790, -1.0615, -1.4633, -1.5687, &
+       &  -1.7183, -1.7313, -1.8324, -1.5909, -1.3199, -0.8634, -0.5542, &
+       &  -0.1961, -0.0552,  0.0646, -0.0109, -0.0662, -0.2539, -0.3869, &
+       &  -0.6379, -0.8404, -1.1662, -1.3930, -1.6136, -1.5706, -1.4266, &
+       &  -1.0460, -0.7244, -0.3006, -0.1300,  0.1491,  0.0972,  0.2463, &
+       &   0.0252,  0.1079, -0.1893, -0.1033, -0.3547, -0.2393, -0.4280, &
+       &  -0.2735, -0.3670, -0.2033, -0.2261, -0.0821, -0.0754,  0.0634 /)
+  real(kind=8),dimension(1:50),parameter::z_courty=(/                     &
+       & 0.00000,0.04912,0.10060,0.15470,0.21140,0.27090,0.33330,0.39880, &
+       & 0.46750,0.53960,0.61520,0.69450,0.77780,0.86510,0.95670,1.05300, &
+       & 1.15400,1.25900,1.37000,1.48700,1.60900,1.73700,1.87100,2.01300, &
+       & 2.16000,2.31600,2.47900,2.64900,2.82900,3.01700,3.21400,3.42100, &
+       & 3.63800,3.86600,4.10500,4.35600,4.61900,4.89500,5.18400,5.48800, &
+       & 5.80700,6.14100,6.49200,6.85900,7.24600,7.65000,8.07500,8.52100, &
+       & 8.98900,9.50000 /)
+  real(kind=8),dimension(1:50),parameter::phi_courty=(/                         &
+       & 0.0499886,0.0582622,0.0678333,0.0788739,0.0915889,0.1061913,0.1229119, &
+       & 0.1419961,0.1637082,0.1883230,0.2161014,0.2473183,0.2822266,0.3210551, &
+       & 0.3639784,0.4111301,0.4623273,0.5172858,0.5752659,0.6351540,0.6950232, &
+       & 0.7529284,0.8063160,0.8520859,0.8920522,0.9305764,0.9682031,1.0058810, &
+       & 1.0444020,1.0848160,1.1282190,1.1745120,1.2226670,1.2723200,1.3231350, &
+       & 1.3743020,1.4247480,1.4730590,1.5174060,1.5552610,1.5833640,1.5976390, &
+       & 1.5925270,1.5613110,1.4949610,1.3813710,1.2041510,0.9403100,0.5555344, &
+       & 0.0000000 /)
+  real(kind=8)::TT,lTT,deltaT,lcool1,lcool2,lcool1_prime,lcool2_prime
+  real(kind=8)::ZZ,deltaZ
+  real(kind=8)::c1=0.4,c2=10.0,TT0=1d5,TTC=1d6,alpha1=0.15
+  real(kind=8)::ux,g_courty,f_courty=1d0,g_courty_prime,f_courty_prime
+  integer::iT,iZ
+!-------------------------------------------------------------------------
+  ZZ=1d0/aexp-1d0
+  TT=T2*mu
+  lTT=log10(TT)
+  ! This is a simple model to take into account the ionization background
+  ! on metal cooling (calibrated using CLOUDY).
+  iZ=1+int(ZZ/z_courty(50)*49.)
+  iZ=min(iZ,49)
+  iZ=max(iZ,1)
+  deltaZ=z_courty(iZ+1)-z_courty(iZ)
+  ZZ=min(ZZ,z_courty(50))
+  ux=1d-4*(phi_courty(iZ+1)*(ZZ-z_courty(iZ))/deltaZ &
+       & + phi_courty(iZ)*(z_courty(iZ+1)-ZZ)/deltaZ )/nH
+  g_courty=c1*(TT/TT0)**alpha1+c2*exp(-TTC/TT)
+  g_courty_prime=(c1*alpha1*(TT/TT0)**alpha1+c2*exp(-TTC/TT)*TTC/TT)/TT
+  f_courty=1d0/(1d0+ux/g_courty)
+  f_courty_prime=ux/g_courty/(1d0+ux/g_courty)**2*g_courty_prime/g_courty
+
+  if(lTT.ge.temperature_cc07(91))then
+     metal_tot=0d0 !1d-100
+     metal_prime=0d0
+  else if(lTT.ge.1.0)then
+     lcool1=-100d0
+     lcool1_prime=0d0
+      if(lTT.ge.temperature_cc07(1))then
+        iT=1+int((lTT-temperature_cc07(1)) /                             &
+             (temperature_cc07(91)-temperature_cc07(1))*90.0)
+        iT=min(iT,90)
+        iT=max(iT,1)
+        deltaT = temperature_cc07(iT+1) - temperature_cc07(iT)
+        lcool1 = &
+             excess_cooling_cc07(iT+1)*(lTT-temperature_cc07(iT))/deltaT &
+           + excess_cooling_cc07(iT)*(temperature_cc07(iT+1)-lTT)/deltaT
+        lcool1_prime  =                                                  &
+             excess_prime_cc07(iT+1)*(lTT-temperature_cc07(iT))/deltaT   &
+           + excess_prime_cc07(iT)*(temperature_cc07(iT+1)-lTT)/deltaT
+     endif
+     ! Fine structure cooling from infrared lines
+     lcool2=-31.522879+2.0*lTT-20.0/TT-TT*4.342944d-5
+     lcool2_prime=2d0+(20d0/TT-TT*4.342944d-5)*log(10d0)
+     ! Total metal cooling and temperature derivative
+     metal_tot=10d0**lcool1+10d0**lcool2
+     metal_prime=(10d0**lcool1*lcool1_prime+10d0**lcool2*lcool2_prime)/metal_tot
+     metal_prime=metal_prime*f_courty+metal_tot*f_courty_prime
+     metal_tot=metal_tot*f_courty
+  else
+     metal_tot=0d0 !1d-100
+     metal_prime=0d0
+  endif
+
+  metal_tot=metal_tot*nH**2
+  metal_prime=           &   ! Convert from DlogLambda/DlogT to DLambda/DT
+       metal_prime * metal_tot/TT * mu
+
+end subroutine rt_cmp_metals
+
+!*************************************************************************
+FUNCTION getMu(xion, Tmu)
+! Returns the mean particle mass, in units of the proton mass.
+! xion => Hydrogen and helium ionisation fractions
+! Tmu => T/mu in Kelvin
+!-------------------------------------------------------------------------
+  implicit none
+  real(kind=8),intent(in) :: Tmu
+  real(kind=8),intent(in),dimension(nIons) :: xion
+  real(kind=8),save :: xHI, xHII, xHeII, xHeIII
+  real(kind=8)::getMu
+!-------------------------------------------------------------------------
+  xHII=0d0 ; xHeII=0d0 ; xHeIII=0d0
+  if(isH2) then
+     xHI=xion(ixHI)
+  else
+     xHI=1.-xion(ixHII)
+  endif
+  xHII=xion(ixHII)
+  if(isHe) xHeII=xion(ixHeII)
+  if(isHe) xHeIII=xion(ixHeIII)
+  getMu = 1./(X*(0.5+0.5*xHI+1.5*xHII) + 0.25*Y*(1.+xHeII+2.*xHeIII))
+  if(is_kIR_T .or. is_mu_H2) &
+       getMu = getMu + exp(-1d0*(Tmu/Tmu_dissoc)**2) * (2.33-getMu)
+END FUNCTION getMu
+
+
+END MODULE rt_cooling_module
+
+!************************************************************************
+SUBROUTINE updateRTGroups_CoolConstants(ilevel)
+! Update photon group cooling and heating constants, to reflect an update
+! in rt_c_cgs and in the cross-sections and energies in the groups.
+!------------------------------------------------------------------------
+  use rt_cooling_module
+  use rt_parameters
+  implicit none
+  integer::ilevel,iP, iI
+!------------------------------------------------------------------------
+  signc=group_csn*rt_c_cgs(ilevel)                            ! [cm3 s-1]
+  sigec=group_cse*rt_c_cgs(ilevel)                            ! [cm3 s-1]
+  do iP=1,nGroups
+     do iI=1,nIons               ! Photoheating rates for photons on ions
+        PHrate(iP,iI) =  eV2erg * &           ! See eq (19) in Aubert(08)
+             (sigec(iP,iI) * group_egy(iP) - signc(iP,iI)*ionEvs(iI))
+        PHrate(iP,iI) = max(PHrate(iP,iI),0d0) !      No negative heating
+     end do
+  end do
+END SUBROUTINE updateRTGroups_CoolConstants
+
+!************************************************************************
+SUBROUTINE reduce_flux(Fp, cNp)
+! Make sure the reduced photon flux is less than one
+!------------------------------------------------------------------------
+  use rt_parameters
+  implicit none
+  real(kind=8),dimension(ndim):: Fp
+  real(kind=8):: cNp, fred
+!------------------------------------------------------------------------
+  fred = sqrt(sum(Fp**2))/cNp
+  if(fred .gt. 1d0) Fp = Fp/fred
+END SUBROUTINE reduce_flux
+
+
+!************************************************************************
+SUBROUTINE heat_unresolved_HII_regions(ilevel)
+! Heat unresolved HII regions in leaf cells.
+! Heat a cell containing an emitting stellar particle to 2d4 K if its
+! stagnation radius (see e.g. Bisbas et al 2015, eq 17) is larger than
+! half the cell width.
+!------------------------------------------------------------------------
+  use amr_commons
+  use hydro_commons
+  use cooling_module
+  use mpi_mod
+  implicit none
+  integer::ilevel
+  integer::ncache,i,igrid,ngrid
+  integer,dimension(1:nvector),save::ind_grid
+!------------------------------------------------------------------------
+
+  if(numbtot(1,ilevel)==0)return
+  if(verbose)write(*,112)ilevel
+
+  ! Vector sweeps
+  ncache=active(ilevel)%ngrid
+  do igrid=1,ncache,nvector
+     ngrid=MIN(nvector,ncache-igrid+1)
+     do i=1,ngrid
+        ind_grid(i)=active(ilevel)%igrid(igrid+i-1)
+     end do
+     call heat_unresolved_HII_regions_vsweep(ind_grid,ngrid,ilevel)
+  end do
+
+112 format('   Entering heat_unresolved_HII_regions for level',i2)
+
+END SUBROUTINE heat_unresolved_HII_regions
+
+!************************************************************************
+SUBROUTINE heat_unresolved_HII_regions_vsweep(ind_grid,ngrid,ilevel)
+! Vector sweep for above routine.
+!------------------------------------------------------------------------
+  use amr_commons
+  use hydro_commons
+#if NENER > 0
+  use rt_parameters, only: nGroups,iGroups,heat_unresolved_HII,iHIIheat
+#else
+  use rt_parameters, only: nGroups,iGroups,heat_unresolved_HII
+#endif
+  use rt_hydro_commons
+  use rt_cooling_module, only:T2_min_fix, X
+  use cooling_module,only:X
+  use constants,only:pi, twopi, factG_in_cgs,  mH, rhoc
+  use mpi_mod
+  implicit none
+  integer::ilevel,ngrid
+  integer,dimension(1:nvector)::ind_grid
+!------------------------------------------------------------------------
+  integer::i,ind,iskip,idim,nleaf,nx_loc
+  real(dp)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+  real(dp)::scale_Np,scale_Fp,scale_lum
+  real(kind=8)::dtcool,nISM,nCOM
+  real(dp)::polytropic_constant,stromgren_const
+  integer,dimension(1:nvector),save::ind_cell,ind_leaf
+  real(kind=8),dimension(1:nvector),save::nH,T2,ekk,err,emag,lum
+  real(kind=8),dimension(1:nvector),save::T2min,r_strom,r_stag
+  real(kind=8)::dx,dx_cgs,scale,dx_half_cgs,vol_cgs
+  integer::ig,iNp,il
+#if NENER > 0
+  integer::irad
+#endif
+  real(dp),parameter::alphab = 2.6d-13 ! ~recombination rate in HII region
+  real(dp),parameter::Tmu_ionised= 1.8d4  !      temperature in HII region
+
+  ! Conversion factor from user units to cgs units
+  call units(scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  call rt_units(scale_Np, scale_Fp)
+
+  ! Mesh spacing in that level
+  dx=0.5D0**ilevel
+  nx_loc=(icoarse_max-icoarse_min+1)
+  scale=boxlen/dble(nx_loc)
+  dx_cgs=dx*scale*scale_l
+  dx_half_cgs = dx_cgs / 2d0
+  vol_cgs = dx_cgs**3
+
+  ! Typical ISM density in H/cc
+  nISM = n_star; nCOM=0d0
+  if(cosmo)then
+     nCOM = del_star*omega_b*rhoc*(h0/100.)**2/aexp**3*X/mH
+  endif
+  nISM = MAX(nCOM,nISM)
+
+  ! Polytropic constant for Jeans length related polytropic EOS
+  if(jeans_ncells>0)then
+     polytropic_constant=2d0*(boxlen*jeans_ncells*0.5d0**dble(nlevelmax)*scale_l/aexp)**2/ &
+          & twopi*factG_in_cgs*scale_d*(scale_t/scale_l)**2
+  endif
+
+  ! Loop over cells
+  do ind=1,twotondim
+     iskip=ncoarse+(ind-1)*ngridmax
+     do i=1,ngrid
+        ind_cell(i)=iskip+ind_grid(i)
+     end do
+
+     ! Gather leaf cells
+     nleaf=0
+     do i=1,ngrid
+        if(son(ind_cell(i))==0)then
+           nleaf=nleaf+1
+           ind_leaf(nleaf)=ind_cell(i)
+        end if
+     end do
+     if(nleaf.eq.0)cycle
+
+     ! 1: COMPUTE LOCAL TEMPERATURE AND DENSITY ==========================
+     do i=1,nleaf ! Compute rho
+        nH(i)=MAX(uold(ind_leaf(i),1),smallr)
+     end do
+
+     ! Compute thermal pressure
+     do i=1,nleaf
+        T2(i)=uold(ind_leaf(i),ndim+2)
+     end do
+     do i=1,nleaf
+        ekk(i)=0.0d0 ! Kinetic energy
+     end do
+     do idim=1,ndim
+        do i=1,nleaf
+           ekk(i)=ekk(i)+0.5*uold(ind_leaf(i),idim+1)**2/nH(i)
+        end do
+     end do
+     do i=1,nleaf ! Other non-thermal energies
+        err(i)=0.0d0
+     end do
+#if NENER>0
+     do irad=0,nener-1
+        do i=1,nleaf
+           uold(ind_leaf(i),inener+irad)=max(uold(ind_leaf(i),inener+irad),0d0)
+           err(i)=err(i)+uold(ind_leaf(i),inener+irad)
+        end do
+     end do
+#endif
+     do i=1,nleaf ! Magnetic energy
+        emag(i)=0.0d0
+     end do
+#ifdef SOLVERmhd
+     do idim=1,ndim
+        do i=1,nleaf
+           emag(i)=emag(i)+0.125d0* &
+                (uold(ind_leaf(i),idim+ndim+2)+uold(ind_leaf(i),idim+nvar))**2
+        end do
+     end do
+#endif
+     do i=1,nleaf
+        T2(i)=(gamma-1.0)*(T2(i)-ekk(i)-err(i)-emag(i))
+     end do
+
+     ! Compute T2=T/mu in Kelvin
+     do i=1,nleaf
+        T2(i)=T2(i)/nH(i)*scale_T2
+     end do
+
+     ! Compute nH in H/cc
+     do i=1,nleaf
+        nH(i)=nH(i)*scale_nH
+     end do
+
+     ! Subtract polytropic temperature
+     if(jeans_ncells>0)then
+        do i=1,nleaf
+           T2min(i) = nH(i)*polytropic_constant*scale_T2
+        end do
+     else
+        do i=1,nleaf
+           T2min(i) = T2_star*(nH(i)/nISM)**(g_star-1.0)
+        end do
+     endif
+     do i=1,nleaf
+        T2(i) = min(max(T2(i)-T2min(i),T2_min_fix),T2max)
+     end do
+
+     ! 2: COMPUTE LOCAL STELLAR LUMINOSITY FROM UNEW AND UOLD ============
+     dtcool = dtnew(ilevel)*scale_t !cooling time step in seconds
+     scale_lum = scale_Np / dtcool * vol_cgs
+     do i=1,nleaf
+        lum = 0d0           ! Local luminosity (ioninsing photons per sec)
+     end do
+     do ig=1,nGroups
+        ! Non-ionising photons don't count:
+        if(group_csn(ig,ixHII).le.0d0) cycle
+        iNp=iGroups(ig)
+        do i=1,nleaf
+           il=ind_leaf(i)
+           lum(i) = lum(i) &
+                  + max(0d0,(rtunew(il,iNp) - rtuold(il,iNp))) * scale_lum
+        enddo
+     end do
+
+     ! 3: COMPUTE LOCAL STROMGREN RADIUS =================================
+     stromgren_const = 3d0/4d0/pi/alphab
+     do i=1,nleaf
+        r_strom(i) = (stromgren_const * lum(i) / nH(i)**2)**0.3333333334
+     end do
+     do i=1,nleaf
+        r_stag(i) = r_strom(i) * (Tmu_ionised/T2(i))**1.3333333334
+     end do
+
+     ! 4: COMPARE R_STAGNATION TO CELL WIDTH AND HEAT IF BIGGER ==========
+     if(heat_unresolved_HII.eq.1) then
+        ! Heat the gas thermally
+        do i=1,nleaf
+           !if(lum(i).gt.1d-30) &
+           !     print*,'Trying to inject HII region ' &
+           !           ,r_strom(i),r_stag(i),dx_half_cgs,T2(i),nh(i),lum(i)
+           if(r_strom(i).lt. dx_half_cgs .and. r_stag(i) .ge. dx_half_cgs &
+                .and. T2(i) .lt. Tmu_ionised) then
+
+              !print*,'HIT! ' &
+              !      ,r_stag(i),dx_half_cgs,T2(i),nh(i),lum(i)
+              uold(ind_leaf(i),ndim+2) =                  &
+                   (Tmu_ionised + T2min(i))               &
+                   * nH(i)/scale_nH/scale_T2/(gamma-1.0)  &
+                   + ekk(i) + err(i) + emag(i)
+              ! Set ionised fraction to 1:
+              if(isH2) uold(ind_leaf(i),iIons-1+ixHI) = 1d-3 * nH(i) ! Need to find eq. value
+              uold(ind_leaf(i),iIons-1+ixHII) = (1d0 - 1d-3) * nH(i)
+           endif
+        end do
+     endif
+
+     ! The above method, heating the cell is not ideal, because the
+     ! heating quickly reduces r_stag, and the gas then cools.
+     ! This results in an 'equilibrium' temperature for the unresolved
+     ! HII region which is under 10^4 K.
+
+#if NENER>0
+     ! Probably the better way to go here is to use a nonthermal energy.
+     if(heat_unresolved_HII.eq.2 .and. nener.gt.0) then
+        do irad=0,nener-1
+           do i=1,nleaf
+              uold(ind_leaf(i),ndim+2) = &
+                   uold(ind_leaf(i),ndim+2)-uold(ind_leaf(i),inener+irad)
+           end do
+        end do
+
+        do i=1,nleaf
+           uold(ind_leaf(i),iHIIheat)=0d0
+           !if(lum(i).gt.1d-30) &
+           !     print*,'Trying to inject HII region ' &
+           !           ,r_strom(i),r_stag(i),dx_half_cgs,T2(i),nh(i),lum(i)
+           if(r_strom(i).lt. dx_half_cgs .and. r_stag(i) .ge. dx_half_cgs &
+                .and. T2(i) .lt. Tmu_ionised) then
+
+              !print*,'HIT! ' &
+              !     ,r_strom(i),r_stag(i),dx_half_cgs,T2(i),nh(i),lum(i)
+              uold(ind_leaf(i),iHIIheat) = &
+                   Tmu_ionised * nH(i)/scale_nH/scale_T2 &
+                   / (gamma_rad(iHIIheat-inener+1)-1.)
+           endif
+        end do
+
+        do irad=0,nener-1
+           do i=1,nleaf
+              uold(ind_leaf(i),ndim+2) = &
+                   uold(ind_leaf(i),ndim+2)+uold(ind_leaf(i),inener+irad)
+           end do
+        end do
+     endif
+#endif
+
+  end do
+  ! End loop over cells
+
+END SUBROUTINE heat_unresolved_HII_regions_vsweep
