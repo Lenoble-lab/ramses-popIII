@@ -28,7 +28,7 @@ EXEC = ramses
 # Use Grackle cooling? 1=Yes, 0=No
 GRACKLE = 0
 # Number of metal species
-NMETALS = 1
+NMETALS = 0
 # ATON flages: Uncomment to enable ATON
 ATON_FLAGS = #-DATON
 # Number of ions for RT
@@ -40,7 +40,7 @@ NCR = 0
 # Number of additional energies
 NENER = 0+$(NCR)
 # Number of passive scalars
-NPSCAL = 12
+NPSCAL = 11
 
 # Compute NVAR
 NVAR = 2+$(NDIM)
