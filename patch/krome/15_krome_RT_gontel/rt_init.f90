@@ -295,7 +295,7 @@ SUBROUTINE read_rt_groups()
   use krome_subs
   implicit none
   integer::i,igroup_HI=0, igroup_HII=0, igroup_HeII=0, igroup_HeIII=0, igroup
-  character*16, dimension(12)::names_mol
+  character*16, dimension(nmols)::names_mol
 
 !-------------------------------------------------------------------------
   namelist/rt_groups/group_egy, spec2group         &
@@ -325,10 +325,9 @@ SUBROUTINE read_rt_groups()
    enddo
 
    call krome_init()
-   aexp=1
-   call krome_set_zredshift(1/aexp - 1)
-   call krome_set_Tcmb(Tcmb0*1/aexp)
-   call krome_set_user_Trad(Tcmb0*1/aexp)
+   ! call krome_set_zredshift(1/aexp - 1)
+   ! call krome_set_Tcmb(Tcmb0*1/aexp)
+   ! call krome_set_user_Trad(Tcmb0*1/aexp)
 
    ! ! init rt bins in krome
    ! call krome_set_photobinE_lr(group_egy(:)-1, group_egy(:)+1)
