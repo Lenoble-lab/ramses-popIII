@@ -147,7 +147,7 @@ do ilevel = 1, nlevelmax
 #if NVAR > NDIM+2+NENER
 
               ! Write passive scalars
-              do ivar = ndim+3+nener, iIons+nIons
+              do ivar = ndim+3+nener, iIons+nIons-1
                  do i = 1, ncache
                     xdp(i) = uold(ind_grid(i)+iskip, ivar)/max(uold(ind_grid(i)+iskip, 1), smallr)
                  end do
@@ -163,7 +163,7 @@ do ilevel = 1, nlevelmax
             !Write mu
             do i = 1, ncache
                 !get krome abundancies
-                do ivar = iIons+nIons+1, nvar
+                do ivar = iIons+nIons, nvar
                     unoneq(ivar - ndim - 3 - nener+1) = uold(ind_grid(i)+iskip,ivar)/max(uold(ind_grid(i)+iskip, 1), smallr)
                 end do
                 !get the mean molecular weight
@@ -184,14 +184,14 @@ do ilevel = 1, nlevelmax
 
             ! Write KROME species
             names(:) = get_names()
-            do ivar = iIons+nIons+1, nvar
+            do ivar = iIons+nIons, nvar
                 do i = 1, ncache
                     xdp(i) = uold(ind_grid(i)+iskip, ivar)/max(uold(ind_grid(i)+iskip, 1), smallr)
                 end do
                 if (metal .and. imetal == ivar) then
                     field_name = 'metallicity'
                 else
-                    write(field_name, *) names(ivar - (iIons+nIons+1) +1)
+                    write(field_name, *) names(ivar - (iIons+nIons+1) +2)
                 end if
                 call generic_dump(field_name, info_var_count, xdp, unit_out, dump_info_flag, unit_info)
             end do

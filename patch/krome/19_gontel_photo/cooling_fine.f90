@@ -364,19 +364,19 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       ! Get the ionization fractions
       do i=1,nleaf
         ! KROME: from code units to 1/cm3 for KROME
-        unoneq(1,i)  = uold(ind_leaf(i),iIons+nIons+1) *scale_d/9.10938188e-28 !E
-        unoneq(2,i)  = uold(ind_leaf(i),iIons+nIons+2) *scale_d/1.6744434563759998e-24 !H-
-        unoneq(3,i)  = uold(ind_leaf(i),iIons+nIons+3) *scale_d/1.673532518188e-24 !H
-        unoneq(4,i)  = uold(ind_leaf(i),iIons+nIons+4) *scale_d/3.347065036376e-24 !H2
-        unoneq(5,i)  = uold(ind_leaf(i),iIons+nIons+5) *scale_d/3.346032518188e-24 !D
-        unoneq(6,i)  = uold(ind_leaf(i),iIons+nIons+6) *scale_d/5.0195650363760004e-24 !HD
-        unoneq(7,i)  = uold(ind_leaf(i),iIons+nIons+7) *scale_d/6.692065036376e-24 !HE
-        unoneq(8,i)  = uold(ind_leaf(i),iIons+nIons+8) *scale_d/1.67262158e-24 !H+
-        unoneq(9,i)  = uold(ind_leaf(i),iIons+nIons+9) *scale_d/3.346154098188e-24 !H2+
-        unoneq(10,i) = uold(ind_leaf(i),iIons+nIons+10)*scale_d/3.34512158e-24 !D+
-        unoneq(11,i) = uold(ind_leaf(i),iIons+nIons+11)*scale_d/8.364686616375999e-24 !HEH+
-        unoneq(12,i) = uold(ind_leaf(i),iIons+nIons+12)*scale_d/6.691154098188e-24 !HE+
-        unoneq(13,i) = uold(ind_leaf(i),iIons+nIons+13)*scale_d/6.690243159999999e-24 !HE++
+        unoneq(1,i)  = uold(ind_leaf(i),iIons+nIons+1-1) *scale_d/9.10938188e-28 !E
+        unoneq(2,i)  = uold(ind_leaf(i),iIons+nIons+2-1) *scale_d/1.6744434563759998e-24 !H-
+        unoneq(3,i)  = uold(ind_leaf(i),iIons+nIons+3-1) *scale_d/1.673532518188e-24 !H
+        unoneq(4,i)  = uold(ind_leaf(i),iIons+nIons+4-1) *scale_d/3.347065036376e-24 !H2
+        unoneq(5,i)  = uold(ind_leaf(i),iIons+nIons+5-1) *scale_d/3.346032518188e-24 !D
+        unoneq(6,i)  = uold(ind_leaf(i),iIons+nIons+6-1) *scale_d/5.0195650363760004e-24 !HD
+        unoneq(7,i)  = uold(ind_leaf(i),iIons+nIons+7-1) *scale_d/6.692065036376e-24 !HE
+        unoneq(8,i)  = uold(ind_leaf(i),iIons+nIons+8-1) *scale_d/1.67262158e-24 !H+
+        unoneq(9,i)  = uold(ind_leaf(i),iIons+nIons+9-1) *scale_d/3.346154098188e-24 !H2+
+        unoneq(10,i) = uold(ind_leaf(i),iIons+nIons+10-1)*scale_d/3.34512158e-24 !D+
+        unoneq(11,i) = uold(ind_leaf(i),iIons+nIons+11-1)*scale_d/8.364686616375999e-24 !HEH+
+        unoneq(12,i) = uold(ind_leaf(i),iIons+nIons+12-1)*scale_d/6.691154098188e-24 !HE+
+        unoneq(13,i) = uold(ind_leaf(i),iIons+nIons+13-1)*scale_d/6.690243159999999e-24 !HE++
 
       end do
 
@@ -518,19 +518,19 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
             print*, uold(ind_leaf(i), iIons+nIons:iIons+nIons+13)
         endif
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
-        uold(ind_leaf(i),iIons+nIons+1) = unoneq(1,i) * 9.10938188e-28*iscale_d !E
-        uold(ind_leaf(i),iIons+nIons+2) = unoneq(2,i) * 1.6744434563759998e-24*iscale_d !H-
-        uold(ind_leaf(i),iIons+nIons+3) = unoneq(3,i) * 1.673532518188e-24*iscale_d !H
-        uold(ind_leaf(i),iIons+nIons+4) = unoneq(4,i) * 3.347065036376e-24*iscale_d !H2
-        uold(ind_leaf(i),iIons+nIons+5) = unoneq(5,i) * 3.346032518188e-24*iscale_d !D
-        uold(ind_leaf(i),iIons+nIons+6) = unoneq(6,i) * 5.0195650363760004e-24*iscale_d !HD
-        uold(ind_leaf(i),iIons+nIons+7) = unoneq(7,i) * 6.692065036376e-24*iscale_d !HE
-        uold(ind_leaf(i),iIons+nIons+8) = unoneq(8,i) * 1.67262158e-24*iscale_d !H+
-        uold(ind_leaf(i),iIons+nIons+9) = unoneq(9,i) * 3.346154098188e-24*iscale_d !H2+
-        uold(ind_leaf(i),iIons+nIons+10) = unoneq(10,i)*3.34512158e-24*iscale_d !D+
-        uold(ind_leaf(i),iIons+nIons+11) = unoneq(11,i)*8.364686616375999e-24*iscale_d !HEH+
-        uold(ind_leaf(i),iIons+nIons+12) = unoneq(12,i)*6.691154098188e-24*iscale_d !HE+
-        uold(ind_leaf(i),iIons+nIons+13) = unoneq(13,i)*6.690243159999999e-24 !*iscale_dHE++
+        uold(ind_leaf(i),iIons+nIons+1-1) = unoneq(1,i) * 9.10938188e-28*iscale_d !E
+        uold(ind_leaf(i),iIons+nIons+2-1) = unoneq(2,i) * 1.6744434563759998e-24*iscale_d !H-
+        uold(ind_leaf(i),iIons+nIons+3-1) = unoneq(3,i) * 1.673532518188e-24*iscale_d !H
+        uold(ind_leaf(i),iIons+nIons+4-1) = unoneq(4,i) * 3.347065036376e-24*iscale_d !H2
+        uold(ind_leaf(i),iIons+nIons+5-1) = unoneq(5,i) * 3.346032518188e-24*iscale_d !D
+        uold(ind_leaf(i),iIons+nIons+6-1) = unoneq(6,i) * 5.0195650363760004e-24*iscale_d !HD
+        uold(ind_leaf(i),iIons+nIons+7-1) = unoneq(7,i) * 6.692065036376e-24*iscale_d !HE
+        uold(ind_leaf(i),iIons+nIons+8-1) = unoneq(8,i) * 1.67262158e-24*iscale_d !H+
+        uold(ind_leaf(i),iIons+nIons+9-1) = unoneq(9,i) * 3.346154098188e-24*iscale_d !H2+
+        uold(ind_leaf(i),iIons+nIons+10-1) = unoneq(10,i)*3.34512158e-24*iscale_d !D+
+        uold(ind_leaf(i),iIons+nIons+11-1) = unoneq(11,i)*8.364686616375999e-24*iscale_d !HEH+
+        uold(ind_leaf(i),iIons+nIons+12-1) = unoneq(12,i)*6.691154098188e-24*iscale_d !HE+
+        uold(ind_leaf(i),iIons+nIons+13-1) = unoneq(13,i)*6.690243159999999e-24 *iscale_d !HE++
       enddo
     endif
 #endif

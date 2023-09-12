@@ -5,7 +5,7 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-09-08 18:16:09
+  !  KROME 14.08.dev on 2023-09-12 17:40:44
   !  Changeset 40e9ad8
   !  see http://kromepackage.org
   !
@@ -163,8 +163,6 @@ module krome_commons
   !$omp threadprivate(krome_omp_thread)
 
   !user-defined commons variables from the reaction file
-  real*8::user_Trad
-  !$omp threadprivate(user_Trad)
 
   !commons for anytab
 
@@ -1525,7 +1523,7 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-09-08 18:16:09
+  !  KROME 14.08.dev on 2023-09-12 17:40:44
   !  Changeset 40e9ad8
   !  see http://kromepackage.org
   !
@@ -2096,7 +2094,7 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-09-08 18:16:09
+  !  KROME 14.08.dev on 2023-09-12 17:40:44
   !  Changeset 40e9ad8
   !  see http://kromepackage.org
   !
@@ -4641,7 +4639,7 @@ end module KROME_coolingGH
 module KROME_cooling
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-09-08 18:16:09
+!  KROME 14.08.dev on 2023-09-12 17:40:44
 !  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
@@ -5178,7 +5176,7 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-09-08 18:16:09
+!  KROME 14.08.dev on 2023-09-12 17:40:44
 !  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
@@ -5318,7 +5316,7 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-09-08 18:16:09
+!  KROME 14.08.dev on 2023-09-12 17:40:44
 !  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
@@ -6811,7 +6809,7 @@ implicit none
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-09-08 18:16:09
+!  KROME 14.08.dev on 2023-09-12 17:40:44
 !  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
@@ -6935,22 +6933,6 @@ real*8,parameter::krome_Omegab = 0.0456d0 !dimensionless
 real*8,parameter::krome_Hubble0 = 1.d2*krome_hubble*krome_km_to_cm*krome_cm_to_Mpc !1/s
 
 contains
-
-!*******************
-subroutine krome_set_user_Trad(argset)
-use krome_commons
-implicit none
-real*8 :: argset
-user_Trad = argset
-end subroutine krome_set_user_Trad
-
-!*******************
-function krome_get_user_Trad()
-use krome_commons
-implicit none
-real*8 :: krome_get_user_Trad
-krome_get_user_Trad = user_Trad
-end function krome_get_user_Trad
 
 !************************
 !returns the Tdust averaged over the number density
@@ -9248,7 +9230,7 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-09-08 18:16:09
+!  KROME 14.08.dev on 2023-09-12 17:40:44
 !  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
