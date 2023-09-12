@@ -5,8 +5,8 @@ module krome_commons
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-08-02 16:31:21
-  !  Changeset 2311bcd
+  !  KROME 14.08.dev on 2023-09-07 17:01:43
+  !  Changeset 40e9ad8
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -1515,8 +1515,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-08-02 16:31:21
-  !  Changeset 2311bcd
+  !  KROME 14.08.dev on 2023-09-07 17:01:43
+  !  Changeset 40e9ad8
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -2086,8 +2086,8 @@ contains
 
   ! *************************************************************
   !  This file has been generated with:
-  !  KROME 14.08.dev on 2023-08-02 16:31:21
-  !  Changeset 2311bcd
+  !  KROME 14.08.dev on 2023-09-07 17:01:43
+  !  Changeset 40e9ad8
   !  see http://kromepackage.org
   !
   !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -4703,8 +4703,8 @@ end module KROME_coolingGH
 module KROME_cooling
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-08-02 16:31:21
-!  Changeset 2311bcd
+!  KROME 14.08.dev on 2023-09-07 17:01:43
+!  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -5240,8 +5240,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-08-02 16:31:21
-!  Changeset 2311bcd
+!  KROME 14.08.dev on 2023-09-07 17:01:43
+!  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -5281,7 +5281,7 @@ heats(idx_heat_chem) = heatingChem(n(:), Tgas, k(:), nH2dust)
 
 heats(idx_heat_photo) = photo_heating(n(:),f2)
 
- heats(idx_heat_custom) = heat_custom(n(:),Tgas)
+heats(idx_heat_custom) = heat_custom(n(:),Tgas)
 
 get_heating_array(:) = heats(:)
 
@@ -5405,8 +5405,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-08-02 16:31:21
-!  Changeset 2311bcd
+!  KROME 14.08.dev on 2023-09-07 17:01:43
+!  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -6975,8 +6975,8 @@ implicit none
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-08-02 16:31:21
-!  Changeset 2311bcd
+!  KROME 14.08.dev on 2023-09-07 17:01:43
+!  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino
@@ -7676,15 +7676,14 @@ integer::iBins,ispecie,idx,i
 
 krome_get_xsec_specie=0.
 
-do iBins=1,nPhotoBins 
-  do i=1,nPhotoRea
-    idx = photoPartners(i)
-    krome_get_xsec_specie(iBins,idx)  =  krome_get_xsec_specie(iBins,idx) + photoBinJTab(i,iBins)
-  enddo
+do iBins=1,nPhotoBins
+do i=1,nPhotoRea
+idx = photoPartners(i)
+krome_get_xsec_specie(iBins,idx)  =  krome_get_xsec_specie(iBins,idx) + photoBinJTab(i,iBins)
+enddo
 enddo
 
 end function krome_get_xsec_specie
-
 !*********************************
 !returns an array of size krome_nPhotoBins with the
 ! integrated photo heatings (erg/s)
@@ -9412,8 +9411,8 @@ contains
 
 ! *************************************************************
 !  This file has been generated with:
-!  KROME 14.08.dev on 2023-08-02 16:31:21
-!  Changeset 2311bcd
+!  KROME 14.08.dev on 2023-09-07 17:01:43
+!  Changeset 40e9ad8
 !  see http://kromepackage.org
 !
 !  Written and developed by Tommaso Grassi and Stefano Bovino

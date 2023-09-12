@@ -510,8 +510,6 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       delta_T2(1:nleaf) = T2_new(1:nleaf) - T2(1:nleaf)
 
       do i=1,nleaf
-        if (T2_new(i)<0) print*, delta_T2(i), T2(i)
-
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
         uold(ind_leaf(i),iIons+nIons+1) = unoneq(1,i)*9.10938188e-28*iscale_d !E
         uold(ind_leaf(i),iIons+nIons+2) = unoneq(2,i)*1.6744434563759998e-24*iscale_d !H-
