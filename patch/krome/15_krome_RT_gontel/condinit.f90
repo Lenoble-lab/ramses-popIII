@@ -130,16 +130,16 @@ ENDDO
 #endif
 
   if(krome_chem)then
-    q(1:nn,iIons+nIons+1-1)  = 2.014d-09  !E 
-    q(1:nn,iIons+nIons+2-1)  = 2.184d-13  !H-  
-    q(1:nn,iIons+nIons+3-1)  = 7.469d-01  !H 
-    q(1:nn,iIons+nIons+4-1)  = 5.570d-03  !H2  
-    q(1:nn,iIons+nIons+5-1)  = 6.306d-05  !D 
-    q(1:nn,iIons+nIons+6-1)  = 1.041d-05  !HD  
-    q(1:nn,iIons+nIons+7-1)  = 2.475d-01  !HE  
-    q(1:nn,iIons+nIons+8-1)  = 3.711d-06  !H+  
-    q(1:nn,iIons+nIons+9-1)  = 2.770d-15  !H2+ 
-    q(1:nn,iIons+nIons+10-1) = 2.629d-10  !D+  
+    q(1:nn,iIons+nIons+1-1)  = 2.014d-09  !E
+    q(1:nn,iIons+nIons+2-1)  = 2.184d-13  !H-
+    q(1:nn,iIons+nIons+3-1)  = 7.469d-01  !H
+    q(1:nn,iIons+nIons+4-1)  = 5.570d-03  !H2
+    q(1:nn,iIons+nIons+5-1)  = 6.306d-05  !D
+    q(1:nn,iIons+nIons+6-1)  = 1.041d-05  !HD
+    q(1:nn,iIons+nIons+7-1)  = 2.475d-01   !HE
+    q(1:nn,iIons+nIons+8-1)  = 3.711d-06  !H+
+    q(1:nn,iIons+nIons+9-1)  = 2.770d-15  !H2+
+    q(1:nn,iIons+nIons+10-1) = 2.629d-10  !D+
     q(1:nn,iIons+nIons+11-1) = 1.613d-16 !HEH+  
   endif
 

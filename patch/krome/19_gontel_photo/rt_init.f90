@@ -332,7 +332,6 @@ SUBROUTINE read_rt_groups()
    group_csn = krome_get_xsec_specie()
 
 
-   ! group_csn(1,3)= 3d-18
    if (myid == 1) then
       print*, ' Krome bin, left  : ', krome_get_photoBinE_left()
       print*, ' Krome bin, mid   : ', krome_get_photoBinE_mid()

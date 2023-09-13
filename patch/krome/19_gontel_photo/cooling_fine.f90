@@ -498,11 +498,6 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       !scale_d inverse
       iscale_d = 1d0/scale_d
 
-      !push redshift to Krome
-      ! call krome_set_zredshift(1/aexp - 1)
-      ! call krome_set_Tcmb(Tcmb0*1/aexp)
-      ! call krome_set_user_Trad(Tcmb0*1/aexp)
-
       T2_new(1:nleaf) = T2(1:nleaf)
       call rt_solve_cooling(T2_new, unoneq, Np, Fp, p_gas, dNpdt, dFpdt  &
           ,nH, cooling_on, Zsolar, dtcool, aexp_loc   &
@@ -512,11 +507,6 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       delta_T2(1:nleaf) = T2_new(1:nleaf) - T2(1:nleaf)
 
       do i=1,nleaf
-        if (T2_new(i).lt.0) print*, delta_T2(i), T2(i)
-        if(unoneq(1,i)==0) then
-            print*, unoneq(:,i)
-            print*, uold(ind_leaf(i), iIons+nIons:iIons+nIons+13)
-        endif
         ! KROME: from 1dim array of KROME to 2dim array of RAMSES
         uold(ind_leaf(i),iIons+nIons+1-1) = unoneq(1,i) * 9.10938188e-28*iscale_d !E
         uold(ind_leaf(i),iIons+nIons+2-1) = unoneq(2,i) * 1.6744434563759998e-24*iscale_d !H-
