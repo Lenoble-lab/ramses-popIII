@@ -542,7 +542,6 @@ subroutine coolfine1(ind_grid,ngrid,ilevel)
       end do
       do i=1,nleaf
         ! Update the pressure variable with the new kinetic energy:
-        if (uold(ind_leaf(i),ndim+2)- ekk(i) + ekk_new(i)<0) print*, uold(ind_leaf(i),ndim+2)- ekk(i) + ekk_new(i), uold(ind_leaf(i),ndim+2), ekk(i), ekk_new(i)
 
         uold(ind_leaf(i),ndim+2) = uold(ind_leaf(i),ndim+2)           &
             - ekk(i) + ekk_new(i)

@@ -2,7 +2,7 @@ subroutine init_hydro
   use amr_commons
   use hydro_commons
 #ifdef RT
-  use rt_parameters,only: convert_birth_times
+  use rt_parameters,only: convert_birth_times,iIons,nIons
 #endif
   use mpi_mod
   implicit none
@@ -194,7 +194,7 @@ subroutine init_hydro
                   read(ilun)xx
                   !read Tgas
                   read(ilun)xx
-                 do ivar=ndim+3+nener,max(nvar2,nvar)
+                 do ivar=iIons+nIons,max(nvar2,nvar)
                     if(remap_pscalar(ivar-ndim-2).gt.-1) read(ilun)xx
                     if(ivar.gt.nvar)then
                        continue
