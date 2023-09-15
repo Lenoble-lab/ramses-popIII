@@ -167,7 +167,7 @@ subroutine init_sink
                            sacc_mass,co, &
                            srho_gas,co, sc2_gas,co, seps_sink,co, &
                            svg1,co,svg2,co,svg3,co, &
-                           sm2,co,radius,slevel
+                           sm2,co,radius,co,slevel
         nsink=nsink+1
         idsink(nsink)=sid
         msink(nsink)=sm1
