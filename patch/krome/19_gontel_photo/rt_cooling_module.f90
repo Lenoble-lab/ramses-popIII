@@ -398,47 +398,6 @@ contains
    end do
    dp_gas = dp_gas + dmom * rt_pressBoost        ! update gas momentum
 
-   !  ! HYDROGEN UPDATE*****************************************************
-   !  photoRate = SUM(signc(:,ixH2)*dNp)     !                  [s-1]
-   !  de = photoRate           ! H2 Destruction
-   !  cr = 0.                  ! H2 Creation
-   !  dunoneq(ixH2) = (cr*ddt(icell)+unoneq(ixH2))/(1.+de*ddt(icell))  ! Update xH2
-
-   !  ! update xHI
-   !  photoRate = SUM(signc(:,ixHI)*dNp)    !                  [s-1]
-   !  de = photoRate           ! HI Destruction
-   !  cr = 2. * de * dunoneq(ixH2) !   HI creation
-   !  dunoneq(ixHI) = (cr*ddt(icell)+unoneq(ixHI))/(1.+de*ddt(icell)) ! Update xHI
-
-   !  ! update xHII
-   !  cr = photoRate*dunoneq(ixHI)            !         HII Creation
-   !  de = 0.                                 !         HII Destruction
-   !  dunoneq(ixHII) = (cr*ddt(icell)+unoneq(ixHII))/(1.+de*ddt(icell)) !update
-   !  ! Electron abundance
-   !  dunoneq(ixE) = dunoneq(ixE) + (dunoneq(ixHII)-unoneq(ixHII))
-
-   !  ! HELIUM UPDATE*******************************************************
-   !  ! update HeI
-   !  photorate =  SUM(signc(:,ixHeII)*dNp)    !                  [s-1]
-   !  de = photorate         ! HeI destruction
-   !  cr = 0.                ! HeI creation
-   !  dunoneq(ixHeI) = (cr*ddt(icell)+unoneq(ixHeI))/(1.+de*ddt(icell))         ! The update
-    
-   !  ! update HeII
-   !  cr = de * unoneq(ixHeI) ! HeII creation
-   !  photoRate = SUM(signc(:,ixHeIII)*dNp)     !             [s-1]
-   !  de = photorate                 ! HeII destruction
-   !  dunoneq(ixHeII) = (cr*ddt(icell)+unoneq(ixHeII))/(1.+de*ddt(icell))
-   !  ! Electron abundance
-   !  dunoneq(ixE) = dunoneq(ixE) + (dunoneq(ixHII)-unoneq(ixHII))
-
-   !  ! update HeIII
-   !  cr = de * unoneq(ixHeII) ! HeII creation
-   !  de = 0.                 ! HeII destruction
-   !  dunoneq(ixHeIII) = (cr*ddt(icell)+unoneq(ixHeIII))/(1.+de*ddt(icell))
-   !  ! Electron abundance
-   !  dunoneq(ixE) = dunoneq(ixE) + (dunoneq(ixHIII)-unoneq(ixHIII))
-
  
    ! END step 1, start KROME step ***********************************
 
