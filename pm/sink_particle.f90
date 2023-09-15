@@ -750,7 +750,7 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
   real(dp)::scale_vol,scale_evtocode,dert,Np_inj
 #endif
   real(dp)::factG,scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(dp)::dx,dx_loc,dx_min,dx_cloud,scale,vol_min,vol_loc,vol_cloud,weight,m_acc,m_acc_smbh
+  real(dp)::dx,dx_loc,dx_min,dx_cloud,scale,vol_min,vol_loc,vol_cloud,weight,m_acc
   ! Grid based arrays
   real(dp),dimension(1:nvector,1:ndim)::xpart
   real(dp),dimension(1:nvector,1:ndim,1:twotondim)::xx
@@ -871,16 +871,13 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
               if (new_born(isink))then
                  ! on sink creation, new sinks
                  m_acc     =mass_sink_seed*M_sun/(scale_d*scale_l**ndim)*weight/volume*d/density
-                 m_acc_smbh=mass_smbh_seed*M_sun/(scale_d*scale_l**ndim)*weight/volume*d/density
               else
                  ! on sink creation, preexisting sinks
                  m_acc     =0
-                 m_acc_smbh=0
               end if
            else
               if (bondi_accretion)then
                  m_acc      = dMsink_overdt(isink)*dtnew(ilevel)*weight/volume
-                 m_acc_smbh = dMsmbh_overdt(isink)*dtnew(ilevel)*weight/volume
               end if
 
               if (threshold_accretion.and.d_sink>0.0)then
@@ -891,7 +888,8 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
                      m_acc = 0
                   endif
               end if
-
+               ! print*, m_acc, d*weight
+               ! m_acc = 0
               if(agn.and.msink(isink).gt.0)then
                  acc_ratio=dMsmbh_overdt(isink)/(4d0*pi*factG_in_cgs*msmbh(isink)*mH/(0.1d0*sigma_T*c_cgs)*scale_t)
                  if (AGN_fbk_mode_switch_threshold > 0.0) then
@@ -912,30 +910,28 @@ subroutine accrete_sink(ind_grid,ind_part,ind_grid_part,ng,np,ilevel,on_creation
            end if
 
            m_acc     =max(m_acc,0.0_dp)
-           m_acc_smbh=max(m_acc_smbh,0.0_dp)
 
            ! Accreted relative center of mass
-           x_acc(1:ndim)=(m_acc+m_acc_smbh)*r_rel(1:ndim)
+           x_acc(1:ndim)=m_acc*r_rel(1:ndim)
 
            ! Accreted relative momentum
-           p_acc(1:ndim)=(m_acc+m_acc_smbh)*v_rel(1:ndim)
+           p_acc(1:ndim)=m_acc*v_rel(1:ndim)
 
            ! Accreted relative angular momentum
-           l_acc(1:ndim)=(m_acc+m_acc_smbh)*cross(r_rel(1:ndim),v_rel(1:ndim))
+           l_acc(1:ndim)=m_acc*cross(r_rel(1:ndim),v_rel(1:ndim))
 
            ! Add accreted properties to sink variables
            msink_new(isink)=msink_new(isink)+m_acc
-           msmbh_new(isink)=msmbh_new(isink)+m_acc_smbh
+           msmbh_new(isink)=msmbh_new(isink)
            xsink_new(isink,1:ndim)=xsink_new(isink,1:ndim)+x_acc(1:ndim)
            vsink_new(isink,1:ndim)=vsink_new(isink,1:ndim)+p_acc(1:ndim)
            lsink_new(isink,1:ndim)=lsink_new(isink,1:ndim)+l_acc(1:ndim)
            if(mass_smbh_seed>0.0)then
-              delta_mass_new(isink)=delta_mass_new(isink)+m_acc_smbh
+              delta_mass_new(isink)=delta_mass_new(isink)
            else
               delta_mass_new(isink)=delta_mass_new(isink)+m_acc
            end if
 
-           m_acc=m_acc+m_acc_smbh
            ! Accrete mass, momentum and gas total energy
            unew(indp(j,ind),1)=unew(indp(j,ind),1)-m_acc/vol_loc
            unew(indp(j,ind),2:ndim+1)=unew(indp(j,ind),2:ndim+1)-m_acc*vv(1:ndim)/vol_loc
